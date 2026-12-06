@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.15"
+SUMMARY_VERSION = "2.16"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 EXCEL_VERSION = "2.14"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
@@ -342,7 +342,7 @@ def _text(slide, left, top, width, height, text: str, size: int, color: RGBColor
 def _footer(slide, page: int, pages: int) -> None:
     _text(
         slide, Inches(0.4), Inches(7.18), Inches(10), Inches(0.24),
-        f"Bogura drive test  ·  Summary v{SUMMARY_VERSION}  ·  Excel v{EXCEL_VERSION}  ·  Web v{EXCEL_VERSION}",
+        "Bogura drive test",
         11, MUTED,
     )
     _text(
@@ -434,25 +434,34 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
     """Slide 1: region intro + campaign facts on the left, DT route on the right."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
-    _heading(slide, "Bogura Active Mode Drive Test")
+    _heading(slide, "Bogura Drive Test")
     _text(
         slide, Inches(8.2), Inches(0.12), Inches(4.8), Inches(0.38),
-        f"{stats['start']:%d %b} – {stats['end']:%d %b %Y}    ·    v{SUMMARY_VERSION}",
+        f"{stats['start']:%d %b} – {stats['end']:%d %b %Y}",
         13, WHITE, align=PP_ALIGN.RIGHT,
     )
 
     _text(slide, Inches(0.36), Inches(0.78), Inches(6.4), Inches(0.28), "About the region", 14, NAVY, True)
     _text(
-        slide, Inches(0.36), Inches(1.08), Inches(6.4), Inches(1.35),
-        "Bogura (Bogra) sits in northern Bangladesh on the Robi LTE network. "
-        "This Active Mode campaign records in-vehicle coverage while the UE holds "
-        "a data session (Home Operator Robi, Type M-PCell). One band is kept at each "
-        "latitude and longitude — the strongest RSRP — across L900, L1800, L2100 and L2600. "
-        "Idle scanner results are published in the Excel workbook; this deck focuses on Active Mode.",
+        slide, Inches(0.36), Inches(1.08), Inches(6.4), Inches(1.20),
+        "Bogura (Bogra) is in northern Bangladesh on the Robi LTE network. "
+        "This drive test records in-vehicle coverage while the UE holds a data session. "
+        "One band is kept at each location — the strongest RSRP — across L900, L1800, L2100 and L2600.",
         13, INK,
     )
 
-    _text(slide, Inches(0.36), Inches(2.50), Inches(6.4), Inches(0.28), "Campaign at a glance", 14, NAVY, True)
+    _text(slide, Inches(0.36), Inches(2.40), Inches(6.4), Inches(0.28), "Drive test details", 14, NAVY, True)
+    _text(
+        slide, Inches(0.36), Inches(2.70), Inches(6.4), Inches(1.15),
+        f"Operator  ·  {stats['operator']}\n"
+        f"Campaign  ·  {stats['campaign']}    ·    Log files  ·  {stats['files']}\n"
+        f"Unique Cell Ids  ·  {stats['cells']:,}\n"
+        f"Window  ·  {stats['start']:%Y-%m-%d %H:%M}  →  {stats['end']:%Y-%m-%d %H:%M}\n"
+        f"Footprint span  ·  ~{stats['span_ns_km']:.0f} km N–S  ×  ~{stats['span_ew_km']:.0f} km E–W",
+        12, MUTED,
+    )
+
+    _text(slide, Inches(0.36), Inches(4.00), Inches(6.4), Inches(0.28), "Campaign at a glance", 14, NAVY, True)
     cards = [
         ("DT route covered", f"{stats['route_km']:,.1f} km", TEAL),
         ("Time on route", f"{stats['hours']:,.1f} h", GOLD),
@@ -462,19 +471,7 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
     for index, (label, value, accent) in enumerate(cards):
         col = index % 2
         row = index // 2
-        _metric_card(slide, 0.36 + col * 3.20, 2.82 + row * 0.92, 3.05, 0.82, label, value, accent)
-
-    _text(
-        slide, Inches(0.36), Inches(4.78), Inches(6.4), Inches(1.95),
-        f"Operator  ·  {stats['operator']}    ·    Mode  ·  {stats['mode']}\n"
-        f"Campaign  ·  {stats['campaign']}    ·    Log files  ·  {stats['files']}\n"
-        f"Unique Cell Ids  ·  {stats['cells']:,}\n"
-        f"Window  ·  {stats['start']:%Y-%m-%d %H:%M}  →  {stats['end']:%Y-%m-%d %H:%M}\n"
-        f"Footprint span  ·  ~{stats['span_ns_km']:.0f} km N–S  ×  ~{stats['span_ew_km']:.0f} km E–W "
-        f"(bounding box of the Active bad-spot corridor).\n"
-        "Source  ·  Data_active_session ID_Bogra.xlsb (Robi M-PCell).",
-        12, MUTED,
-    )
+        _metric_card(slide, 0.36 + col * 3.20, 4.32 + row * 0.92, 3.05, 0.82, label, value, accent)
 
     _text(slide, Inches(7.05), Inches(0.78), Inches(5.9), Inches(0.28), "DT route plot", 14, NAVY, True)
     if not ROUTE_PLOT.exists():
@@ -679,13 +676,13 @@ def _group_count(groups: list[dict], mode: str, solution: str) -> tuple[int, int
 
 
 def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -> None:
-    """Slide 2: Active Mode bad-spot summary only — counts, share, and reading notes."""
+    """Slide 2: bad-spot summary — counts, share, and short reading notes."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
-    _heading(slide, "Active Mode Bad Spot Summary")
+    _heading(slide, "Bad Spot Summary")
     _text(
-        slide, Inches(7.6), Inches(0.12), Inches(5.4), Inches(0.38),
-        "RSRP < −120 dBm  ·  97 locked spots  ·  blanks counted",
+        slide, Inches(9.2), Inches(0.12), Inches(3.8), Inches(0.38),
+        "97 locked spots",
         12, WHITE, align=PP_ALIGN.RIGHT,
     )
 
@@ -704,11 +701,11 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
 
     # Hero total + composition bar.
     _box(slide, Inches(0.36), Inches(0.78), Inches(3.35), Inches(1.55), NAVY)
-    _text(slide, Inches(0.50), Inches(0.90), Inches(3.0), Inches(0.28), "Active bad spots", 13, RGBColor(0xAE, 0xC6, 0xD6), True)
+    _text(slide, Inches(0.50), Inches(0.90), Inches(3.0), Inches(0.28), "Bad spots", 13, RGBColor(0xAE, 0xC6, 0xD6), True)
     _text(slide, Inches(0.50), Inches(1.18), Inches(3.0), Inches(0.70), str(total), 48, WHITE, True)
     _text(
         slide, Inches(0.50), Inches(1.90), Inches(3.0), Inches(0.28),
-        "Robi M-PCell  ·  poor run + blank", 12, RGBColor(0xD6, 0xE4, 0xEE),
+        "Poor run + blank", 12, RGBColor(0xD6, 0xE4, 0xEE),
     )
 
     _text(slide, Inches(3.95), Inches(0.78), Inches(8.9), Inches(0.28), "Solution mix", 13, NAVY, True)
@@ -777,7 +774,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
 
     y = top + 0.38 + len(rows) * row_h
     x = left0
-    total_values = ["All Active bad spots", str(total), "100%", "", "Every poor run is circled; blanks on that road count with the spot."]
+    total_values = ["All bad spots", str(total), "100%", "", "Every poor run is circled; blanks on that road count with the spot."]
     for col, (value, width) in enumerate(zip(total_values, widths)):
         _box(slide, Inches(x), Inches(y), Inches(width), Inches(0.46), RGBColor(0xE8, 0xF0, 0xF6), LINE)
         if col == 0:
@@ -801,14 +798,13 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
     new = _group_count(groups, "Active", "New 3-sector site")[0]
     ep = _group_count(groups, "Active", "On site EP Check")[0]
     _text(
-        slide, Inches(0.36), Inches(5.55), Inches(12.6), Inches(1.45),
-        f"How to read this deck   ·   {tune} spots retune an existing sector (azimuth and/or tilt). "
+        slide, Inches(0.36), Inches(5.55), Inches(12.6), Inches(1.20),
+        f"{tune} spots retune an existing sector (azimuth and/or tilt). "
         f"{fourth} spots add a 4th L900 on a nearby host. {new} spots need a new 3-sector site. "
         f"On-site EP check: {ep}.\n"
         "A group of 5 or fewer shows every spot; a larger group shows the first 5. "
-        "Each example uses the same four blocks as Excel: Serving Cells, Bad Spot Details, "
-        "Root Cause Analysis, and Suggestions. Degrees on example slides are nearest whole degree (0.5 rounds up).\n"
-        "Idle Mode bad spots stay in the Excel workbook (Bad Spot RSRP). This summary slide is Active only.",
+        "Each example uses Serving Cells, Bad Spot Details, Root Cause Analysis, and Suggestions. "
+        "Degrees on example slides are nearest whole degree (0.5 rounds up).",
         12, INK,
     )
     _footer(slide, page, pages)
@@ -1032,7 +1028,7 @@ def _annex(prs: Presentation, page: int, pages: int) -> None:
         "the rounding rule, how a solution is chosen, how to read a map, and the check that every red sample inside the circle is included.",
         20, RGBColor(0xD6, 0xE4, 0xF0),
     )
-    _text(slide, Inches(0.7), Inches(6.9), Inches(10), Inches(0.28), f"Bogura drive test  ·  Summary v{SUMMARY_VERSION}", 14, RGBColor(0xAE, 0xC6, 0xD6))
+    _text(slide, Inches(0.7), Inches(6.9), Inches(10), Inches(0.28), "Bogura drive test", 14, RGBColor(0xAE, 0xC6, 0xD6))
     _text(slide, Inches(11.2), Inches(6.9), Inches(1.6), Inches(0.28), f"{page}  /  {pages}", 14, RGBColor(0xAE, 0xC6, 0xD6), align=PP_ALIGN.RIGHT)
 
 
