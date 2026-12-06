@@ -138,15 +138,17 @@ Colours match the sheets. RSRP is −95 to 0, −110 to −95, −120 to −110,
 
 GitHub shows `index.html` as a file, not as a running map. Download the `web` folder and open `index.html`, or serve that folder with any static file server.
 
-## Download Excel report (v2.14) / Summary PPT (v2.17)
+## Download Excel report (v2.14) / Summary PPT (v2.18)
 
 **v2.14 Excel (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.14.xlsx
 
-Summary PPT **v2.17 (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.17.pptx
+Summary PPT **v2.18 (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.18.pptx
 
 Web **v2.14:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Web_v2.14.zip
 
-Excel and Web stay **v2.14**. Summary PPT is **v2.17**: slide 1 “About the region” from Wikipedia (Bogura District); DT route/time kept as campaign glance. Check with `python3 validate_xlsx_package.py output/Bogura_DriveTest_Report_v2.14.xlsx`.
+Excel and Web stay **v2.14**. Summary PPT is **v2.18**: short Wikipedia “About the region” plus Drive test details (operator, campaign, logs, cells, window, footprint, route, time). Check with `python3 validate_xlsx_package.py output/Bogura_DriveTest_Report_v2.14.xlsx`.
+
+Summary PPT **v2.17:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.17.pptx
 
 Summary PPT **v2.16:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.16.pptx
 

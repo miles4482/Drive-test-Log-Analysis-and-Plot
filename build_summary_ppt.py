@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.17"
+SUMMARY_VERSION = "2.18"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 EXCEL_VERSION = "2.14"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
@@ -431,7 +431,7 @@ def _metric_card(slide, left, top, width, height, label: str, value: str, accent
 
 
 def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
-    """Slide 1: region intro + campaign facts on the left, DT route on the right."""
+    """Slide 1: short region intro + drive-test details left, DT route right."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
     _heading(slide, "Bogura Drive Test")
@@ -441,34 +441,35 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
         13, WHITE, align=PP_ALIGN.RIGHT,
     )
 
-    # Region copy is from Wikipedia (Bogura District), not from the drive-test log.
+    # Short Wikipedia summary (Bogura District) — not from the drive-test log.
     _text(slide, Inches(0.36), Inches(0.78), Inches(6.4), Inches(0.28), "About the region", 14, NAVY, True)
     _text(
-        slide, Inches(0.36), Inches(1.08), Inches(6.4), Inches(2.35),
-        "Bogura District (officially Bogura; formerly Bogra) is in northern Bangladesh, "
-        "in Rajshahi Division. It covers about 2,899 km² and had about 3.73 million people "
-        "in the 2022 census.\n\n"
-        "The area was part of ancient Pundravardhana; capital ruins remain at Mahasthangarh. "
-        "The name is linked to Nasiruddin Bughra Khan, an independent sultan of Bengal "
-        "(1287–1291). The modern district was formed in 1821; the English spelling became "
-        "Bogura in 2018.\n\n"
-        "Bogura is an industrial city with many small and mid-sized firms. The Karatoya is "
-        "the main river; the Jamuna and Bangali also drain the district. The climate is "
-        "humid subtropical, with roughly 1,400–1,760 mm of rain a year.",
+        slide, Inches(0.36), Inches(1.08), Inches(6.4), Inches(0.95),
+        "Bogura District (formerly Bogra) is in northern Bangladesh, Rajshahi Division — "
+        "about 2,899 km² and 3.73 million people (2022). An industrial hub on the Karatoya, "
+        "with roots at Mahasthangarh; the modern district dates to 1821 (spelling Bogura since 2018).",
         12, INK,
     )
 
-    _text(slide, Inches(0.36), Inches(3.60), Inches(6.4), Inches(0.28), "Campaign at a glance", 14, NAVY, True)
-    cards = [
-        ("DT route covered", f"{stats['route_km']:,.1f} km", TEAL),
-        ("Time on route", f"{stats['hours']:,.1f} h", GOLD),
-        ("District area", "2,899 km²", ORANGE),
-        ("Population (2022)", "3.73 M", GREEN),
+    _text(slide, Inches(0.36), Inches(2.15), Inches(6.4), Inches(0.28), "Drive test details", 14, NAVY, True)
+    details = [
+        ("Operator", str(stats["operator"])),
+        ("Campaign", str(stats["campaign"])),
+        ("Log files", f"{int(stats['files']):,}"),
+        ("Unique Cell Ids", f"{int(stats['cells']):,}"),
+        (
+            "Window",
+            f"{stats['start']:%Y-%m-%d %H:%M}  →  {stats['end']:%Y-%m-%d %H:%M}",
+        ),
+        (
+            "Footprint span",
+            f"~{int(stats['span_ns_km'])} km N–S  ×  ~{int(stats['span_ew_km'])} km E–W",
+        ),
+        ("DT route covered", f"{stats['route_km']:,.1f} km"),
+        ("Time on route", f"{stats['hours']:,.1f} h"),
     ]
-    for index, (label, value, accent) in enumerate(cards):
-        col = index % 2
-        row = index // 2
-        _metric_card(slide, 0.36 + col * 3.20, 3.95 + row * 0.95, 3.05, 0.85, label, value, accent)
+    for index, (label, value) in enumerate(details):
+        _stat(slide, 0.36, 2.48 + index * 0.42, 6.3, label, value)
 
     _text(slide, Inches(7.05), Inches(0.78), Inches(5.9), Inches(0.28), "DT route plot", 14, NAVY, True)
     if not ROUTE_PLOT.exists():
