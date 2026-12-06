@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.19"
+SUMMARY_VERSION = "2.20"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 EXCEL_VERSION = "2.14"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
@@ -628,55 +628,50 @@ def _report(prs: Presentation, page: int, pages: int) -> None:
 
 
 def _coverage_rsrp(prs: Presentation, page: int, pages: int) -> None:
-    """Coverage Plot Details: RSRP Active/Idle maps + short summary only."""
+    """Coverage Plot Details: Active Mode RSRP plot + short summary only."""
     spec = next(item for item in KPI_SLIDES if item["title"] == "RSRP")
-    for path in (spec["active"], spec["idle"]):
-        if not path.exists():
-            raise SystemExit(f"Missing RSRP plot: {path}")
+    path = spec["active"]
+    if not path.exists():
+        raise SystemExit(f"Missing Active RSRP plot: {path}")
 
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
     _heading(slide, "Coverage Plot Details")
 
-    left = 0.28
     map_top = 0.78
-    for path, caption in ((spec["active"], "Active RSRP"), (spec["idle"], "Idle RSRP")):
-        with Image.open(path) as source:
-            aspect = source.width / max(source.height, 1)
-        height = 5.55
-        width = height * aspect
-        _text(slide, Inches(left), Inches(map_top), Inches(width), Inches(0.22), caption, 13, NAVY, True, PP_ALIGN.CENTER)
-        slide.shapes.add_picture(
-            _jpeg(path, width=900),
-            Inches(left), Inches(map_top + 0.24), Inches(width), Inches(height),
-        )
-        left += width + 0.16
+    with Image.open(path) as source:
+        aspect = source.width / max(source.height, 1)
+    # Fit Active map into the left panel; summary sits on the right.
+    max_w, max_h = 9.40, 5.85
+    height = max_h
+    width = height * aspect
+    if width > max_w:
+        width = max_w
+        height = width / aspect
+    left = 0.28
+    _text(slide, Inches(left), Inches(map_top), Inches(width), Inches(0.26), "Active RSRP", 14, NAVY, True)
+    slide.shapes.add_picture(
+        _jpeg(path, width=1400),
+        Inches(left), Inches(map_top + 0.28), Inches(width), Inches(height),
+    )
 
-    panel = left
+    panel = left + width + 0.28
     panel_w = 13.05 - panel
-    _text(slide, Inches(panel), Inches(map_top), Inches(panel_w), Inches(0.26), "RSRP summary", 13, NAVY, True)
-    top = map_top + 0.34
-    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.24), "ACTIVE", 11, MUTED, True)
-    top += 0.26
+    _text(slide, Inches(panel), Inches(map_top), Inches(panel_w), Inches(0.26), "RSRP summary", 14, NAVY, True)
+    top = map_top + 0.40
     for label, value in spec["active_stats"]:
         _stat(slide, panel, top, panel_w, label, value)
-        top += 0.28
-    top += 0.10
-    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.24), "IDLE", 11, MUTED, True)
-    top += 0.26
-    for label, value in spec["idle_stats"]:
-        _stat(slide, panel, top, panel_w, label, value)
-        top += 0.28
-    top += 0.12
-    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.24), "LEGEND", 11, MUTED, True)
-    top += 0.26
+        top += 0.36
+    top += 0.18
+    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.24), "LEGEND", 12, MUTED, True)
+    top += 0.30
     for hex_color, label in spec["legend"]:
         red = int(hex_color[1:3], 16)
         green = int(hex_color[3:5], 16)
         blue = int(hex_color[5:7], 16)
         _box(slide, Inches(panel), Inches(top + 0.04), Inches(0.22), Inches(0.18), RGBColor(red, green, blue), LINE)
         _text(slide, Inches(panel + 0.32), Inches(top), Inches(panel_w - 0.32), Inches(0.24), label, 12, INK)
-        top += 0.26
+        top += 0.30
     _footer(slide, page, pages)
 
 
