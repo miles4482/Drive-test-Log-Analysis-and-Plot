@@ -32,15 +32,17 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.24"
+SUMMARY_VERSION = "2.25"
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
 EXCEL_VERSION = "2.32"
 VOLTE_FINDINGS = OUTPUT / "volte_rca_findings.json"
 L3_REPORT = OUTPUT / "L3_REPORT_FOR_BOGRA_v8.xlsx"
-FLOW_IDLE = PLOTS / "volte_call_flow_robi_vs_bl_idle.png"
-FLOW_CONN = PLOTS / "volte_call_flow_robi_vs_bl_conn.png"
+FEEDER_JSON = OUTPUT / "feeder_swaps.json"
+FEEDER_DIR = PLOTS / "feeder"
+FLOW_IDLE = PLOTS / "ppt_volte_flow" / "idle_setup.png"
+FLOW_CONN = PLOTS / "ppt_volte_flow" / "conn_setup.png"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
 EXEC_HIST = {
     "RSRP": EXEC_HIST_DIR / "active_rsrp_hist.png",
@@ -1367,33 +1369,95 @@ def _annex_workbook(prs: Presentation, page: int, pages: int, groups: list[dict]
     _footer(slide, page, pages)
 
 
-def _feeder(prs: Presentation, page: int, pages: int):
-    """One slide for all idle feeder swaps, with the three-sector rotation beside the list."""
+def _feeder_payload() -> list[dict]:
+    if not FEEDER_JSON.exists():
+        raise SystemExit(f"Missing {FEEDER_JSON}")
+    return json.loads(FEEDER_JSON.read_text())
+
+
+def _feeder_overview(prs: Presentation, page: int, pages: int, payload: list[dict]):
+    """First feeder slide: overview list of every swap / rotation."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, "Feeder swap  ·  all sites (idle mode)")
+    _heading(slide, "Feeder swap  ·  overview")
     _text(
-        slide, Inches(0.36), Inches(0.68), Inches(12.6), Inches(0.48),
-        "All feeder-swap findings. Two sectors count when each is heard in the other's area. "
-        "Three sectors count when that hearing goes around the site. A sample within 500 m is left out.",
+        slide, Inches(0.36), Inches(0.68), Inches(12.6), Inches(0.42),
+        "Idle-mode feeder findings. Two sectors count when each is heard in the other's area. "
+        "Three sectors count when that hearing goes around the site. Next slides: one map per site.",
         14, MUTED,
     )
-    image = PLOTS / "feeder" / "BOSDR02.png"
-    if not image.exists():
-        raise SystemExit(f"Missing {image}")
-    slide.shapes.add_picture(str(image), Inches(0.28), Inches(1.22), Inches(7.15), Inches(5.7))
-    payload = json.loads((OUTPUT / "feeder_swaps.json").read_text())
-    top = 1.22
-    for item in payload:
+    pairs = sum(1 for item in payload if item.get("kind") != "cycle")
+    cycles = sum(1 for item in payload if item.get("kind") == "cycle")
+    _text(
+        slide, Inches(0.36), Inches(1.15), Inches(12.4), Inches(0.30),
+        f"{len(payload)} sites   ·   {pairs} two-sector swaps   ·   {cycles} three-sector rotations",
+        16, NAVY, True,
+    )
+    # Two-column cards
+    left_x = [0.36, 6.85]
+    top = 1.55
+    col = 0
+    for index, item in enumerate(payload, start=1):
         cycle = item.get("kind") == "cycle"
-        _box(slide, Inches(7.6), Inches(top), Inches(5.35), Inches(0.84), PAPER, LINE)
-        if cycle:
-            _box(slide, Inches(7.6), Inches(top), Inches(0.08), Inches(0.84), RGBColor(0xD5, 0x00, 0xF9))
+        x = left_x[col]
+        _box(slide, Inches(x), Inches(top), Inches(6.1), Inches(0.78), PAPER, LINE)
+        accent = RGBColor(0xD5, 0x00, 0xF9) if cycle else TEAL
+        _box(slide, Inches(x), Inches(top), Inches(0.10), Inches(0.78), accent)
         label = "3-sector rotation" if cycle else "2-sector swap"
-        _text(slide, Inches(7.82), Inches(top + 0.06), Inches(5.0), Inches(0.28), f"{item['site']}   ·   {label}", 13, NAVY, True)
-        _text(slide, Inches(7.82), Inches(top + 0.36), Inches(5.0), Inches(0.4), item["title"], 12, INK)
-        top += 0.9
+        _text(
+            slide, Inches(x + 0.28), Inches(top + 0.08), Inches(5.6), Inches(0.28),
+            f"{index}.  {item['site']}   ·   {label}",
+            15, NAVY, True,
+        )
+        _text(
+            slide, Inches(x + 0.28), Inches(top + 0.40), Inches(5.6), Inches(0.30),
+            str(item.get("title") or ""),
+            13, INK,
+        )
+        if col == 1:
+            top += 0.92
+            col = 0
+        else:
+            col = 1
     _footer(slide, page, pages)
     return slide
+
+
+def _feeder_site_slide(prs: Presentation, item: dict, ordinal: int, total: int, page: int, pages: int):
+    """One feeder-swap map per slide."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    cycle = item.get("kind") == "cycle"
+    label = "3-sector rotation" if cycle else "2-sector swap"
+    _heading(slide, f"Feeder swap  ·  {ordinal} of {total}  ·  {item['site']}")
+    _text(
+        slide, Inches(0.36), Inches(0.68), Inches(12.4), Inches(0.28),
+        f"{label}   ·   {item.get('title') or ''}",
+        14, MUTED,
+    )
+    image = FEEDER_DIR / f"{item['site']}.png"
+    if not image.exists():
+        raise SystemExit(f"Missing feeder map {image}")
+    with Image.open(image) as im:
+        aspect = im.width / im.height
+    max_w, max_h = 12.5, 6.05
+    width = max_w
+    height = width / aspect
+    if height > max_h:
+        height = max_h
+        width = height * aspect
+    left = 0.40 + (max_w - width) / 2.0
+    slide.shapes.add_picture(_jpeg(image, width=1400), Inches(left), Inches(1.05), Inches(width), Inches(height))
+    _footer(slide, page, pages)
+    return slide
+
+
+def _feeder_section(prs: Presentation, page: int, pages: int) -> tuple[object, int]:
+    payload = _feeder_payload()
+    first = _feeder_overview(prs, page, pages, payload)
+    page += 1
+    for ordinal, item in enumerate(payload, start=1):
+        _feeder_site_slide(prs, item, ordinal, len(payload), page, pages)
+        page += 1
+    return first, page
 
 
 def _toc_blank(prs: Presentation, page: int, pages: int):
@@ -1448,8 +1512,68 @@ def _load_volte_findings() -> list[dict]:
     return findings
 
 
+def _fit_panel_blocks(
+    blocks: list[tuple[str, str]],
+    panel_w: float,
+    available: float,
+    *,
+    title_h: float = 0.20,
+    gap: float = 0.08,
+    size: int = 11,
+    min_size: int = 8,
+) -> tuple[list[tuple[str, str, float]], int]:
+    """Shrink body text / truncate so Solution never overlaps Key L3 evidence."""
+
+    def heights_for(size_pt: int, texts: list[str]) -> list[float]:
+        out = []
+        for text in texts:
+            paragraphs = [p for p in str(text).split("\n") if p.strip()] or [""]
+            lines = 0
+            chars = max(28, int(panel_w * 11))
+            for paragraph in paragraphs:
+                lines += max(1, (len(paragraph) + chars - 1) // chars)
+            body = (lines * size_pt * 1.18) / 72.0
+            out.append(title_h + max(0.28, body))
+        return out
+
+    bodies = [str(value or "") for _, value in blocks]
+    labels = [label for label, _ in blocks]
+    use_size = size
+    heights = heights_for(use_size, bodies)
+    while use_size > min_size and sum(heights) + gap * (len(heights) - 1) > available:
+        use_size -= 1
+        heights = heights_for(use_size, bodies)
+
+    # Still too tall: truncate longest blocks (usually Key L3 evidence) until it fits.
+    budget = available - gap * (len(heights) - 1)
+    for _ in range(80):
+        if sum(heights) <= budget + 1e-6:
+            break
+        idx = max(range(len(heights)), key=lambda i: heights[i])
+        if heights[idx] <= title_h + 0.32:
+            break
+        text = bodies[idx]
+        parts = [p for p in text.split("\n") if p.strip()]
+        if len(parts) > 1:
+            bodies[idx] = "\n".join(parts[:-1]) + "\n…"
+        elif len(text) > 48:
+            bodies[idx] = text[: max(24, len(text) // 2)].rstrip() + "…"
+        else:
+            break
+        heights = heights_for(use_size, bodies)
+
+    # Final proportional squeeze if still over
+    total = sum(heights) + gap * max(0, len(heights) - 1)
+    if total > available and total > 0:
+        scale = available / total
+        heights = [max(title_h + 0.24, h * scale) for h in heights]
+
+    fitted = [(labels[i], bodies[i], heights[i]) for i in range(len(blocks))]
+    return fitted, use_size
+
+
 def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int, page: int, pages: int):
-    """One Dropped/Failed call per slide (chart|map + RCA text)."""
+    """One Dropped/Failed call per slide (chart|map + RCA text). No overlapping text."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     status = str(finding.get("call_status") or "Call")
     accent = ORANGE if status.lower().startswith("drop") else RGBColor(0xC0, 0x39, 0x2B)
@@ -1465,30 +1589,71 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
     if not combo.exists():
         combo = Path(str(finding.get("plot_path") or ""))
     if combo.exists():
-        slide.shapes.add_picture(_jpeg(combo, width=1600), Inches(0.20), Inches(0.68), Inches(7.4), Inches(4.55))
+        slide.shapes.add_picture(_jpeg(combo, width=1600), Inches(0.20), Inches(0.68), Inches(7.35), Inches(5.95))
     else:
         _text(slide, Inches(0.28), Inches(1.2), Inches(7.0), Inches(0.4), f"Missing plot: {combo}", 14, ORANGE)
 
-    panel = 7.80
-    panel_w = 5.20
+    panel = 7.75
+    panel_w = 5.25
     when = str(finding.get("time") or "")
     cat = str(finding.get("primary_category") or "")
-    _text(slide, Inches(panel), Inches(0.68), Inches(panel_w), Inches(0.24), "When / category", 12, accent, True)
-    _text(slide, Inches(panel), Inches(0.92), Inches(panel_w), Inches(0.50), f"{when}\n{cat}", 12, INK)
+    root = str(finding.get("root_cause") or "")
+    evidence = str(finding.get("key_evidence") or "")
+    solution = str(finding.get("solution") or "")
+    side_text = str(finding.get("drop_fail_label") or finding.get("drop_fail_side") or "")
 
-    blocks = (
-        ("Root cause", str(finding.get("root_cause") or "")),
-        ("Key L3 evidence", str(finding.get("key_evidence") or "")),
-        ("Solution", str(finding.get("solution") or "")),
-        ("Drop/fail side", str(finding.get("drop_fail_label") or finding.get("drop_fail_side") or "")),
+    # Layout (top → bottom). Solution is above evidence so PPT text overflow
+    # from a long L3 list can never cover the recommendations.
+    top = 0.64
+    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.18), "When / category", 11, accent, True)
+    _text(slide, Inches(panel), Inches(top + 0.18), Inches(panel_w), Inches(0.38), f"{when}\n{cat}", 11, INK)
+    top += 0.60
+
+    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.18), "Root cause", 11, accent, True)
+    root_h = 0.95
+    root_fit, _ = _fit_panel_blocks([("Root cause", root)], panel_w, root_h + 0.18, size=10, min_size=8, gap=0.0)
+    _text(
+        slide, Inches(panel), Inches(top + 0.18), Inches(panel_w), Inches(root_h),
+        root_fit[0][1], 10, INK,
     )
-    top = 1.50
-    for label, value in blocks:
-        _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.22), label, 12, accent, True)
-        body = value if len(value) < 520 else value[:517].rstrip() + "..."
-        height = 0.85 if label != "Key L3 evidence" else 1.35
-        _text(slide, Inches(panel), Inches(top + 0.22), Inches(panel_w), Inches(height), body, 11, INK)
-        top += height + 0.28
+    top += root_h + 0.28
+
+    # Cap Solution to a few short lines so the yellow box height matches the text
+    # (PowerPoint text boxes overflow their height and used to cover Key L3 evidence).
+    sol_lines = [ln.strip() for ln in solution.replace("•", "\n•").split("\n") if ln.strip()]
+    if not sol_lines:
+        sol_lines = [solution.strip()] if solution.strip() else ["—"]
+    sol_lines = sol_lines[:5]
+    solution_short = "\n".join(sol_lines)
+    solution_h = 0.28 + 0.22 * len(sol_lines) + 0.10
+    _box(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(solution_h), YELLOW, LINE)
+    _text(slide, Inches(panel + 0.08), Inches(top + 0.04), Inches(panel_w - 0.12), Inches(0.20), "Solution", 12, accent, True)
+    _text(
+        slide, Inches(panel + 0.08), Inches(top + 0.26), Inches(panel_w - 0.12), Inches(solution_h - 0.32),
+        solution_short, 11, INK,
+    )
+    top += solution_h + 0.14
+    # White mask so any prior overflow cannot show through into evidence.
+    _box(slide, Inches(panel), Inches(top - 0.06), Inches(panel_w), Inches(0.10), WHITE)
+
+    side_h = 0.55
+    evidence_bottom = 7.08 - side_h - 0.08
+    evidence_h = max(0.80, evidence_bottom - top)
+    # Hard-limit evidence lines to what fits the remaining box (no overflow).
+    max_ev_lines = max(3, int(((evidence_h - 0.20) * 72) / (10 * 1.2)))
+    ev_lines = [ln for ln in evidence.split("\n") if ln.strip()]
+    if len(ev_lines) > max_ev_lines:
+        ev_lines = ev_lines[: max_ev_lines - 1] + ["…"]
+    evidence_short = "\n".join(ev_lines) if ev_lines else "—"
+    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.18), "Key L3 evidence", 11, accent, True)
+    _text(
+        slide, Inches(panel), Inches(top + 0.18), Inches(panel_w), Inches(evidence_h - 0.18),
+        evidence_short, 9, INK,
+    )
+
+    side_top = 7.08 - side_h
+    _text(slide, Inches(panel), Inches(side_top), Inches(panel_w), Inches(0.16), "Drop/fail side", 11, accent, True)
+    _text(slide, Inches(panel), Inches(side_top + 0.16), Inches(panel_w), Inches(0.36), side_text, 10, INK)
     _footer(slide, page, pages)
     return slide
 
@@ -1629,17 +1794,19 @@ def _l3_volte_slides(prs: Presentation, page: int, pages: int) -> tuple[object, 
         slide = prs.slides.add_slide(prs.slide_layouts[6])
         _heading(slide, title)
         if not path.exists():
-            raise SystemExit(f"Missing {path}")
+            raise SystemExit(f"Missing PPT flow image {path} — build output/plots/ppt_volte_flow first")
         with Image.open(path) as im:
             aspect = im.width / im.height
-        max_w, max_h = 12.6, 6.2
+        # Fill almost the full content area so ladders stay readable.
+        max_w, max_h = 12.7, 6.30
         width = max_w
         height = width / aspect
         if height > max_h:
             height = max_h
             width = height * aspect
-        left = 0.36 + (max_w - width) / 2.0
-        slide.shapes.add_picture(_jpeg(path, width=1600), Inches(left), Inches(0.72), Inches(width), Inches(height))
+        left = (13.333 - width) / 2.0
+        top = 0.62 + (6.40 - height) / 2.0
+        slide.shapes.add_picture(_jpeg(path, width=2000), Inches(left), Inches(top), Inches(width), Inches(height))
         _footer(slide, page, pages)
         page += 1
 
@@ -1841,12 +2008,13 @@ def build() -> Path:
     example_count = sum(len(group["items"]) for group in groups)
     kpi_rest = [spec for spec in KPI_SLIDES if spec["title"] != "RSRP"]
     findings = _load_volte_findings()
-    # TOC + Overview(5) + bad-spot examples + feeder + drop/fail + L3 data + L3 volte(3) + annex(7)
+    feeder_n = len(_feeder_payload())
+    # TOC + Overview(5) + bad-spot examples + feeder overview+sites + drop/fail + L3 data + L3 volte(3) + annex(7)
     pages = (
         1
         + 1 + 1 + 1 + len(kpi_rest)
         + example_count
-        + 1
+        + 1 + feeder_n
         + len(findings)
         + 1
         + 3
@@ -1884,8 +2052,7 @@ def build() -> Path:
                 badspot_first = prs.slides[-1]
             page += 1
 
-    feeder_slide = _feeder(prs, page, pages)
-    page += 1
+    feeder_first, page = _feeder_section(prs, page, pages)
 
     drop_first = None
     for ordinal, finding in enumerate(findings, start=1):
@@ -1931,8 +2098,8 @@ def build() -> Path:
             ),
             (
                 "Feeder swap",
-                "All idle-mode feeder swap / 3-sector rotation findings.",
-                feeder_slide,
+                f"Overview, then one map per site ({feeder_n} sites).",
+                feeder_first,
             ),
             (
                 "Call Dropped and Failed Analysis",
