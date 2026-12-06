@@ -126,7 +126,83 @@ class CallRCA:
     internal_a: str
     internal_b: str
     plot_path: str
+    drop_fail_clock: str = ""
+    drop_fail_label: str = ""
+    drop_fail_side_mark: str = ""
     flags: dict[str, bool] = field(default_factory=dict)
+
+
+# Events that mark the Drop / Fail instant (first match wins by priority score).
+_CLEAR_PATTERNS: list[tuple[int, re.Pattern[str]]] = [
+    (10, re.compile(r"IMS SIP BYE|SIP BYE", re.I)),
+    (20, re.compile(r"IMS SIP CANCEL|SIP CANCEL", re.I)),
+    (30, re.compile(r"ReestablishmentReject|otherFailure", re.I)),
+    (40, re.compile(r"\bDisconnect\b", re.I)),
+    (50, re.compile(r"Channel Release", re.I)),
+    (60, re.compile(r"RRCConnectionRelease|ConnectionRelease", re.I)),
+    (70, re.compile(r"Call re-establishment", re.I)),
+]
+
+
+def _side_clear_candidates(tr: SideTrace, side: str) -> list[tuple[int, str, str, str]]:
+    candidates: list[tuple[int, str, str, str]] = []
+    for ev in tr.events:
+        for score, pat in _CLEAR_PATTERNS:
+            if pat.search(ev):
+                clock = ev.split()[0]
+                short = ev.split(None, 3)[-1] if len(ev.split()) > 3 else ev
+                short = re.sub(r"\s+", " ", short)[:70]
+                candidates.append((score, clock, side, short))
+                break
+    return candidates
+
+
+def find_drop_fail_mark(
+    a: SideTrace, b: SideTrace, status: str
+) -> tuple[str, str, str]:
+    """Return (clock_time, label, side) for the primary Drop/Fail marker."""
+    candidates = _side_clear_candidates(a, "A") + _side_clear_candidates(b, "B")
+    if not candidates:
+        return "", f"Call {status} (time unknown)", ""
+    candidates.sort(key=lambda x: (x[0], _t_to_sec(x[1])))
+    score, clock, side, short = candidates[0]
+    label = f"Call {status} @ {clock} ({side})"
+    return clock, label, side
+
+
+def find_side_drop_clock(tr: SideTrace, side: str, fallback_clock: str) -> str:
+    """Prefer this side's own clear event; else the shared fallback clock."""
+    cands = _side_clear_candidates(tr, side)
+    if not cands:
+        return fallback_clock
+    cands.sort(key=lambda x: (x[0], _t_to_sec(x[1])))
+    return cands[0][1]
+
+
+def as_bullets(text: str, split_evidence: bool = False) -> str:
+    """Turn multi-point text into a clear bullet list for Excel wrap cells."""
+    if text is None:
+        return ""
+    raw = str(text).strip()
+    if not raw:
+        return ""
+    if "\n• " in raw or raw.startswith("• "):
+        return raw
+    parts: list[str] = []
+    if split_evidence and " | " in raw:
+        parts = [p.strip() for p in raw.split(" | ") if p.strip()]
+    elif re.search(r"\d+\)\s", raw):
+        parts = [p.strip() for p in re.split(r"(?=\d+\)\s)", raw) if p.strip()]
+        parts = [re.sub(r"^\d+\)\s*", "", p).strip() for p in parts if p.strip()]
+    elif " ; " in raw or "; " in raw:
+        parts = [p.strip(" ;") for p in re.split(r";\s*", raw) if p.strip(" ;")]
+    elif ". " in raw and len(raw) > 80:
+        parts = [p.strip() for p in re.split(r"(?<=\.)\s+", raw) if p.strip()]
+    else:
+        parts = [raw]
+    if len(parts) <= 1:
+        return parts[0] if parts else raw
+    return "\n".join(f"• {p}" for p in parts)
 
 
 def _num(v):
@@ -431,10 +507,11 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
 
 def plot_call(call: CallRCA, a: SideTrace, b: SideTrace, out: Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
-    fig, axes = plt.subplots(2, 1, figsize=(10.5, 6.2), sharex=False)
+    fig, axes = plt.subplots(2, 1, figsize=(10.5, 6.8), sharex=False)
+    mark_note = f" | {call.drop_fail_label}" if call.drop_fail_label else ""
     fig.suptitle(
         f"VoLTE {call.call_status} — Session A {call.session_id_a}\n"
-        f"{call.time} | {call.primary_category}",
+        f"{call.time} | {call.primary_category}{mark_note}",
         fontsize=11,
         fontweight="bold",
     )
@@ -449,6 +526,52 @@ def plot_call(call: CallRCA, a: SideTrace, b: SideTrace, out: Path) -> Path:
             ax.plot(xs, ys, color=color, lw=1.8, marker="o", ms=2.5, label=f"RSRP {label}")
             ax.axhline(-110, color="#F39C12", ls="--", lw=0.9, label="−110 dBm")
             ax.axhline(-120, color="#E74C3C", ls="--", lw=0.9, label="−120 dBm (poor)")
+            side_clock = find_side_drop_clock(tr, tr.side, call.drop_fail_clock)
+            if side_clock:
+                x_mark = _t_to_sec(side_clock) - t0
+                # Clamp into the plotted window so the Drop/Fail point is always visible
+                if xs:
+                    if x_mark < xs[0]:
+                        x_mark = xs[0]
+                        side_clock = tr.rsrp[0][0]
+                    elif x_mark > xs[-1] + 2:
+                        # Prefer last MR if clear is after the RF series ends
+                        x_mark = xs[-1]
+                    nearest = min(range(len(xs)), key=lambda i: abs(xs[i] - x_mark))
+                    y_mark = ys[nearest]
+                    ax.axvline(
+                        x_mark,
+                        color="#6C3483",
+                        ls="-.",
+                        lw=1.6,
+                        label=f"Call {call.call_status}",
+                    )
+                    ax.scatter(
+                        [x_mark],
+                        [y_mark],
+                        s=120,
+                        marker="X",
+                        color="#6C3483",
+                        zorder=5,
+                        edgecolors="white",
+                        linewidths=0.8,
+                    )
+                    ax.annotate(
+                        f"Call {call.call_status}\n{side_clock}",
+                        xy=(x_mark, y_mark),
+                        xytext=(8, 18),
+                        textcoords="offset points",
+                        fontsize=8,
+                        fontweight="bold",
+                        color="#6C3483",
+                        arrowprops=dict(arrowstyle="->", color="#6C3483", lw=1.0),
+                        bbox=dict(
+                            boxstyle="round,pad=0.25",
+                            facecolor="#F5EEF8",
+                            edgecolor="#6C3483",
+                            alpha=0.95,
+                        ),
+                    )
         else:
             ax.text(
                 0.5,
@@ -464,7 +587,7 @@ def plot_call(call: CallRCA, a: SideTrace, b: SideTrace, out: Path) -> Path:
         ax.grid(True, alpha=0.35)
         ax.legend(loc="best", fontsize=8)
         ax.set_title(f"Side {tr.side}  min RSRP={_min_metric(tr.rsrp)}", fontsize=9)
-    fig.tight_layout(rect=[0, 0, 1, 0.92])
+    fig.tight_layout(rect=[0, 0, 1, 0.90])
     fig.savefig(out, dpi=140, facecolor="white")
     plt.close(fig)
     return out
@@ -504,6 +627,7 @@ def run() -> list[dict]:
             else ("A only" if a.matched else ("B only" if b.matched else "NONE"))
         )
         side, category, root, contrib, evidence, flags, solution = classify(row, a, b)
+        drop_clock, drop_label, drop_side = find_drop_fail_mark(a, b, status)
         call = CallRCA(
             index=int(row["_index"]),
             call_status=status,
@@ -513,10 +637,10 @@ def run() -> list[dict]:
             l3_match=match,
             drop_fail_side=side,
             primary_category=category,
-            root_cause=root,
-            contributing=contrib,
-            key_evidence=evidence,
-            solution=solution,
+            root_cause=as_bullets(root),
+            contributing=as_bullets(contrib),
+            key_evidence=as_bullets(evidence, split_evidence=True),
+            solution=as_bullets(solution),
             call_mode_a=str(row.get("Call Mode A") or ""),
             call_mode_b=str(row.get("Call Mode B") or ""),
             start_rsrp_a=_num(row.get("Start RSRP RSCP RxLev A")),
@@ -537,11 +661,23 @@ def run() -> list[dict]:
             carrier_b=str(row.get("Start Carrier B") or ""),
             lat=_num(row.get("Latitude A")),
             lon=_num(row.get("Longitude A")),
-            internal_a=str(row.get("Internal Status A") or ""),
-            internal_b=str(row.get("Internal Status B") or ""),
+            internal_a=as_bullets(str(row.get("Internal Status A") or ""), split_evidence=False),
+            internal_b=as_bullets(str(row.get("Internal Status B") or ""), split_evidence=False),
             plot_path="",
+            drop_fail_clock=drop_clock,
+            drop_fail_label=drop_label,
+            drop_fail_side_mark=drop_side,
             flags=flags,
         )
+        # Split Internal Status on commas for bullets when multi-clause
+        if ", " in str(row.get("Internal Status A") or ""):
+            call.internal_a = as_bullets(
+                str(row.get("Internal Status A") or "").replace(", ", "; ")
+            )
+        if ", " in str(row.get("Internal Status B") or ""):
+            call.internal_b = as_bullets(
+                str(row.get("Internal Status B") or "").replace(", ", "; ")
+            )
         plot = OUT_DIR / f"rsrp_{status.lower()}_{sid_a}.png"
         plot_call(call, a, b, plot)
         call.plot_path = str(plot)
