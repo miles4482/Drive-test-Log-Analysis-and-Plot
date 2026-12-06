@@ -444,23 +444,21 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
     # Region copy is from Wikipedia (Bogura District), not from the drive-test log.
     _text(slide, Inches(0.36), Inches(0.78), Inches(6.4), Inches(0.28), "About the region", 14, NAVY, True)
     _text(
-        slide, Inches(0.36), Inches(1.08), Inches(6.4), Inches(2.55),
+        slide, Inches(0.36), Inches(1.08), Inches(6.4), Inches(2.35),
         "Bogura District (officially Bogura; formerly Bogra) is in northern Bangladesh, "
-        "in Rajshahi Division. The district covers about 2,899 km² and had a population "
-        "of about 3.73 million in the 2022 census.\n\n"
-        "It was part of ancient Pundravardhana; the ruins of that capital survive at "
-        "Mahasthangarh in the north of the district. The name Bogra/Bogura is linked to "
-        "Nasiruddin Bughra Khan, an independent sultan of Bengal (1287–1291). "
-        "The modern district was formed in 1821; the English spelling was changed to "
+        "in Rajshahi Division. It covers about 2,899 km² and had about 3.73 million people "
+        "in the 2022 census.\n\n"
+        "The area was part of ancient Pundravardhana; capital ruins remain at Mahasthangarh. "
+        "The name is linked to Nasiruddin Bughra Khan, an independent sultan of Bengal "
+        "(1287–1291). The modern district was formed in 1821; the English spelling became "
         "Bogura in 2018.\n\n"
-        "Bogura is an industrial city with many small and mid-sized firms. The Karatoya "
-        "is the main river through the district; the Jamuna and Bangali also drain the area. "
-        "The climate is humid subtropical, with average annual rainfall of roughly "
-        "1,400–1,760 mm.",
-        13, INK,
+        "Bogura is an industrial city with many small and mid-sized firms. The Karatoya is "
+        "the main river; the Jamuna and Bangali also drain the district. The climate is "
+        "humid subtropical, with roughly 1,400–1,760 mm of rain a year.",
+        12, INK,
     )
 
-    _text(slide, Inches(0.36), Inches(3.80), Inches(6.4), Inches(0.28), "Campaign at a glance", 14, NAVY, True)
+    _text(slide, Inches(0.36), Inches(3.60), Inches(6.4), Inches(0.28), "Campaign at a glance", 14, NAVY, True)
     cards = [
         ("DT route covered", f"{stats['route_km']:,.1f} km", TEAL),
         ("Time on route", f"{stats['hours']:,.1f} h", GOLD),
@@ -470,7 +468,7 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
     for index, (label, value, accent) in enumerate(cards):
         col = index % 2
         row = index // 2
-        _metric_card(slide, 0.36 + col * 3.20, 4.12 + row * 0.92, 3.05, 0.82, label, value, accent)
+        _metric_card(slide, 0.36 + col * 3.20, 3.95 + row * 0.95, 3.05, 0.85, label, value, accent)
 
     _text(slide, Inches(7.05), Inches(0.78), Inches(5.9), Inches(0.28), "DT route plot", 14, NAVY, True)
     if not ROUTE_PLOT.exists():
