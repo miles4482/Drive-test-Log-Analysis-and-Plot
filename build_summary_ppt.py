@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.18"
+SUMMARY_VERSION = "2.19"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 EXCEL_VERSION = "2.14"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
@@ -624,6 +624,59 @@ def _report(prs: Presentation, page: int, pages: int) -> None:
         "• 12 new 3-sector L900 sites where no host can cover.",
         12, INK,
     )
+    _footer(slide, page, pages)
+
+
+def _coverage_rsrp(prs: Presentation, page: int, pages: int) -> None:
+    """Coverage Plot Details: RSRP Active/Idle maps + short summary only."""
+    spec = next(item for item in KPI_SLIDES if item["title"] == "RSRP")
+    for path in (spec["active"], spec["idle"]):
+        if not path.exists():
+            raise SystemExit(f"Missing RSRP plot: {path}")
+
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
+    _heading(slide, "Coverage Plot Details")
+
+    left = 0.28
+    map_top = 0.78
+    for path, caption in ((spec["active"], "Active RSRP"), (spec["idle"], "Idle RSRP")):
+        with Image.open(path) as source:
+            aspect = source.width / max(source.height, 1)
+        height = 5.55
+        width = height * aspect
+        _text(slide, Inches(left), Inches(map_top), Inches(width), Inches(0.22), caption, 13, NAVY, True, PP_ALIGN.CENTER)
+        slide.shapes.add_picture(
+            _jpeg(path, width=900),
+            Inches(left), Inches(map_top + 0.24), Inches(width), Inches(height),
+        )
+        left += width + 0.16
+
+    panel = left
+    panel_w = 13.05 - panel
+    _text(slide, Inches(panel), Inches(map_top), Inches(panel_w), Inches(0.26), "RSRP summary", 13, NAVY, True)
+    top = map_top + 0.34
+    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.24), "ACTIVE", 11, MUTED, True)
+    top += 0.26
+    for label, value in spec["active_stats"]:
+        _stat(slide, panel, top, panel_w, label, value)
+        top += 0.28
+    top += 0.10
+    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.24), "IDLE", 11, MUTED, True)
+    top += 0.26
+    for label, value in spec["idle_stats"]:
+        _stat(slide, panel, top, panel_w, label, value)
+        top += 0.28
+    top += 0.12
+    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.24), "LEGEND", 11, MUTED, True)
+    top += 0.26
+    for hex_color, label in spec["legend"]:
+        red = int(hex_color[1:3], 16)
+        green = int(hex_color[3:5], 16)
+        blue = int(hex_color[5:7], 16)
+        _box(slide, Inches(panel), Inches(top + 0.04), Inches(0.22), Inches(0.18), RGBColor(red, green, blue), LINE)
+        _text(slide, Inches(panel + 0.32), Inches(top), Inches(panel_w - 0.32), Inches(0.24), label, 12, INK)
+        top += 0.26
     _footer(slide, page, pages)
 
 
@@ -1499,8 +1552,9 @@ def build() -> Path:
         raise SystemExit("Missing example data: " + ", ".join(missing))
 
     example_count = sum(len(group["items"]) for group in groups)
-    # intro, Active bad-spot summary, executive, 3 KPI, examples, feeder, annex, 6 annex details
-    pages = 1 + 1 + 1 + len(KPI_SLIDES) + example_count + 1 + 1 + 6
+    kpi_rest = [spec for spec in KPI_SLIDES if spec["title"] != "RSRP"]
+    # intro, Active bad-spot summary, executive, Coverage RSRP, RSRQ/SINR KPI, examples, feeder, annex, 6 annex details
+    pages = 1 + 1 + 1 + 1 + len(kpi_rest) + example_count + 1 + 1 + 6
     stats = _drive_stats()
     prs = Presentation()
     prs.slide_width = Inches(13.333)
@@ -1514,7 +1568,9 @@ def build() -> Path:
     page += 1
     _report(prs, page, pages)
     page += 1
-    for spec in KPI_SLIDES:
+    _coverage_rsrp(prs, page, pages)
+    page += 1
+    for spec in kpi_rest:
         _kpi(prs, spec, page, pages)
         page += 1
     for group in groups:
