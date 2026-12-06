@@ -157,26 +157,101 @@ def _side_clear_candidates(tr: SideTrace, side: str) -> list[tuple[int, str, str
     return candidates
 
 
+def _best_clear_per_side(tr: SideTrace, side: str) -> tuple[str, str] | None:
+    """Best clear event on one side: (clock, short_event). Prefer score then time."""
+    cands = _side_clear_candidates(tr, side)
+    if not cands:
+        return None
+    cands.sort(key=lambda x: (x[0], _t_to_sec(x[1])))
+    _score, clock, _side, short = cands[0]
+    return clock, short
+
+
+def find_first_clear(
+    a: SideTrace, b: SideTrace, status: str
+) -> tuple[str, str, str, str]:
+    """Who cleared first in wall-clock time.
+
+    Returns (first_clock, first_side, label, sequence_text).
+    sequence_text is a short A/B order summary for the Excel sheet.
+    """
+    per: list[tuple[str, str, str]] = []  # clock, side, short
+    for side, tr in (("A", a), ("B", b)):
+        hit = _best_clear_per_side(tr, side)
+        if hit:
+            per.append((hit[0], side, hit[1]))
+    if not per:
+        return "", "", f"Call {status} (time unknown)", "Clear time unknown"
+    per.sort(key=lambda x: _t_to_sec(x[0]))
+    first_clock, first_side, first_short = per[0]
+    if len(per) == 1:
+        seq = f"First clear: {first_side} @ {first_clock} — only this side has a clear event"
+        label = f"First {status}: {first_side} @ {first_clock}"
+    else:
+        second_clock, second_side, _ = per[1]
+        delta_ms = int(round((_t_to_sec(second_clock) - _t_to_sec(first_clock)) * 1000))
+        seq = (
+            f"First clear: {first_side} @ {first_clock}\n"
+            f"Then: {second_side} @ {second_clock} (+{delta_ms} ms)\n"
+            f"Order: {first_side} → {second_side}"
+        )
+        label = f"First {status}: {first_side} @ {first_clock} → then {second_side} @ {second_clock}"
+    return first_clock, first_side, label, seq
+
+
 def find_drop_fail_mark(
     a: SideTrace, b: SideTrace, status: str
 ) -> tuple[str, str, str]:
-    """Return (clock_time, label, side) for the primary Drop/Fail marker."""
-    candidates = _side_clear_candidates(a, "A") + _side_clear_candidates(b, "B")
-    if not candidates:
-        return "", f"Call {status} (time unknown)", ""
-    candidates.sort(key=lambda x: (x[0], _t_to_sec(x[1])))
-    score, clock, side, short = candidates[0]
-    label = f"Call {status} @ {clock} ({side})"
+    """Return (first_clock, label, first_side) — who dropped/failed first by time."""
+    clock, side, label, _seq = find_first_clear(a, b, status)
     return clock, label, side
 
 
 def find_side_drop_clock(tr: SideTrace, side: str, fallback_clock: str) -> str:
     """Prefer this side's own clear event; else the shared fallback clock."""
-    cands = _side_clear_candidates(tr, side)
-    if not cands:
+    hit = _best_clear_per_side(tr, side)
+    if not hit:
         return fallback_clock
-    cands.sort(key=lambda x: (x[0], _t_to_sec(x[1])))
-    return cands[0][1]
+    return hit[0]
+
+
+def build_chrono_evidence(a: SideTrace, b: SideTrace, limit: int = 16) -> str:
+    """Key L3 events from A and B merged in time order (one sequence)."""
+    keys = (
+        "MobilityFromEUTRA",
+        "Handover",
+        "BYE",
+        "CANCEL",
+        "Disconnect",
+        "Reestablishment",
+        "Channel Release",
+        "ConnectionRelease",
+        "Not Found",
+        "Busy",
+        "INVITE",
+        "Call re-establishment",
+    )
+    rows: list[tuple[float, str]] = []
+    for label, tr in (("A", a), ("B", b)):
+        for e in tr.events:
+            if any(k in e for k in keys):
+                clock = e.split()[0]
+                rows.append((_t_to_sec(clock), f"[{label}] {e}"))
+    rows.sort(key=lambda x: x[0])
+    # Keep a window around the call clear: last `limit` after sort is fine for short calls;
+    # for long lists keep first invite + last clears by taking evenly from start/end.
+    if len(rows) <= limit:
+        picked = [t for _, t in rows]
+    else:
+        head = rows[:4]
+        tail = rows[-(limit - 4) :]
+        seen = set()
+        picked = []
+        for _, t in head + tail:
+            if t not in seen:
+                seen.add(t)
+                picked.append(t)
+    return "\n".join(f"• {p}" for p in picked) if picked else "• See L3 A/B files"
 
 
 def as_bullets(text: str, split_evidence: bool = False) -> str:
@@ -319,46 +394,24 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
         or "call/transaction does not exist" in ib
     )
 
-    side = "Both / ambiguous"
+    side = "Both sides / ambiguous"
     if flags["excel_no_service_b"]:
-        side = "B side (primary)"
+        side = "B (called) — No Service / re-establishment"
     if "destination out of order" in ia:
-        side = "B side (primary) — A saw far-end clear"
+        side = "B (called) failed; A saw far-end clear"
     if a.flags.get("sip_bye") and channel_type and b.flags.get("srvcc_or_mobility"):
-        side = "B side SRVCC → IMS clear on A"
+        side = "B SRVCC then IMS BYE on A"
     if reest_fail:
-        side = "A side (primary)"
+        side = "A (calling) — radio link / reestablishment"
     if a.flags.get("sip_cancel") and status == "Failed" and bad_cov:
-        side = "Both (A cancelled under poor RF)"
+        side = "Both — A cancelled under poor RF"
     if flags["excel_silence"] and "not correctly connected" in ia:
-        side = "B side (setup / media) with A impacted"
+        side = "B setup/media; A impacted (silence)"
     if svc_unavail and bad_cov_a and not bad_cov_b:
-        side = "A side (coverage + IMS)"
+        side = "A (calling) — coverage + IMS"
 
-    evidence_bits = []
-    for label, tr in (("A", a), ("B", b)):
-        pick = [
-            e
-            for e in tr.events
-            if any(
-                k in e
-                for k in (
-                    "MobilityFromEUTRA",
-                    "Handover",
-                    "BYE",
-                    "CANCEL",
-                    "Disconnect",
-                    "Reestablishment",
-                    "Channel Release",
-                    "ConnectionRelease",
-                    "Not Found",
-                    "Busy",
-                    "INVITE",
-                )
-            )
-        ]
-        evidence_bits.extend(f"[{label}] {e}" for e in pick[-6:])
-    evidence = " | ".join(evidence_bits[-12:]) if evidence_bits else "See L3 A/B files"
+    # Chronological evidence is built in run() via build_chrono_evidence().
+    evidence = build_chrono_evidence(a, b)
 
     if channel_type and srvcc:
         category = "Handover / SRVCC interworking"
@@ -381,7 +434,7 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
             "3) Retune A2/A5 SRVCC thresholds so HO is not late under RSRP < −120 dBm. "
             "4) Verify SRVCC success and CS re-establishment on target 2G cells."
         )
-        side = "B side SRVCC → IMS BYE on A"
+        side = "B SRVCC then IMS BYE on A"
     elif reest_fail:
         category = "Radio link failure / no proper HO"
         root = (
@@ -389,7 +442,7 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
             "Handover did not protect the call — RLF with poor RSRQ (quality)."
         )
         contributing = "Poor RSRQ; possible missing neighbour / late HO; media silence"
-        side = "A side (primary)"
+        side = "A (calling) — radio link / reestablishment"
         solution = (
             "1) Neighbour list + A3/A5 HO audit on serving PCI/ECI. "
             "2) Improve dominance / cut interference (RSRQ). "
@@ -406,7 +459,7 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
         side = (
             "Both (RF-limited setup)"
             if bad_cov_a and bad_cov_b
-            else ("A side (primary)" if bad_cov_a else "B side (primary)")
+            else ("A (calling) — bad coverage" if bad_cov_a else "B (called) — bad coverage")
         )
         solution = (
             "1) Coverage fill-in at fail lat/lon. "
@@ -418,7 +471,7 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
     ):
         category = "IMS / service + coverage"
         if bad_cov_a and start_b is not None and start_b > -100:
-            side = "A side (primary)"
+            side = "A (calling) — coverage + IMS"
             root = (
                 "A-side RF much worse than B at start. RRCConnectionRelease then SIP CANCEL / "
                 "Service Unavailable — VoLTE never stable on A; B showed Busy/Unavailable."
@@ -454,11 +507,11 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
             contrib.append("Call dragged across multiple GSM HOs")
         contributing = "; ".join(contrib) or "SRVCC under weak RF"
         if flags["excel_no_service_b"] or (bad_cov_b and not bad_cov_a):
-            side = "B side (primary)"
+            side = "B (called) — SRVCC under bad RF"
         elif bad_cov_a and not bad_cov_b:
-            side = "A side (primary)"
+            side = "A (calling) — SRVCC under bad RF"
         else:
-            side = "Both sides"
+            side = "Both sides — SRVCC under bad RF"
         solution = (
             "1) Improve LTE coverage on route cells. "
             "2) Start SRVCC earlier (threshold/margin) while RF still usable. "
@@ -473,11 +526,11 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
         )
         contributing = "Low RSRP; low RSRQ/SINR; possible missing HO"
         if bad_cov_a and bad_cov_b:
-            side = "Both (RF-limited setup)"
+            side = "Both — RF-limited setup"
         elif bad_cov_a:
-            side = "A side (primary)"
+            side = "A (calling) — bad coverage"
         else:
-            side = "B side (primary)"
+            side = "B (called) — bad coverage"
         solution = (
             "1) Coverage fill-in at fail lat/lon. "
             "2) Ensure HO neighbours toward stronger cells. "
@@ -626,8 +679,18 @@ def run() -> list[dict]:
             if a.matched and b.matched
             else ("A only" if a.matched else ("B only" if b.matched else "NONE"))
         )
-        side, category, root, contrib, evidence, flags, solution = classify(row, a, b)
+        rca_side, category, root, contrib, evidence, flags, solution = classify(row, a, b)
         drop_clock, drop_label, drop_side = find_drop_fail_mark(a, b, status)
+        _c, _s, _lab, first_seq = find_first_clear(a, b, status)
+        # Clear sheet text: who dropped first (time) + RCA focus side
+        if drop_side and rca_side:
+            side_text = (
+                f"First drop/fail: {drop_side} side\n"
+                f"{first_seq}\n"
+                f"RCA focus: {rca_side}"
+            )
+        else:
+            side_text = first_seq or rca_side
         call = CallRCA(
             index=int(row["_index"]),
             call_status=status,
@@ -635,11 +698,11 @@ def run() -> list[dict]:
             session_id_a=sid_a,
             session_id_b=sid_b,
             l3_match=match,
-            drop_fail_side=side,
+            drop_fail_side=side_text,
             primary_category=category,
             root_cause=as_bullets(root),
             contributing=as_bullets(contrib),
-            key_evidence=as_bullets(evidence, split_evidence=True),
+            key_evidence=evidence if evidence.startswith("•") else as_bullets(evidence, split_evidence=True),
             solution=as_bullets(solution),
             call_mode_a=str(row.get("Call Mode A") or ""),
             call_mode_b=str(row.get("Call Mode B") or ""),
@@ -686,7 +749,7 @@ def run() -> list[dict]:
         d["events_b_tail"] = b.events[-15:]
         findings.append(d)
         print(
-            f"[{call.index}] {status} {sid_a} match={match} side={side} | {category}",
+            f"[{call.index}] {status} {sid_a} match={match} first={drop_side} | {category}",
             flush=True,
         )
     JSON_OUT.write_text(json.dumps(findings, indent=2, default=str))
