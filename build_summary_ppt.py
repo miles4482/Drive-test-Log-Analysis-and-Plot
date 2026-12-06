@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.21"
+SUMMARY_VERSION = "2.22"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 EXCEL_VERSION = "2.14"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
@@ -343,11 +343,11 @@ def _footer(slide, page: int, pages: int) -> None:
     _text(
         slide, Inches(0.4), Inches(7.18), Inches(10), Inches(0.24),
         "Bogura drive test",
-        11, MUTED,
+        12, MUTED,
     )
     _text(
         slide, Inches(11.4), Inches(7.18), Inches(1.5), Inches(0.24),
-        f"{page}  /  {pages}", 11, MUTED, align=PP_ALIGN.RIGHT,
+        f"{page}  /  {pages}", 12, MUTED, align=PP_ALIGN.RIGHT,
     )
 
 
@@ -443,21 +443,21 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
     _text(
         slide, Inches(8.2), Inches(0.12), Inches(4.8), Inches(0.38),
         f"{stats['start']:%d %b} – {stats['end']:%d %b %Y}",
-        13, WHITE, align=PP_ALIGN.RIGHT,
+        14, WHITE, align=PP_ALIGN.RIGHT,
     )
 
     left_w = 5.55
     # Short Wikipedia summary (Bogura District) — not from the drive-test log.
-    _text(slide, Inches(0.28), Inches(0.72), Inches(left_w), Inches(0.24), "About the region", 13, NAVY, True)
+    _text(slide, Inches(0.28), Inches(0.70), Inches(left_w), Inches(0.28), "About the region", 15, NAVY, True)
     _text(
-        slide, Inches(0.28), Inches(0.96), Inches(left_w), Inches(0.72),
+        slide, Inches(0.28), Inches(0.98), Inches(left_w), Inches(0.78),
         "Bogura District (formerly Bogra) is in northern Bangladesh, Rajshahi Division — "
         "about 2,899 km² and 3.73 million people (2022). An industrial hub on the Karatoya, "
         "with roots at Mahasthangarh; modern district from 1821 (Bogura since 2018).",
-        11, INK,
+        13, INK,
     )
 
-    _text(slide, Inches(0.28), Inches(1.72), Inches(left_w), Inches(0.24), "Drive test details", 13, NAVY, True)
+    _text(slide, Inches(0.28), Inches(1.80), Inches(left_w), Inches(0.28), "Drive test details", 15, NAVY, True)
     details = [
         ("Operator", str(stats["operator"])),
         ("Campaign", str(stats["campaign"])),
@@ -465,7 +465,7 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
         ("Unique Cell Ids", f"{int(stats['cells']):,}"),
         (
             "Window",
-            f"{stats['start']:%Y-%m-%d %H:%M} → {stats['end']:%Y-%m-%d %H:%M}",
+            f"{stats['start']:%d %b %H:%M} → {stats['end']:%d %b %H:%M}",
         ),
         (
             "Footprint span",
@@ -475,29 +475,29 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
         ("Time on route", f"{stats['hours']:,.1f} h"),
     ]
     for index, (label, value) in enumerate(details):
-        _stat(slide, 0.28, 1.98 + index * 0.30, left_w, label, value)
+        _stat(slide, 0.28, 2.10 + index * 0.325, left_w, label, value)
 
-    summary_top = 4.48
-    _text(slide, Inches(0.28), Inches(summary_top), Inches(left_w), Inches(0.24), "Active RSRP summary", 13, NAVY, True)
-    top = summary_top + 0.28
+    summary_top = 4.60
+    _text(slide, Inches(0.28), Inches(summary_top), Inches(left_w), Inches(0.28), "Active RSRP summary", 15, NAVY, True)
+    top = summary_top + 0.32
     for label, value in rsrp["active_stats"]:
-        _stat(slide, 0.28, top, 3.35, label, value)
-        top += 0.28
-    legend_left = 3.70
-    _text(slide, Inches(legend_left), Inches(summary_top + 0.28), Inches(2.1), Inches(0.22), "Legend", 11, MUTED, True)
-    legend_top = summary_top + 0.52
+        _stat(slide, 0.28, top, 3.45, label, value)
+        top += 0.32
+    legend_left = 3.85
+    _text(slide, Inches(legend_left), Inches(summary_top + 0.32), Inches(2.0), Inches(0.24), "Legend", 12, MUTED, True)
+    legend_top = summary_top + 0.58
     for hex_color, label in rsrp["legend"]:
         red = int(hex_color[1:3], 16)
         green = int(hex_color[3:5], 16)
         blue = int(hex_color[5:7], 16)
         _box(slide, Inches(legend_left), Inches(legend_top + 0.02), Inches(0.18), Inches(0.16), RGBColor(red, green, blue), LINE)
-        _text(slide, Inches(legend_left + 0.26), Inches(legend_top), Inches(1.9), Inches(0.22), label, 11, INK)
-        legend_top += 0.24
+        _text(slide, Inches(legend_left + 0.26), Inches(legend_top), Inches(1.8), Inches(0.24), label, 12, INK)
+        legend_top += 0.26
 
     # Active RSRP coverage map on the right (replaces the old separate Coverage slide).
     map_left = 6.05
-    map_top = 0.72
-    _text(slide, Inches(map_left), Inches(map_top), Inches(6.9), Inches(0.24), "Active RSRP", 13, NAVY, True)
+    map_top = 0.70
+    _text(slide, Inches(map_left), Inches(map_top), Inches(6.9), Inches(0.28), "Active RSRP", 15, NAVY, True)
     with Image.open(active_map) as source:
         aspect = source.width / max(source.height, 1)
     max_w, max_h = 6.90, 5.90
@@ -508,7 +508,7 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
         height = width / aspect
     slide.shapes.add_picture(
         _jpeg(active_map, width=1400),
-        Inches(map_left), Inches(map_top + 0.26), Inches(width), Inches(height),
+        Inches(map_left), Inches(map_top + 0.28), Inches(width), Inches(height),
     )
     _footer(slide, page, pages)
 
@@ -516,12 +516,14 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
 
 def _heading(slide, title: str) -> None:
     _box(slide, 0, 0, Inches(13.333), Inches(0.62), NAVY)
-    _text(slide, Inches(0.36), Inches(0.1), Inches(12.2), Inches(0.42), title, 24, WHITE, True)
+    _text(slide, Inches(0.36), Inches(0.1), Inches(12.2), Inches(0.42), title, 26, WHITE, True)
 
 
-def _stat(slide, left, top, width, label, value) -> None:
-    _text(slide, Inches(left), Inches(top), Inches(2.35), Inches(0.28), label, 12, MUTED, True)
-    _text(slide, Inches(left + 2.35), Inches(top), Inches(width - 2.35), Inches(0.28), value, 13, INK)
+def _stat(slide, left, top, width, label, value, label_size: int = 13, value_size: int = 14) -> None:
+    label_w = min(2.50, max(2.10, width * 0.55))
+    box_h = 0.30
+    _text(slide, Inches(left), Inches(top), Inches(label_w), Inches(box_h), label, label_size, MUTED, True)
+    _text(slide, Inches(left + label_w), Inches(top), Inches(width - label_w), Inches(box_h), value, value_size, INK)
 
 
 def _share_bar(slide, left: float, top: float, width: float, height: float, parts: list[tuple[float, str]]) -> None:
@@ -550,14 +552,14 @@ def _report(prs: Presentation, page: int, pages: int) -> None:
 
     # Active Mode histogram charts — moved up; no DT-route table / mode boilerplate.
     _text(
-        slide, Inches(0.28), Inches(0.70), Inches(10), Inches(0.22),
-        "Active Mode — RSRP / RSRQ / SINR", 14, NAVY, True,
+        slide, Inches(0.28), Inches(0.70), Inches(10), Inches(0.26),
+        "Active Mode — RSRP / RSRQ / SINR", 16, NAVY, True,
     )
     # Band serving (strongest RSRP per location) — compact line under the section title.
     _text(
-        slide, Inches(0.28), Inches(0.92), Inches(12.6), Inches(0.20),
+        slide, Inches(0.28), Inches(0.96), Inches(12.6), Inches(0.24),
         "Band serving (L1800 66%, L2100 31%, L2600/L900 ~1.6% each).",
-        12, MUTED,
+        13, MUTED,
     )
     hist_notes = [
         (
@@ -578,10 +580,10 @@ def _report(prs: Presentation, page: int, pages: int) -> None:
         ),
     ]
     chart_w = 4.10
-    chart_h = 2.55
+    chart_h = 2.48
     gap = 0.16
     left0 = 0.28
-    chart_top = 1.14
+    chart_top = 1.22
     for index, (_title, path, note) in enumerate(hist_notes):
         if not path.exists():
             raise SystemExit(f"Missing Active histogram: {path}")
@@ -592,12 +594,12 @@ def _report(prs: Presentation, page: int, pages: int) -> None:
         )
         _text(
             slide, Inches(left), Inches(chart_top + chart_h + 0.04),
-            Inches(chart_w), Inches(0.62), note, 11, INK,
+            Inches(chart_w), Inches(0.68), note, 12, INK,
         )
 
     # Band mix + RSRP range + constructive bad-spot / solution note.
-    table_top = 4.50
-    _text(slide, Inches(0.28), Inches(table_top), Inches(4), Inches(0.20), "Active band mix", 12, NAVY, True)
+    table_top = 4.52
+    _text(slide, Inches(0.28), Inches(table_top), Inches(4), Inches(0.24), "Active band mix", 13, NAVY, True)
     band_rows = [
         ("Band", "Samples", "Share"),
         ("L1800", "176,937", "65.7%"),
@@ -606,18 +608,18 @@ def _report(prs: Presentation, page: int, pages: int) -> None:
         ("L900", "4,297", "1.6%"),
     ]
     bw = [1.35, 1.30, 1.05]
-    ty = table_top + 0.22
+    ty = table_top + 0.26
     for r_i, row in enumerate(band_rows):
         x = 0.28
         for value, width in zip(row, bw):
             fill = NAVY if r_i == 0 else (PAPER if r_i % 2 else WHITE)
             color = WHITE if r_i == 0 else INK
-            _box(slide, Inches(x), Inches(ty), Inches(width), Inches(0.22), fill, LINE)
-            _text(slide, Inches(x + 0.04), Inches(ty + 0.01), Inches(width - 0.06), Inches(0.20), value, 10, color, r_i == 0)
+            _box(slide, Inches(x), Inches(ty), Inches(width), Inches(0.24), fill, LINE)
+            _text(slide, Inches(x + 0.04), Inches(ty + 0.01), Inches(width - 0.06), Inches(0.22), value, 11, color, r_i == 0)
             x += width
-        ty += 0.22
+        ty += 0.24
 
-    _text(slide, Inches(4.35), Inches(table_top), Inches(4.2), Inches(0.20), "Active RSRP range (dBm)", 12, NAVY, True)
+    _text(slide, Inches(4.35), Inches(table_top), Inches(4.2), Inches(0.24), "Active RSRP range (dBm)", 13, NAVY, True)
     range_rows = [
         ("Range", "Samples", "Share"),
         ("−95 to 0", "106,349", "39.5%"),
@@ -627,25 +629,25 @@ def _report(prs: Presentation, page: int, pages: int) -> None:
         ("−150 to −120", "1,062", "0.4%"),
     ]
     rw = [1.50, 1.20, 0.95]
-    ty = table_top + 0.22
+    ty = table_top + 0.26
     for r_i, row in enumerate(range_rows):
         x = 4.35
         for value, width in zip(row, rw):
             fill = NAVY if r_i == 0 else (PAPER if r_i % 2 else WHITE)
             color = WHITE if r_i == 0 else INK
-            _box(slide, Inches(x), Inches(ty), Inches(width), Inches(0.22), fill, LINE)
-            _text(slide, Inches(x + 0.04), Inches(ty + 0.01), Inches(width - 0.06), Inches(0.20), value, 10, color, r_i == 0)
+            _box(slide, Inches(x), Inches(ty), Inches(width), Inches(0.24), fill, LINE)
+            _text(slide, Inches(x + 0.04), Inches(ty + 0.01), Inches(width - 0.06), Inches(0.22), value, 11, color, r_i == 0)
             x += width
-        ty += 0.22
+        ty += 0.24
 
-    _text(slide, Inches(8.55), Inches(table_top), Inches(4.5), Inches(0.20), "Active Mode Bad Spot summary", 12, NAVY, True)
+    _text(slide, Inches(8.55), Inches(table_top), Inches(4.5), Inches(0.24), "Active Mode Bad Spot summary", 13, NAVY, True)
     _text(
-        slide, Inches(8.55), Inches(table_top + 0.24), Inches(4.5), Inches(2.20),
+        slide, Inches(8.55), Inches(table_top + 0.28), Inches(4.5), Inches(2.20),
         "97 Active bad spots.\n"
         "• 42 tilt / azimuth tune (existing sectors face the hole).\n"
         "• 43 new 4th L900 sector on a host within ~3 km.\n"
         "• 12 new 3-sector L900 sites where no host can cover.",
-        12, INK,
+        13, INK,
     )
     _footer(slide, page, pages)
 
@@ -653,39 +655,39 @@ def _report(prs: Presentation, page: int, pages: int) -> None:
 def _kpi(prs: Presentation, spec: dict, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _heading(slide, spec["title"] + "  ·  plot and summary")
-    _text(slide, Inches(0.36), Inches(0.66), Inches(12.6), Inches(0.42), spec["rule"], 13, MUTED)
+    _text(slide, Inches(0.36), Inches(0.66), Inches(12.6), Inches(0.42), spec["rule"], 14, MUTED)
     left = 0.28
     for path, caption in ((spec["active"], "Active"), (spec["idle"], "Idle")):
         with Image.open(path) as source:
             aspect = source.width / source.height
-        height = 4.95
+        height = 4.90
         width = height * aspect
-        _text(slide, Inches(left), Inches(1.12), Inches(width), Inches(0.22), caption, 13, NAVY, True, PP_ALIGN.CENTER)
-        slide.shapes.add_picture(_jpeg(path, width=900), Inches(left), Inches(1.36), Inches(width), Inches(height))
+        _text(slide, Inches(left), Inches(1.10), Inches(width), Inches(0.26), caption, 14, NAVY, True, PP_ALIGN.CENTER)
+        slide.shapes.add_picture(_jpeg(path, width=900), Inches(left), Inches(1.38), Inches(width), Inches(height))
         left += width + 0.16
     panel = left
     panel_w = 13.05 - panel
-    _text(slide, Inches(panel), Inches(1.12), Inches(panel_w), Inches(0.26), "ACTIVE", 12, NAVY, True)
-    top = 1.38
+    _text(slide, Inches(panel), Inches(1.10), Inches(panel_w), Inches(0.28), "ACTIVE", 13, NAVY, True)
+    top = 1.40
     for label, value in spec["active_stats"]:
         _stat(slide, panel, top, panel_w, label, value)
-        top += 0.28
-    top += 0.08
-    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.26), "IDLE", 12, NAVY, True)
-    top += 0.28
+        top += 0.30
+    top += 0.10
+    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.28), "IDLE", 13, NAVY, True)
+    top += 0.30
     for label, value in spec["idle_stats"]:
         _stat(slide, panel, top, panel_w, label, value)
-        top += 0.28
+        top += 0.30
     top += 0.12
-    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.24), "LEGEND", 12, NAVY, True)
-    top += 0.28
+    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.26), "LEGEND", 13, NAVY, True)
+    top += 0.30
     for hex_color, label in spec["legend"]:
         red = int(hex_color[1:3], 16)
         green = int(hex_color[3:5], 16)
         blue = int(hex_color[5:7], 16)
         _box(slide, Inches(panel), Inches(top + 0.04), Inches(0.22), Inches(0.18), RGBColor(red, green, blue), LINE)
-        _text(slide, Inches(panel + 0.32), Inches(top), Inches(panel_w - 0.32), Inches(0.24), label, 12, INK)
-        top += 0.26
+        _text(slide, Inches(panel + 0.32), Inches(top), Inches(panel_w - 0.32), Inches(0.26), label, 13, INK)
+        top += 0.28
     _footer(slide, page, pages)
 
 
@@ -704,7 +706,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
     _text(
         slide, Inches(9.2), Inches(0.12), Inches(3.8), Inches(0.38),
         "97 locked spots",
-        12, WHITE, align=PP_ALIGN.RIGHT,
+        14, WHITE, align=PP_ALIGN.RIGHT,
     )
 
     labels = [
@@ -722,14 +724,14 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
 
     # Hero total + composition bar.
     _box(slide, Inches(0.36), Inches(0.78), Inches(3.35), Inches(1.55), NAVY)
-    _text(slide, Inches(0.50), Inches(0.90), Inches(3.0), Inches(0.28), "Bad spots", 13, RGBColor(0xAE, 0xC6, 0xD6), True)
+    _text(slide, Inches(0.50), Inches(0.90), Inches(3.0), Inches(0.28), "Bad spots", 14, RGBColor(0xAE, 0xC6, 0xD6), True)
     _text(slide, Inches(0.50), Inches(1.18), Inches(3.0), Inches(0.70), str(total), 48, WHITE, True)
     _text(
         slide, Inches(0.50), Inches(1.90), Inches(3.0), Inches(0.28),
-        "Poor run + blank", 12, RGBColor(0xD6, 0xE4, 0xEE),
+        "Poor run + blank", 13, RGBColor(0xD6, 0xE4, 0xEE),
     )
 
-    _text(slide, Inches(3.95), Inches(0.78), Inches(8.9), Inches(0.28), "Solution mix", 13, NAVY, True)
+    _text(slide, Inches(3.95), Inches(0.78), Inches(8.9), Inches(0.28), "Solution mix", 15, NAVY, True)
     bar_left, bar_top, bar_w, bar_h = 3.95, 1.12, 8.90, 0.42
     _box(slide, Inches(bar_left), Inches(bar_top), Inches(bar_w), Inches(bar_h), PAPER, LINE)
     cursor = bar_left
@@ -753,7 +755,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
         _box(slide, Inches(legend_x), Inches(1.70), Inches(0.16), Inches(0.16), color)
         _text(
             slide, Inches(legend_x + 0.22), Inches(1.66), Inches(1.55), Inches(0.26),
-            f"{short.get(label, label)} {spots} ({share:.0f}%)", 11, INK,
+            f"{short.get(label, label)} {spots} ({share:.0f}%)", 12, INK,
         )
         legend_x += 1.78
 
@@ -766,7 +768,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
     x = left0
     for header, width in zip(headers, widths):
         _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.38), NAVY)
-        _text(slide, Inches(x + 0.06), Inches(top + 0.06), Inches(width - 0.08), Inches(0.26), header, 12, WHITE, True, PP_ALIGN.CENTER if width < 3 else PP_ALIGN.LEFT)
+        _text(slide, Inches(x + 0.06), Inches(top + 0.06), Inches(width - 0.08), Inches(0.26), header, 13, WHITE, True, PP_ALIGN.CENTER if width < 3 else PP_ALIGN.LEFT)
         x += width
 
     for row_index, (label, spots, shown, meaning, color) in enumerate(rows):
@@ -786,7 +788,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
                 Inches(width - 0.12),
                 Inches(0.30),
                 value,
-                13,
+                14,
                 INK,
                 col == 0,
                 PP_ALIGN.CENTER if col in (1, 2, 3) else PP_ALIGN.LEFT,
@@ -807,7 +809,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
             Inches(width - 0.12),
             Inches(0.28),
             value,
-            13,
+            14,
             NAVY,
             True,
             PP_ALIGN.CENTER if col in (1, 2, 3) else PP_ALIGN.LEFT,
@@ -826,7 +828,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
         "A group of 5 or fewer shows every spot; a larger group shows the first 5. "
         "Each example uses Serving Cells, Bad Spot Details, Root Cause Analysis, and Suggestions. "
         "Degrees on example slides are nearest whole degree (0.5 rounds up).",
-        12, INK,
+        13, INK,
     )
     _footer(slide, page, pages)
 
