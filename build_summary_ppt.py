@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.16"
+SUMMARY_VERSION = "2.17"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 EXCEL_VERSION = "2.14"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
@@ -441,37 +441,36 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
         13, WHITE, align=PP_ALIGN.RIGHT,
     )
 
+    # Region copy is from Wikipedia (Bogura District), not from the drive-test log.
     _text(slide, Inches(0.36), Inches(0.78), Inches(6.4), Inches(0.28), "About the region", 14, NAVY, True)
     _text(
-        slide, Inches(0.36), Inches(1.08), Inches(6.4), Inches(1.20),
-        "Bogura (Bogra) is in northern Bangladesh on the Robi LTE network. "
-        "This drive test records in-vehicle coverage while the UE holds a data session. "
-        "One band is kept at each location — the strongest RSRP — across L900, L1800, L2100 and L2600.",
+        slide, Inches(0.36), Inches(1.08), Inches(6.4), Inches(2.55),
+        "Bogura District (officially Bogura; formerly Bogra) is in northern Bangladesh, "
+        "in Rajshahi Division. The district covers about 2,899 km² and had a population "
+        "of about 3.73 million in the 2022 census.\n\n"
+        "It was part of ancient Pundravardhana; the ruins of that capital survive at "
+        "Mahasthangarh in the north of the district. The name Bogra/Bogura is linked to "
+        "Nasiruddin Bughra Khan, an independent sultan of Bengal (1287–1291). "
+        "The modern district was formed in 1821; the English spelling was changed to "
+        "Bogura in 2018.\n\n"
+        "Bogura is an industrial city with many small and mid-sized firms. The Karatoya "
+        "is the main river through the district; the Jamuna and Bangali also drain the area. "
+        "The climate is humid subtropical, with average annual rainfall of roughly "
+        "1,400–1,760 mm.",
         13, INK,
     )
 
-    _text(slide, Inches(0.36), Inches(2.40), Inches(6.4), Inches(0.28), "Drive test details", 14, NAVY, True)
-    _text(
-        slide, Inches(0.36), Inches(2.70), Inches(6.4), Inches(1.15),
-        f"Operator  ·  {stats['operator']}\n"
-        f"Campaign  ·  {stats['campaign']}    ·    Log files  ·  {stats['files']}\n"
-        f"Unique Cell Ids  ·  {stats['cells']:,}\n"
-        f"Window  ·  {stats['start']:%Y-%m-%d %H:%M}  →  {stats['end']:%Y-%m-%d %H:%M}\n"
-        f"Footprint span  ·  ~{stats['span_ns_km']:.0f} km N–S  ×  ~{stats['span_ew_km']:.0f} km E–W",
-        12, MUTED,
-    )
-
-    _text(slide, Inches(0.36), Inches(4.00), Inches(6.4), Inches(0.28), "Campaign at a glance", 14, NAVY, True)
+    _text(slide, Inches(0.36), Inches(3.80), Inches(6.4), Inches(0.28), "Campaign at a glance", 14, NAVY, True)
     cards = [
         ("DT route covered", f"{stats['route_km']:,.1f} km", TEAL),
         ("Time on route", f"{stats['hours']:,.1f} h", GOLD),
-        ("Area footprint", f"{stats['area_km2']:,.0f} km²", ORANGE),
-        ("Plotted samples", f"{stats['samples']:,}", GREEN),
+        ("District area", "2,899 km²", ORANGE),
+        ("Population (2022)", "3.73 M", GREEN),
     ]
     for index, (label, value, accent) in enumerate(cards):
         col = index % 2
         row = index // 2
-        _metric_card(slide, 0.36 + col * 3.20, 4.32 + row * 0.92, 3.05, 0.82, label, value, accent)
+        _metric_card(slide, 0.36 + col * 3.20, 4.12 + row * 0.92, 3.05, 0.82, label, value, accent)
 
     _text(slide, Inches(7.05), Inches(0.78), Inches(5.9), Inches(0.28), "DT route plot", 14, NAVY, True)
     if not ROUTE_PLOT.exists():
