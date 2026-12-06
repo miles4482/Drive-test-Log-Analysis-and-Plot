@@ -139,17 +139,19 @@ Colours match the sheets. RSRP is −95 to 0, −110 to −95, −120 to −110,
 
 GitHub shows `index.html` as a file, not as a running map. Download the `web` folder and open `index.html`, or serve that folder with any static file server.
 
-## Download Excel report (v2.26) / Summary PPT (v2.23)
+## Download Excel report (v2.27) / Summary PPT (v2.23)
 
-**v2.26 Excel (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.26.xlsx
+**v2.27 Excel (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.27.xlsx
 
 Summary PPT **v2.23 (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.23.pptx
 
 Web **v2.14:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Web_v2.14.zip
 
-Excel **v2.26** sheet **Call Drop_Fail RCA**: First Drop Side (who cleared first) + RCA focus; Key L3 Evidence in time order; wrap + middle align + bullets; Drop/Fail X on plots. PPT **v2.23**. Web **v2.14**. Check with `python3 validate_xlsx_package.py output/Bogura_DriveTest_Report_v2.26.xlsx`.
+Excel **v2.27** sheet **Call Drop_Fail RCA**: L3 RSRP chart + Active RSRP map beside it (serving/nearest sites + distances, before start→after drop/fail); first-drop clarity; time-ordered L3; wrap + middle align. PPT **v2.23**. Web **v2.14**. Check with `python3 validate_xlsx_package.py output/Bogura_DriveTest_Report_v2.27.xlsx`.
 
-Rebuild VoLTE RCA: `python3 analyze_volte_rca.py` then `python3 publish_report_v226.py` (inputs under `data/volte_rca/`).
+Rebuild VoLTE RCA: `python3 analyze_volte_rca.py` then `python3 publish_report_v227.py` (inputs under `data/volte_rca/`).
+
+**v2.26 Excel:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.26.xlsx
 
 **v2.25 Excel:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.25.xlsx
 

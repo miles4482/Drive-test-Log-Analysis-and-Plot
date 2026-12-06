@@ -8,20 +8,26 @@ and classifies root cause (A/B side, coverage, quality, SRVCC/HO, IMS, other).
 from __future__ import annotations
 
 import json
+import math
 import re
 import zipfile
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 import openpyxl
+import pandas as pd
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "volte_rca"
 EXCEL = DATA / "Call dropped & failed_Bogra.xlsx"
+ACTIVE_XLSB = ROOT / "Data_active_session ID_Bogra.xlsb"
+ACTIVE_CACHE = ROOT / "output" / "volte_rca_active_near_calls.csv.gz"
 L3_ZIPS = {
     "Dropped": DATA / "Layer 3_dropped calls_Bogra.zip",
     "Failed": DATA / "Layer 3_failed calls_Bogra.zip",
@@ -126,6 +132,7 @@ class CallRCA:
     internal_a: str
     internal_b: str
     plot_path: str
+    map_path: str = ""
     drop_fail_clock: str = ""
     drop_fail_label: str = ""
     drop_fail_side_mark: str = ""
@@ -558,6 +565,270 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
     return side, category, root, contributing, evidence, flags, solution
 
 
+def _excel_serial_to_dt(value) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime(1899, 12, 30) + timedelta(days=float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_call_start(value) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value
+    text = str(value).strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _call_window(call: CallRCA) -> tuple[datetime, datetime]:
+    start = _parse_call_start(call.time) or datetime(2026, 5, 1)
+    if call.drop_fail_clock:
+        hh, mm, ss = call.drop_fail_clock.split(":")
+        end = start.replace(
+            hour=int(hh), minute=int(mm), second=int(float(ss)), microsecond=int((float(ss) % 1) * 1e6)
+        )
+        if end < start - timedelta(hours=12):
+            end = end + timedelta(days=1)
+        if end < start:
+            end = start + timedelta(minutes=3)
+    else:
+        end = start + timedelta(minutes=3)
+    # Before call start and after drop/fail, as requested
+    return start - timedelta(minutes=2), end + timedelta(minutes=1)
+
+
+def _km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    return math.hypot((lat1 - lat2) * 111.32, (lon1 - lon2) * 111.32 * math.cos(math.radians(lat1)))
+
+
+def extract_active_near_calls(calls: list[CallRCA], radius_km: float = 3.5) -> pd.DataFrame:
+    """One pass over Active xlsb: Robi M-PCell samples near each call, before start→after drop."""
+    if not ACTIVE_XLSB.exists():
+        raise SystemExit(f"Missing Active log: {ACTIVE_XLSB}")
+    windows = []
+    for call in calls:
+        if call.lat is None or call.lon is None:
+            continue
+        t0, t1 = _call_window(call)
+        windows.append(
+            {
+                "call_index": call.index,
+                "lat": float(call.lat),
+                "lon": float(call.lon),
+                "t0": t0,
+                "t1": t1,
+            }
+        )
+    if not windows:
+        return pd.DataFrame()
+
+    # Reuse cache when it covers all call indexes
+    if ACTIVE_CACHE.exists():
+        cached = pd.read_csv(ACTIVE_CACHE, parse_dates=["Time"])
+        if set(cached.get("call_index", pd.Series(dtype=int)).unique()) >= {w["call_index"] for w in windows}:
+            print(f"Using cached active samples {ACTIVE_CACHE}", flush=True)
+            return cached
+
+    import pyxlsb
+
+    print(f"Extracting Active Robi M-PCell near {len(windows)} VoLTE calls from xlsb…", flush=True)
+    rows: list[dict] = []
+    with pyxlsb.open_workbook(str(ACTIVE_XLSB)) as wb:
+        for sheet_name in wb.sheets:
+            with wb.get_sheet(sheet_name) as sheet:
+                idx = None
+                for i, row in enumerate(sheet.rows()):
+                    vals = [c.v for c in row]
+                    if i == 0:
+                        idx = {h: j for j, h in enumerate(vals)}
+                        continue
+                    if vals[idx["Operator"]] != "Robi" or vals[idx["Type"]] != "M-PCell":
+                        continue
+                    lat, lon = vals[idx["Latitude"]], vals[idx["Longitude"]]
+                    if lat is None or lon is None:
+                        continue
+                    dt = _excel_serial_to_dt(vals[idx["Time"]])
+                    if dt is None:
+                        continue
+                    for w in windows:
+                        if not (w["t0"] <= dt <= w["t1"]):
+                            continue
+                        if _km(w["lat"], w["lon"], float(lat), float(lon)) > radius_km:
+                            continue
+                        rows.append(
+                            {
+                                "call_index": w["call_index"],
+                                "Time": dt,
+                                "RSRP": vals[idx["RSRP"]],
+                                "RSRQ": vals[idx["RSRQ"]],
+                                "SINR": vals[idx.get("SINR")],
+                                "Latitude": float(lat),
+                                "Longitude": float(lon),
+                                "Cell Id": vals[idx["Cell Id"]],
+                                "DL EARFCN": vals[idx.get("DL EARFCN")],
+                                "Operator": "Robi",
+                                "Type": "M-PCell",
+                            }
+                        )
+    df = pd.DataFrame(rows)
+    ACTIVE_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    if not df.empty:
+        df.to_csv(ACTIVE_CACHE, index=False, compression="gzip")
+    print(f"Active near-call samples: {len(df)} → {ACTIVE_CACHE}", flush=True)
+    return df
+
+
+def plot_volte_rsrp_map(call: CallRCA, samples: pd.DataFrame, out: Path) -> Path:
+    """Bad-spot-style RSRP map: route samples, nearest sites, serving-cell distances."""
+    import merge_and_analyze as maa
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(7.2, 7.0))
+    title = (
+        f"RSRP map — Session A {call.session_id_a}\n"
+        f"Before call start → after {call.call_status.lower()}"
+    )
+    if samples is None or samples.empty or call.lat is None or call.lon is None:
+        ax.text(0.5, 0.5, "No Active RF samples near this call", ha="center", va="center")
+        ax.set_axis_off()
+        fig.suptitle(title, fontsize=10, fontweight="bold")
+        fig.savefig(out, dpi=140, facecolor="white", bbox_inches="tight")
+        plt.close(fig)
+        return out
+
+    geo = samples.dropna(subset=["Longitude", "Latitude", "RSRP"]).copy()
+    # Rename for maa helpers that expect eci/earfcn-style usage via Cell Id
+    if "eci" not in geo.columns and "Cell Id" in geo.columns:
+        geo["eci"] = pd.to_numeric(geo["Cell Id"], errors="coerce")
+    if "earfcn" not in geo.columns and "DL EARFCN" in geo.columns:
+        geo["earfcn"] = pd.to_numeric(geo["DL EARFCN"], errors="coerce")
+
+    lat0, lon0 = float(call.lat), float(call.lon)
+    # ~2.2 km window around the call
+    dlat = 2.2 / 111.32
+    dlon = 2.2 / (111.32 * max(0.2, math.cos(math.radians(lat0))))
+    extent = (lon0 - dlon, lon0 + dlon, lat0 - dlat, lat0 + dlat)
+    local = geo[
+        geo["Longitude"].between(extent[0], extent[1])
+        & geo["Latitude"].between(extent[2], extent[3])
+    ].copy()
+    if local.empty:
+        local = geo.copy()
+
+    class_series = maa.rsrp_map_class(local["RSRP"])
+    maa._draw_coverage_points(
+        ax,
+        local,
+        class_series,
+        maa.MAP_RSRP_LABELS,
+        maa.MAP_RSRP_COLORS,
+        max_points=6000,
+        poor_on_top=True,
+        bin_m=maa.MAP_BIN_M,
+        column="RSRP",
+        route_casing=True,
+    )
+    ax.set_xlim(extent[0], extent[1])
+    ax.set_ylim(extent[2], extent[3])
+    ax.set_aspect("equal", adjustable="box")
+    fig.tight_layout()
+    fig.canvas.draw()
+    try:
+        maa._add_basemap(ax)
+    except Exception:
+        pass
+
+    spot = pd.Series(
+        {
+            "lat": lat0,
+            "lon": lon0,
+            "kind": "consecutive",
+            "length_m": 200.0,
+            "area_km2": 0.2,
+        }
+    )
+    try:
+        maa.draw_bad_spot_sector_pies(ax, spot, local, "RSRP", serving=True)
+    except Exception as exc:
+        print(f"  sector pies skipped for {call.session_id_a}: {exc}", flush=True)
+
+    # Call start / drop markers on the map
+    ax.scatter([lon0], [lat0], s=90, c="#FFFFFF", marker="o", zorder=40, edgecolors="#1B4F72", linewidths=1.5)
+    ax.scatter([lon0], [lat0], s=36, c="#C0392B", marker="o", zorder=41)
+    ax.annotate(
+        f"Call {call.call_status}\nstart",
+        xy=(lon0, lat0),
+        xytext=(10, 14),
+        textcoords="offset points",
+        fontsize=8,
+        fontweight="bold",
+        color="#1B4F72",
+        bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="#1B4F72", alpha=0.92),
+    )
+    # Nearest-site distance labels (top 3 sites in view)
+    try:
+        sectors = maa.load_site_sectors()
+        if not sectors.empty:
+            sites = (
+                sectors.groupby("SiteName", as_index=False)
+                .agg(lat=("lat", "median"), lon=("lon", "median"))
+                .dropna()
+            )
+            sites["dist_km"] = sites.apply(
+                lambda r: _km(lat0, lon0, float(r["lat"]), float(r["lon"])), axis=1
+            )
+            near = sites.nsmallest(4, "dist_km")
+            for _, site in near.iterrows():
+                if float(site["dist_km"]) > 8:
+                    continue
+                ax.plot(
+                    [lon0, site["lon"]],
+                    [lat0, site["lat"]],
+                    color="#F5C400",
+                    lw=1.0,
+                    ls=(0, (4, 3)),
+                    alpha=0.85,
+                    zorder=22,
+                )
+                ax.annotate(
+                    f"{site['SiteName']}\n{site['dist_km']:.2f} km",
+                    xy=(site["lon"], site["lat"]),
+                    xytext=(6, -8),
+                    textcoords="offset points",
+                    fontsize=7,
+                    color="#F7FEFF",
+                    bbox=dict(boxstyle="round,pad=0.15", facecolor="#1B4F72", edgecolor="white", alpha=0.8),
+                    zorder=42,
+                )
+    except Exception as exc:
+        print(f"  nearest-site labels skipped: {exc}", flush=True)
+
+    maa.add_map_scale_bar(ax, boxed=False)
+    maa.hide_map_axes(ax)
+    ax.set_title(title, fontsize=10, fontweight="bold")
+    # Compact RSRP legend
+    from matplotlib.lines import Line2D
+
+    handles = [
+        Line2D([0], [0], marker="o", color="w", markerfacecolor=c, markersize=7, label=lab)
+        for lab, c in zip(maa.MAP_RSRP_LABELS, maa.MAP_RSRP_COLORS)
+    ]
+    ax.legend(handles=handles, loc="lower left", fontsize=7, framealpha=0.9, title="RSRP")
+    fig.savefig(out, dpi=140, facecolor="white", bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
 def plot_call(call: CallRCA, a: SideTrace, b: SideTrace, out: Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(2, 1, figsize=(10.5, 6.8), sharex=False)
@@ -664,7 +935,7 @@ def run() -> list[dict]:
     ensure_l3_extracted()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rows = load_excel_rows()
-    findings: list[dict] = []
+    built: list[tuple[CallRCA, SideTrace, SideTrace]] = []
     for row in rows:
         status = str(row["Call Status"])
         sid_a = int(row["Session Id A"])
@@ -682,7 +953,6 @@ def run() -> list[dict]:
         rca_side, category, root, contrib, evidence, flags, solution = classify(row, a, b)
         drop_clock, drop_label, drop_side = find_drop_fail_mark(a, b, status)
         _c, _s, _lab, first_seq = find_first_clear(a, b, status)
-        # Clear sheet text: who dropped first (time) + RCA focus side
         if drop_side and rca_side:
             side_text = (
                 f"First drop/fail: {drop_side} side\n"
@@ -727,12 +997,12 @@ def run() -> list[dict]:
             internal_a=as_bullets(str(row.get("Internal Status A") or ""), split_evidence=False),
             internal_b=as_bullets(str(row.get("Internal Status B") or ""), split_evidence=False),
             plot_path="",
+            map_path="",
             drop_fail_clock=drop_clock,
             drop_fail_label=drop_label,
             drop_fail_side_mark=drop_side,
             flags=flags,
         )
-        # Split Internal Status on commas for bullets when multi-clause
         if ", " in str(row.get("Internal Status A") or ""):
             call.internal_a = as_bullets(
                 str(row.get("Internal Status A") or "").replace(", ", "; ")
@@ -741,19 +1011,37 @@ def run() -> list[dict]:
             call.internal_b = as_bullets(
                 str(row.get("Internal Status B") or "").replace(", ", "; ")
             )
-        plot = OUT_DIR / f"rsrp_{status.lower()}_{sid_a}.png"
-        plot_call(call, a, b, plot)
-        call.plot_path = str(plot)
-        d = asdict(call)
-        d["events_a_tail"] = a.events[-15:]
-        d["events_b_tail"] = b.events[-15:]
-        findings.append(d)
+        built.append((call, a, b))
         print(
             f"[{call.index}] {status} {sid_a} match={match} first={drop_side} | {category}",
             flush=True,
         )
+
+    active = extract_active_near_calls([c for c, _, _ in built])
+    findings: list[dict] = []
+    for call, a, b in built:
+        plot = OUT_DIR / f"rsrp_{call.call_status.lower()}_{call.session_id_a}.png"
+        plot_call(call, a, b, plot)
+        call.plot_path = str(plot)
+        map_path = OUT_DIR / f"rsrp_map_{call.call_status.lower()}_{call.session_id_a}.png"
+        samp = (
+            active[active["call_index"] == call.index]
+            if active is not None and not active.empty
+            else pd.DataFrame()
+        )
+        plot_volte_rsrp_map(call, samp, map_path)
+        call.map_path = str(map_path)
+        print(
+            f"  map samples={len(samp)} → {map_path.name}",
+            flush=True,
+        )
+        d = asdict(call)
+        d["events_a_tail"] = a.events[-15:]
+        d["events_b_tail"] = b.events[-15:]
+        findings.append(d)
+
     JSON_OUT.write_text(json.dumps(findings, indent=2, default=str))
-    print(f"Wrote {JSON_OUT} and {len(findings)} plots under {OUT_DIR}", flush=True)
+    print(f"Wrote {JSON_OUT} and {len(findings)} chart+map pairs under {OUT_DIR}", flush=True)
     return findings
 
 
