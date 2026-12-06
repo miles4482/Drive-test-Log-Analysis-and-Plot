@@ -32,10 +32,15 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.23"
+SUMMARY_VERSION = "2.24"
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
-EXCEL_VERSION = "2.14"
+LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
+EXCEL_VERSION = "2.32"
+VOLTE_FINDINGS = OUTPUT / "volte_rca_findings.json"
+L3_REPORT = OUTPUT / "L3_REPORT_FOR_BOGRA_v8.xlsx"
+FLOW_IDLE = PLOTS / "volte_call_flow_robi_vs_bl_idle.png"
+FLOW_CONN = PLOTS / "volte_call_flow_robi_vs_bl_conn.png"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
 EXEC_HIST = {
     "RSRP": EXEC_HIST_DIR / "active_rsrp_hist.png",
@@ -58,6 +63,8 @@ PURPLE = RGBColor(0x6C, 0x34, 0x83)
 
 GREEN = RGBColor(0x1A, 0x7A, 0x4C)
 TEAL = RGBColor(0x0F, 0x6C, 0x8C)
+LINK = RGBColor(0x05, 0x63, 0xC1)
+YELLOW = RGBColor(0xF4, 0xD0, 0x3F)
 
 SOLUTION_COLOR = {
     "Azimuth": GOLD,
@@ -1360,13 +1367,14 @@ def _annex_workbook(prs: Presentation, page: int, pages: int, groups: list[dict]
     _footer(slide, page, pages)
 
 
-def _feeder(prs: Presentation, page: int, pages: int) -> None:
-    """One slide for the idle feeder swaps, with the three-sector rotation beside the list."""
+def _feeder(prs: Presentation, page: int, pages: int):
+    """One slide for all idle feeder swaps, with the three-sector rotation beside the list."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, "Feeder swap  ·  idle mode")
+    _heading(slide, "Feeder swap  ·  all sites (idle mode)")
     _text(
         slide, Inches(0.36), Inches(0.68), Inches(12.6), Inches(0.48),
-        "Two sectors count when each is heard in the other's area. Three sectors count when that hearing goes around the site. A sample within 500 m is left out.",
+        "All feeder-swap findings. Two sectors count when each is heard in the other's area. "
+        "Three sectors count when that hearing goes around the site. A sample within 500 m is left out.",
         14, MUTED,
     )
     image = PLOTS / "feeder" / "BOSDR02.png"
@@ -1385,6 +1393,257 @@ def _feeder(prs: Presentation, page: int, pages: int) -> None:
         _text(slide, Inches(7.82), Inches(top + 0.36), Inches(5.0), Inches(0.4), item["title"], 12, INK)
         top += 0.9
     _footer(slide, page, pages)
+    return slide
+
+
+def _toc_blank(prs: Presentation, page: int, pages: int):
+    """Opening contents slide — links filled after target slides exist."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
+    _heading(slide, "Contents")
+    _text(
+        slide, Inches(8.0), Inches(0.12), Inches(5.0), Inches(0.38),
+        f"Bogura Drive Test Summary  ·  v{SUMMARY_VERSION}",
+        14, WHITE, align=PP_ALIGN.RIGHT,
+    )
+    _text(
+        slide, Inches(0.45), Inches(0.78), Inches(12.2), Inches(0.36),
+        "Click a section to jump there.",
+        16, MUTED,
+    )
+    _footer(slide, page, pages)
+    return slide
+
+
+def _finish_toc(slide, entries: list[tuple[str, str, object]]) -> None:
+    """Fill TOC bullets and wire each title shape to its first section slide."""
+    top = 1.25
+    for index, (title, detail, target) in enumerate(entries, start=1):
+        _box(slide, Inches(0.45), Inches(top), Inches(12.4), Inches(0.78), PAPER, LINE)
+        _box(slide, Inches(0.45), Inches(top), Inches(0.10), Inches(0.78), NAVY)
+        bullet = _text(
+            slide, Inches(0.75), Inches(top + 0.08), Inches(11.8), Inches(0.34),
+            f"{index}.  {title}",
+            20, LINK, True,
+        )
+        for paragraph in bullet.text_frame.paragraphs:
+            for run in paragraph.runs:
+                run.font.underline = True
+        if target is not None:
+            bullet.click_action.target_slide = target
+        _text(
+            slide, Inches(0.95), Inches(top + 0.42), Inches(11.6), Inches(0.30),
+            detail,
+            13, MUTED,
+        )
+        top += 0.88
+
+
+def _load_volte_findings() -> list[dict]:
+    if not VOLTE_FINDINGS.exists():
+        raise SystemExit(f"Missing {VOLTE_FINDINGS}")
+    findings = json.loads(VOLTE_FINDINGS.read_text())
+    if not findings:
+        raise SystemExit("VoLTE Drop/Fail findings are empty")
+    return findings
+
+
+def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int, page: int, pages: int):
+    """One Dropped/Failed call per slide (chart|map + RCA text)."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    status = str(finding.get("call_status") or "Call")
+    accent = ORANGE if status.lower().startswith("drop") else RGBColor(0xC0, 0x39, 0x2B)
+    _box(slide, 0, 0, prs.slide_width, Inches(0.56), NAVY)
+    _box(slide, 0, 0, Inches(0.12), Inches(0.56), accent)
+    sid = finding.get("session_id_a")
+    _text(
+        slide, Inches(0.28), Inches(0.08), Inches(12.6), Inches(0.40),
+        f"Call Dropped / Failed Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}",
+        18, WHITE, True,
+    )
+    combo = Path(str(finding.get("combo_path") or ""))
+    if not combo.exists():
+        combo = Path(str(finding.get("plot_path") or ""))
+    if combo.exists():
+        slide.shapes.add_picture(_jpeg(combo, width=1600), Inches(0.20), Inches(0.68), Inches(7.4), Inches(4.55))
+    else:
+        _text(slide, Inches(0.28), Inches(1.2), Inches(7.0), Inches(0.4), f"Missing plot: {combo}", 14, ORANGE)
+
+    panel = 7.80
+    panel_w = 5.20
+    when = str(finding.get("time") or "")
+    cat = str(finding.get("primary_category") or "")
+    _text(slide, Inches(panel), Inches(0.68), Inches(panel_w), Inches(0.24), "When / category", 12, accent, True)
+    _text(slide, Inches(panel), Inches(0.92), Inches(panel_w), Inches(0.50), f"{when}\n{cat}", 12, INK)
+
+    blocks = (
+        ("Root cause", str(finding.get("root_cause") or "")),
+        ("Key L3 evidence", str(finding.get("key_evidence") or "")),
+        ("Solution", str(finding.get("solution") or "")),
+        ("Drop/fail side", str(finding.get("drop_fail_label") or finding.get("drop_fail_side") or "")),
+    )
+    top = 1.50
+    for label, value in blocks:
+        _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.22), label, 12, accent, True)
+        body = value if len(value) < 520 else value[:517].rstrip() + "..."
+        height = 0.85 if label != "Key L3 evidence" else 1.35
+        _text(slide, Inches(panel), Inches(top + 0.22), Inches(panel_w), Inches(height), body, 11, INK)
+        top += height + 0.28
+    _footer(slide, page, pages)
+    return slide
+
+
+def _l3_section_summary() -> list[tuple]:
+    from collections import Counter, OrderedDict
+    from openpyxl import load_workbook
+
+    if not L3_REPORT.exists():
+        raise SystemExit(f"Missing {L3_REPORT}")
+    wb = load_workbook(L3_REPORT, data_only=True)
+    ws = wb["Comparison"]
+    by_sec: OrderedDict[str, Counter] = OrderedDict()
+    for row in list(ws.iter_rows(values_only=True))[1:]:
+        if not row or not row[0]:
+            continue
+        sec = str(row[0])
+        status = str(row[5] or "").strip()
+        by_sec.setdefault(sec, Counter())
+        by_sec[sec]["Parameters"] += 1
+        if status == "Different":
+            by_sec[sec]["Different"] += 1
+        elif status == "Robi only":
+            by_sec[sec]["Robi only"] += 1
+        elif status == "GP only":
+            by_sec[sec]["GP only"] += 1
+        elif status.startswith("Same"):
+            by_sec[sec]["Same"] += 1
+    rows = [("Section", "Parameters", "Different", "Robi only", "GP only", "Same")]
+    totals = Counter()
+    for sec, c in by_sec.items():
+        rows.append((sec, c["Parameters"], c["Different"], c["Robi only"], c["GP only"], c["Same"]))
+        for key in ("Parameters", "Different", "Robi only", "GP only", "Same"):
+            totals[key] += c[key]
+    rows.append(("Total", totals["Parameters"], totals["Different"], totals["Robi only"], totals["GP only"], totals["Same"]))
+    return rows
+
+
+def _l3_data_slide(prs: Presentation, page: int, pages: int):
+    """Layer 3 message analysis for Data — Robi vs GP parameter summary."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, "Layer 3 message Analysis for Data")
+    _text(
+        slide, Inches(0.36), Inches(0.68), Inches(12.4), Inches(0.40),
+        "Robi vs Grameenphone dominant L3 settings (Bogura Active). Full Differences table is in Excel · L3 parameter report.",
+        14, MUTED,
+    )
+    summary = _l3_section_summary()
+    headers = summary[0]
+    body = summary[1:]
+    col_w = [2.6, 1.35, 1.35, 1.35, 1.2, 1.2]
+    left0 = 0.40
+    top = 1.20
+    row_h = 0.28
+    x = left0
+    for width, head in zip(col_w, headers):
+        _box(slide, Inches(x), Inches(top), Inches(width), Inches(row_h), YELLOW, LINE)
+        _text(slide, Inches(x + 0.04), Inches(top + 0.02), Inches(width - 0.08), Inches(row_h - 0.04), str(head), 12, NAVY, True)
+        x += width
+    top += row_h
+    for i, row in enumerate(body):
+        x = left0
+        fill = PAPER if i % 2 == 0 else WHITE
+        if row[0] == "Total":
+            fill = RGBColor(0xE8, 0xF0, 0xF8)
+        for col_i, (width, value) in enumerate(zip(col_w, row)):
+            _box(slide, Inches(x), Inches(top), Inches(width), Inches(row_h), fill, LINE)
+            color = NAVY
+            if row[0] != "Total" and col_i in (2, 3, 4) and isinstance(value, int) and value > 0:
+                color = ORANGE
+            _text(
+                slide, Inches(x + 0.04), Inches(top + 0.02), Inches(width - 0.08), Inches(row_h - 0.04),
+                str(value), 11, color, row[0] == "Total",
+            )
+            x += width
+        top += row_h
+
+    notes = (
+        "Main gaps: Idle mode (s-NonIntraSearch 54 vs 10 dB; t300 1000 vs 200 ms). "
+        "Connected A3 matches; Event A4 differs (Robi −124 dBm sparse vs GP −116 dBm). "
+        "Frame: TDD sa2; ssp7 (Robi) vs ssp5 (GP)."
+    )
+    _text(slide, Inches(0.40), Inches(top + 0.20), Inches(12.2), Inches(0.70), notes, 14, INK)
+    _footer(slide, page, pages)
+    return slide
+
+
+def _l3_volte_slides(prs: Presentation, page: int, pages: int) -> tuple[object, int]:
+    """Layer 3 VoLTE call analysis — scorecard + Robi vs Best (BL) ladders."""
+    first = None
+
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    first = slide
+    _heading(slide, "Layer 3 message Analysis for Volte Call")
+    _text(
+        slide, Inches(0.36), Inches(0.68), Inches(12.4), Inches(0.36),
+        "Target: Robi vs Best. For VoLTE setup, Best = Banglalink (BL).",
+        15, MUTED,
+    )
+    scorecard = [
+        ("Scenario", "Robi", "Best (BL)", "Robi − BL", "Verdict"),
+        ("UE-B idle, paged", "2.49 s", "2.29 s", "+0.19 s", "BL slightly ahead"),
+        ("UE-B connected, not paged", "3.05 s", "0.76 s", "+2.29 s", "BL best — large gap"),
+        ("Median CST (on-net)", "2.87 s", "0.84 s", "+2.03 s", "BL best"),
+        ("Gap 1: INVITE → UE-B (conn.)", "2.02 s", "0.34 s", "+1.68 s", "IMS/core before page"),
+        ("Gap 2: late QCI-1 A / 183", "0.72 s", "0.09 s", "+0.62 s", "Bearer starts late"),
+    ]
+    col_w = [3.4, 1.5, 1.6, 1.6, 3.4]
+    left0, top, row_h = 0.40, 1.15, 0.34
+    for i, row in enumerate(scorecard):
+        x = left0
+        for width, value in zip(col_w, row):
+            fill = NAVY if i == 0 else (PAPER if i % 2 == 0 else WHITE)
+            color = WHITE if i == 0 else (ORANGE if i > 0 and width == col_w[3] and str(value).startswith("+") else INK)
+            _box(slide, Inches(x), Inches(top), Inches(width), Inches(row_h), fill, LINE)
+            _text(
+                slide, Inches(x + 0.06), Inches(top + 0.04), Inches(width - 0.10), Inches(row_h - 0.06),
+                str(value), 13, color, i == 0 or (i > 0 and width == col_w[0]),
+            )
+            x += width
+        top += row_h
+    suggestions = (
+        "Suggestions: (1) Bring caller QCI-1 under ~200 ms (Rx/Gx: P-CSCF → PCRF → PGW). "
+        "(2) Shorten INVITE → paging for idle called UE. "
+        "(3) Match BL: start A bearer right after INVITE. "
+        "(4) Do not tune ring/answer delay — already similar across operators."
+    )
+    _box(slide, Inches(0.40), Inches(top + 0.25), Inches(12.4), Inches(1.15), YELLOW, LINE)
+    _text(slide, Inches(0.55), Inches(top + 0.35), Inches(12.1), Inches(0.28), "Suggestion to improve VoLTE CST", 16, NAVY, True)
+    _text(slide, Inches(0.55), Inches(top + 0.70), Inches(12.1), Inches(0.55), suggestions, 13, INK)
+    _footer(slide, page, pages)
+    page += 1
+
+    for title, path in (
+        ("Volte Call Flow  ·  UE-B idle, paged  ·  Robi vs Best (BL)", FLOW_IDLE),
+        ("Volte Call Flow  ·  UE-B connected  ·  Robi vs Best (BL)", FLOW_CONN),
+    ):
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        _heading(slide, title)
+        if not path.exists():
+            raise SystemExit(f"Missing {path}")
+        with Image.open(path) as im:
+            aspect = im.width / im.height
+        max_w, max_h = 12.6, 6.2
+        width = max_w
+        height = width / aspect
+        if height > max_h:
+            height = max_h
+            width = height * aspect
+        left = 0.36 + (max_w - width) / 2.0
+        slide.shapes.add_picture(_jpeg(path, width=1600), Inches(left), Inches(0.72), Inches(width), Inches(height))
+        _footer(slide, page, pages)
+        page += 1
+
+    return first, page
 
 
 KPI_SLIDES = [
@@ -1581,16 +1840,33 @@ def build() -> Path:
 
     example_count = sum(len(group["items"]) for group in groups)
     kpi_rest = [spec for spec in KPI_SLIDES if spec["title"] != "RSRP"]
-    # merged intro+Active RSRP, Active bad-spot summary, executive, RSRQ/SINR KPI, examples, feeder, annex, 6 annex details
-    pages = 1 + 1 + 1 + len(kpi_rest) + example_count + 1 + 1 + 6
+    findings = _load_volte_findings()
+    # TOC + Overview(5) + bad-spot examples + feeder + drop/fail + L3 data + L3 volte(3) + annex(7)
+    pages = (
+        1
+        + 1 + 1 + 1 + len(kpi_rest)
+        + example_count
+        + 1
+        + len(findings)
+        + 1
+        + 3
+        + 1 + 6
+    )
     stats = _drive_stats()
     prs = Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
     prs.core_properties.title = f"Bogura Drive Test Summary v{SUMMARY_VERSION}"
-    prs.core_properties.subject = "Active Mode intro, bad-spot summary, KPIs, and examples"
+    prs.core_properties.subject = (
+        "Contents, Overview, Active bad spots, feeder swap, Call Drop/Fail RCA, L3 Data & VoLTE"
+    )
     page = 1
+    toc_slide = _toc_blank(prs, page, pages)
+    page += 1
+
+    overview_first = None
     _intro(prs, page, pages, stats)
+    overview_first = prs.slides[-1]
     page += 1
     _bad_summary(prs, page, pages, groups)
     page += 1
@@ -1599,12 +1875,30 @@ def build() -> Path:
     for spec in kpi_rest:
         _kpi(prs, spec, page, pages)
         page += 1
+
+    badspot_first = None
     for group in groups:
         for ordinal, item in enumerate(group["items"], start=1):
             _example(prs, group, item, rows[(group["mode"], item["n"])], ordinal, page, pages)
+            if badspot_first is None:
+                badspot_first = prs.slides[-1]
             page += 1
-    _feeder(prs, page, pages)
+
+    feeder_slide = _feeder(prs, page, pages)
     page += 1
+
+    drop_first = None
+    for ordinal, finding in enumerate(findings, start=1):
+        _drop_fail_slide(prs, finding, ordinal, len(findings), page, pages)
+        if drop_first is None:
+            drop_first = prs.slides[-1]
+        page += 1
+
+    l3_data_slide = _l3_data_slide(prs, page, pages)
+    page += 1
+
+    l3_volte_first, page = _l3_volte_slides(prs, page, pages)
+
     _annex(prs, page, pages)
     page += 1
     _annex_off_angle(prs, page, pages)
@@ -1618,10 +1912,51 @@ def build() -> Path:
     _annex_circle(prs, page, pages)
     page += 1
     _annex_workbook(prs, page, pages, groups)
-    if page != pages:
-        raise SystemExit(f"Page count {page} does not match {pages}")
+    page += 1
+    if page - 1 != pages:
+        raise SystemExit(f"Page count {page - 1} does not match {pages}")
+
+    _finish_toc(
+        toc_slide,
+        [
+            (
+                "Overview",
+                "Campaign intro, bad-spot summary, executive KPIs, RSRQ and SINR (5 slides).",
+                overview_first,
+            ),
+            (
+                "Bad Spot analysis",
+                "Active top examples — Azimuth → Tilt → 4th sector → New sites (On site EP Check: see Annex / Excel).",
+                badspot_first,
+            ),
+            (
+                "Feeder swap",
+                "All idle-mode feeder swap / 3-sector rotation findings.",
+                feeder_slide,
+            ),
+            (
+                "Call Dropped and Failed Analysis",
+                f"Every Dropped/Failed VoLTE call — one slide each ({len(findings)} calls).",
+                drop_first,
+            ),
+            (
+                "Layer 3 message Analysis for Data",
+                "Robi vs GP L3 parameter Summary (Idle / Mobility / Frame / …).",
+                l3_data_slide,
+            ),
+            (
+                "Layer 3 message Analysis for Volte Call",
+                "Robi vs Best (BL) CST scorecard, suggestions, and call-flow ladders.",
+                l3_volte_first,
+            ),
+        ],
+    )
+
     OUTPUT.mkdir(parents=True, exist_ok=True)
     prs.save(DEST)
+    import shutil
+
+    shutil.copy2(DEST, LATEST_PPT)
     print(f"Wrote {DEST} ({DEST.stat().st_size / 1e6:.1f} MB, {len(groups)} groups, {pages} slides)")
     return DEST
 
