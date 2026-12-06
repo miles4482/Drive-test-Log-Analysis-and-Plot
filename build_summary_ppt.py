@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.20"
+SUMMARY_VERSION = "2.21"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 EXCEL_VERSION = "2.14"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
@@ -431,7 +431,12 @@ def _metric_card(slide, left, top, width, height, label: str, value: str, accent
 
 
 def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
-    """Slide 1: short region intro + drive-test details left, DT route right."""
+    """Opening slide: region + drive-test details + Active RSRP coverage."""
+    rsrp = next(item for item in KPI_SLIDES if item["title"] == "RSRP")
+    active_map = rsrp["active"]
+    if not active_map.exists():
+        raise SystemExit(f"Missing Active RSRP plot: {active_map}")
+
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
     _heading(slide, "Bogura Drive Test")
@@ -441,17 +446,18 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
         13, WHITE, align=PP_ALIGN.RIGHT,
     )
 
+    left_w = 5.55
     # Short Wikipedia summary (Bogura District) — not from the drive-test log.
-    _text(slide, Inches(0.36), Inches(0.78), Inches(6.4), Inches(0.28), "About the region", 14, NAVY, True)
+    _text(slide, Inches(0.28), Inches(0.72), Inches(left_w), Inches(0.24), "About the region", 13, NAVY, True)
     _text(
-        slide, Inches(0.36), Inches(1.08), Inches(6.4), Inches(0.95),
+        slide, Inches(0.28), Inches(0.96), Inches(left_w), Inches(0.72),
         "Bogura District (formerly Bogra) is in northern Bangladesh, Rajshahi Division — "
         "about 2,899 km² and 3.73 million people (2022). An industrial hub on the Karatoya, "
-        "with roots at Mahasthangarh; the modern district dates to 1821 (spelling Bogura since 2018).",
-        12, INK,
+        "with roots at Mahasthangarh; modern district from 1821 (Bogura since 2018).",
+        11, INK,
     )
 
-    _text(slide, Inches(0.36), Inches(2.15), Inches(6.4), Inches(0.28), "Drive test details", 14, NAVY, True)
+    _text(slide, Inches(0.28), Inches(1.72), Inches(left_w), Inches(0.24), "Drive test details", 13, NAVY, True)
     details = [
         ("Operator", str(stats["operator"])),
         ("Campaign", str(stats["campaign"])),
@@ -459,34 +465,51 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
         ("Unique Cell Ids", f"{int(stats['cells']):,}"),
         (
             "Window",
-            f"{stats['start']:%Y-%m-%d %H:%M}  →  {stats['end']:%Y-%m-%d %H:%M}",
+            f"{stats['start']:%Y-%m-%d %H:%M} → {stats['end']:%Y-%m-%d %H:%M}",
         ),
         (
             "Footprint span",
-            f"~{int(stats['span_ns_km'])} km N–S  ×  ~{int(stats['span_ew_km'])} km E–W",
+            f"~{int(stats['span_ns_km'])} km N–S × ~{int(stats['span_ew_km'])} km E–W",
         ),
         ("DT route covered", f"{stats['route_km']:,.1f} km"),
         ("Time on route", f"{stats['hours']:,.1f} h"),
     ]
     for index, (label, value) in enumerate(details):
-        _stat(slide, 0.36, 2.48 + index * 0.42, 6.3, label, value)
+        _stat(slide, 0.28, 1.98 + index * 0.30, left_w, label, value)
 
-    _text(slide, Inches(7.05), Inches(0.78), Inches(5.9), Inches(0.28), "DT route plot", 14, NAVY, True)
-    if not ROUTE_PLOT.exists():
-        raise SystemExit(f"Missing DT route plot: {ROUTE_PLOT}")
-    # Fit the Cover route image into the right panel.
-    with Image.open(ROUTE_PLOT) as source:
+    summary_top = 4.48
+    _text(slide, Inches(0.28), Inches(summary_top), Inches(left_w), Inches(0.24), "Active RSRP summary", 13, NAVY, True)
+    top = summary_top + 0.28
+    for label, value in rsrp["active_stats"]:
+        _stat(slide, 0.28, top, 3.35, label, value)
+        top += 0.28
+    legend_left = 3.70
+    _text(slide, Inches(legend_left), Inches(summary_top + 0.28), Inches(2.1), Inches(0.22), "Legend", 11, MUTED, True)
+    legend_top = summary_top + 0.52
+    for hex_color, label in rsrp["legend"]:
+        red = int(hex_color[1:3], 16)
+        green = int(hex_color[3:5], 16)
+        blue = int(hex_color[5:7], 16)
+        _box(slide, Inches(legend_left), Inches(legend_top + 0.02), Inches(0.18), Inches(0.16), RGBColor(red, green, blue), LINE)
+        _text(slide, Inches(legend_left + 0.26), Inches(legend_top), Inches(1.9), Inches(0.22), label, 11, INK)
+        legend_top += 0.24
+
+    # Active RSRP coverage map on the right (replaces the old separate Coverage slide).
+    map_left = 6.05
+    map_top = 0.72
+    _text(slide, Inches(map_left), Inches(map_top), Inches(6.9), Inches(0.24), "Active RSRP", 13, NAVY, True)
+    with Image.open(active_map) as source:
         aspect = source.width / max(source.height, 1)
-    max_w, max_h = 5.85, 5.85
-    width = max_w
-    height = width / aspect
-    if height > max_h:
-        height = max_h
-        width = height * aspect
-    left = 7.05 + (max_w - width) / 2.0
-    top = 1.10
-    _box(slide, Inches(left - 0.04), Inches(top - 0.04), Inches(width + 0.08), Inches(height + 0.08), PAPER, LINE)
-    slide.shapes.add_picture(_jpeg(ROUTE_PLOT, width=1100), Inches(left), Inches(top), Inches(width), Inches(height))
+    max_w, max_h = 6.90, 5.90
+    height = max_h
+    width = height * aspect
+    if width > max_w:
+        width = max_w
+        height = width / aspect
+    slide.shapes.add_picture(
+        _jpeg(active_map, width=1400),
+        Inches(map_left), Inches(map_top + 0.26), Inches(width), Inches(height),
+    )
     _footer(slide, page, pages)
 
 
@@ -624,54 +647,6 @@ def _report(prs: Presentation, page: int, pages: int) -> None:
         "• 12 new 3-sector L900 sites where no host can cover.",
         12, INK,
     )
-    _footer(slide, page, pages)
-
-
-def _coverage_rsrp(prs: Presentation, page: int, pages: int) -> None:
-    """Coverage Plot Details: Active Mode RSRP plot + short summary only."""
-    spec = next(item for item in KPI_SLIDES if item["title"] == "RSRP")
-    path = spec["active"]
-    if not path.exists():
-        raise SystemExit(f"Missing Active RSRP plot: {path}")
-
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
-    _heading(slide, "Coverage Plot Details")
-
-    map_top = 0.78
-    with Image.open(path) as source:
-        aspect = source.width / max(source.height, 1)
-    # Fit Active map into the left panel; summary sits on the right.
-    max_w, max_h = 9.40, 5.85
-    height = max_h
-    width = height * aspect
-    if width > max_w:
-        width = max_w
-        height = width / aspect
-    left = 0.28
-    _text(slide, Inches(left), Inches(map_top), Inches(width), Inches(0.26), "Active RSRP", 14, NAVY, True)
-    slide.shapes.add_picture(
-        _jpeg(path, width=1400),
-        Inches(left), Inches(map_top + 0.28), Inches(width), Inches(height),
-    )
-
-    panel = left + width + 0.28
-    panel_w = 13.05 - panel
-    _text(slide, Inches(panel), Inches(map_top), Inches(panel_w), Inches(0.26), "RSRP summary", 14, NAVY, True)
-    top = map_top + 0.40
-    for label, value in spec["active_stats"]:
-        _stat(slide, panel, top, panel_w, label, value)
-        top += 0.36
-    top += 0.18
-    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.24), "LEGEND", 12, MUTED, True)
-    top += 0.30
-    for hex_color, label in spec["legend"]:
-        red = int(hex_color[1:3], 16)
-        green = int(hex_color[3:5], 16)
-        blue = int(hex_color[5:7], 16)
-        _box(slide, Inches(panel), Inches(top + 0.04), Inches(0.22), Inches(0.18), RGBColor(red, green, blue), LINE)
-        _text(slide, Inches(panel + 0.32), Inches(top), Inches(panel_w - 0.32), Inches(0.24), label, 12, INK)
-        top += 0.30
     _footer(slide, page, pages)
 
 
@@ -1548,8 +1523,8 @@ def build() -> Path:
 
     example_count = sum(len(group["items"]) for group in groups)
     kpi_rest = [spec for spec in KPI_SLIDES if spec["title"] != "RSRP"]
-    # intro, Active bad-spot summary, executive, Coverage RSRP, RSRQ/SINR KPI, examples, feeder, annex, 6 annex details
-    pages = 1 + 1 + 1 + 1 + len(kpi_rest) + example_count + 1 + 1 + 6
+    # merged intro+Active RSRP, Active bad-spot summary, executive, RSRQ/SINR KPI, examples, feeder, annex, 6 annex details
+    pages = 1 + 1 + 1 + len(kpi_rest) + example_count + 1 + 1 + 6
     stats = _drive_stats()
     prs = Presentation()
     prs.slide_width = Inches(13.333)
@@ -1562,8 +1537,6 @@ def build() -> Path:
     _bad_summary(prs, page, pages, groups)
     page += 1
     _report(prs, page, pages)
-    page += 1
-    _coverage_rsrp(prs, page, pages)
     page += 1
     for spec in kpi_rest:
         _kpi(prs, spec, page, pages)
