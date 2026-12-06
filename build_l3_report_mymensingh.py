@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""L3 report for Mymensingh voice: Robi vs Grameenphone.
+"""L3 report for Mymensingh: Robi vs Grameenphone.
 
-Source: Layer-3_Mymensingh_Voice.zip on branch Layer-3-message-analysis_Dhaka.
-Robi files: 1_A, 1_B, 2_A, 2_B. GP files: 1-A_gp, 1-B_gp, 2-A_gp, 2-B_gp.
+Default source is the data log, Layer-3_Mymensingh_Data.zip.
 Same parameter list and section order as the Bogura report. Power is first.
 """
 
@@ -87,9 +86,9 @@ def _thin():
     )
 
 
-def _write_summary(ws, rows, msg_counts):
+def _write_summary(ws, rows, msg_counts, source: str, file_line: str):
     ws.sheet_view.showGridLines = False
-    ws["A1"] = "L3 REPORT FOR MYMENSINGH — voice"
+    ws["A1"] = f"L3 REPORT FOR MYMENSINGH — {source}"
     ws["A1"].font = Font(name="Calibri", size=20, bold=True, color="1F4E78")
     ws["A2"] = "Robi vs Grameenphone. The target is the difference, not alignment."
     ws["A2"].font = Font(name="Calibri", size=12, color="595959")
@@ -97,9 +96,8 @@ def _write_summary(ws, rows, msg_counts):
     gp_n = sum(msg_counts["Grameenphone"].values())
     diff_n = sum(r["status"] != "Same (dominant)" for r in rows)
     ws["A3"] = (
-        f"Source: Layer-3_Mymensingh_Voice.zip. "
-        f"Robi {robi_n:,} messages (1_A, 1_B, 2_A, 2_B). "
-        f"GP {gp_n:,} messages (1-A_gp, 1-B_gp, 2-A_gp, 2-B_gp). "
+        f"Source: {file_line} "
+        f"Robi {robi_n:,} messages. GP {gp_n:,} messages. "
         f"{len(rows)} parameters. {diff_n} rows are not the same dominant value."
     )
     ws["A3"].alignment = Alignment(wrap_text=True, vertical="top")
@@ -188,12 +186,42 @@ def _write_summary(ws, rows, msg_counts):
     ws.row_dimensions[1].height = 28
 
 
-def build(values, msg_counts, out_path: Path):
+def _file_line(l3_dir: Path, zip_name: str) -> str:
+    names = sorted(p.name for p in l3_dir.glob("*.txt"))
+    robi = [name for name in names if "gp" not in name.lower()]
+    gp = [name for name in names if "gp" in name.lower()]
+    return f"{zip_name}. Robi files: {', '.join(robi) or 'none'}. GP files: {', '.join(gp) or 'none'}."
+
+
+def _profile_note(event_profiles) -> list[str]:
+    """Short A3 and A4 lines from the full measurement profiles, not the voice log."""
+    lines = ["", "## Event profiles", ""]
+    for event, title in (("eventA3", "Event A3"), ("eventA4", "Event A4")):
+        lines.append(f"{title}:")
+        by_op = event_profiles.get(event, {})
+        for op, label in (("Robi", "Robi"), ("Grameenphone", "GP")):
+            counter = by_op.get(op)
+            if not counter:
+                lines.append(f"- {label}: not seen")
+                continue
+            total = sum(counter.values())
+            sig, n = counter.most_common(1)[0]
+            lines.append(f"- {label} most common ({n} of {total}): {sig}")
+        lines.append("")
+    lines.append(
+        "SIB7 GERAN q-RxLevMin and threshX are in IRAT GERAN, not in the LTE serving or inter-frequency rows. "
+        "GERAN q-RxLevMin 0 maps to −115 dBm."
+    )
+    lines.append("")
+    return lines
+
+
+def build(values, msg_counts, out_path: Path, source: str, file_line: str):
     rows = _rows(values)
     wb = Workbook()
     summary = wb.active
     summary.title = "Summary"
-    _write_summary(summary, rows, msg_counts)
+    _write_summary(summary, rows, msg_counts, source, file_line)
 
     comparison = wb.create_sheet("Comparison")
     bog._write_compare_sheet(comparison, rows)
@@ -225,13 +253,13 @@ def build(values, msg_counts, out_path: Path):
     return rows, wb.sheetnames
 
 
-def _markdown(rows, msg_counts) -> str:
+def _markdown(rows, msg_counts, source: str, file_line: str, event_profiles) -> str:
     robi_n = sum(msg_counts["Robi"].values())
     gp_n = sum(msg_counts["Grameenphone"].values())
     lines = [
-        "# L3 REPORT FOR MYMENSINGH — voice",
+        f"# L3 REPORT FOR MYMENSINGH — {source}",
         "",
-        "Robi vs Grameenphone from Layer-3_Mymensingh_Voice.zip.",
+        f"Robi vs Grameenphone from {file_line}",
         "The target is the difference, not alignment.",
         "",
         f"Robi messages: {robi_n:,}. GP messages: {gp_n:,}.",
@@ -270,17 +298,7 @@ def _markdown(rows, msg_counts) -> str:
                 f"- {row['section']} / {row['group']} / {row['param']}: "
                 f"Robi {_first(row['robi'])}; GP {_first(row['gp'])}; {row['status']}"
             )
-    lines += [
-        "",
-        "## Read these two carefully",
-        "",
-        "Event A3 offset is close on both networks. The most common full handover profile on Robi and on GP is offset 1 dB, hysteresis 1 dB, time to trigger 320 ms, 4 cells, interval 240 ms, amount infinity. GP also has many −10 dB offsets, so the single-field dominant tips to −10 dB by a few samples.",
-        "",
-        "Event A4 is a real gap. Robi dominant is −124 dBm, one report, interval 5.12 s (76 of 93). GP dominant is −116 dBm, continuous reporting, interval 240 ms (36 of 49). The −114 dBm profile is not the dominant value on Robi in this voice log.",
-        "",
-        "SIB7 GERAN q-RxLevMin and threshX are in IRAT GERAN, not in the LTE serving or inter-frequency rows. GERAN q-RxLevMin 0 maps to −115 dBm.",
-        "",
-    ]
+    lines += _profile_note(event_profiles)
     return "\n".join(lines)
 
 
@@ -288,12 +306,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--l3-dir", type=Path, required=True)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    ap.add_argument("--source", default="data", help="Label used in the title, for example data or voice")
+    ap.add_argument("--zip-name", default="Layer-3_Mymensingh_Data.zip")
     args = ap.parse_args()
     print(f"Scanning {args.l3_dir} ...")
-    values, msg_counts, _events = bog.scan(args.l3_dir)
-    rows, sheets = build(values, msg_counts, args.out)
+    values, msg_counts, events = bog.scan(args.l3_dir)
+    file_line = _file_line(args.l3_dir, args.zip_name)
+    rows, sheets = build(values, msg_counts, args.out, args.source, file_line)
     md = args.out.with_suffix(".md")
-    md.write_text(_markdown(rows, msg_counts))
+    md.write_text(_markdown(rows, msg_counts, args.source, file_line, events))
     print(f"Wrote {args.out}")
     print(f"Wrote {md}")
     print(f"  parameters: {len(rows)}")
