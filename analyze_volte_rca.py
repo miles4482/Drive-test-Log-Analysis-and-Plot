@@ -133,10 +133,38 @@ class CallRCA:
     internal_b: str
     plot_path: str
     map_path: str = ""
+    combo_path: str = ""
     drop_fail_clock: str = ""
     drop_fail_label: str = ""
     drop_fail_side_mark: str = ""
     flags: dict[str, bool] = field(default_factory=dict)
+
+
+def compose_chart_map(chart_path: Path, map_path: Path, out: Path, *, height: int = 420) -> Path:
+    """One PNG: L3 chart | Active map. Avoids Excel dual-image overlap."""
+    from PIL import Image as PILImage
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    parts: list = []
+    for src in (chart_path, map_path):
+        if not src.exists():
+            continue
+        im = PILImage.open(src).convert("RGB")
+        scale = height / max(1, im.height)
+        parts.append(im.resize((max(1, int(im.width * scale)), height), PILImage.Resampling.LANCZOS))
+    if not parts:
+        # empty placeholder
+        PILImage.new("RGB", (800, height), (255, 255, 255)).save(out)
+        return out
+    gap = 10
+    width = sum(p.width for p in parts) + gap * (len(parts) - 1)
+    canvas = PILImage.new("RGB", (width, height), (255, 255, 255))
+    x = 0
+    for i, p in enumerate(parts):
+        canvas.paste(p, (x, 0))
+        x += p.width + (gap if i < len(parts) - 1 else 0)
+    canvas.save(out, optimize=True)
+    return out
 
 
 # Events that mark the Drop / Fail instant (first match wins by priority score).
@@ -1127,6 +1155,7 @@ def run() -> list[dict]:
             internal_b=as_bullets(str(row.get("Internal Status B") or ""), split_evidence=False),
             plot_path="",
             map_path="",
+            combo_path="",
             drop_fail_clock=drop_clock,
             drop_fail_label=drop_label,
             drop_fail_side_mark=drop_side,
@@ -1160,8 +1189,11 @@ def run() -> list[dict]:
         )
         plot_volte_rsrp_map(call, samp, map_path)
         call.map_path = str(map_path)
+        combo = OUT_DIR / f"rsrp_combo_{call.call_status.lower()}_{call.session_id_a}.png"
+        compose_chart_map(plot, map_path, combo, height=420)
+        call.combo_path = str(combo)
         print(
-            f"  map samples={len(samp)} → {map_path.name}",
+            f"  map samples={len(samp)} → {map_path.name} + combo",
             flush=True,
         )
         d = asdict(call)
@@ -1170,7 +1202,7 @@ def run() -> list[dict]:
         findings.append(d)
 
     JSON_OUT.write_text(json.dumps(findings, indent=2, default=str))
-    print(f"Wrote {JSON_OUT} and {len(findings)} chart+map pairs under {OUT_DIR}", flush=True)
+    print(f"Wrote {JSON_OUT} and {len(findings)} chart|map combos under {OUT_DIR}", flush=True)
     return findings
 
 
