@@ -688,6 +688,90 @@ def extract_active_near_calls(calls: list[CallRCA], radius_km: float = 3.5) -> p
     return df
 
 
+def _drop_datetime(call: CallRCA) -> datetime | None:
+    start = _parse_call_start(call.time)
+    if start is None or not call.drop_fail_clock:
+        return None
+    hh, mm, ss = call.drop_fail_clock.split(":")
+    end = start.replace(
+        hour=int(hh),
+        minute=int(mm),
+        second=int(float(ss)),
+        microsecond=int((float(ss) % 1) * 1e6),
+    )
+    if end < start - timedelta(hours=12):
+        end = end + timedelta(days=1)
+    if end < start:
+        end = start + timedelta(minutes=3)
+    return end
+
+
+def _nearest_sample_point(
+    samples: pd.DataFrame, when: datetime | None
+) -> tuple[float, float] | None:
+    if when is None or samples is None or samples.empty or "Time" not in samples.columns:
+        return None
+    work = samples.dropna(subset=["Latitude", "Longitude", "Time"]).copy()
+    if work.empty:
+        return None
+    work["_t"] = pd.to_datetime(work["Time"], errors="coerce")
+    work = work.dropna(subset=["_t"])
+    if work.empty:
+        return None
+    target = pd.Timestamp(when)
+    work["_dt"] = (work["_t"] - target).abs()
+    row = work.loc[work["_dt"].idxmin()]
+    return float(row["Latitude"]), float(row["Longitude"])
+
+
+def _call_start_drop_points(
+    call: CallRCA, samples: pd.DataFrame
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Separate map points: call start vs drop/fail (must not share one marker)."""
+    fallback = (float(call.lat), float(call.lon))
+    start_t = _parse_call_start(call.time)
+    drop_t = _drop_datetime(call)
+
+    work = pd.DataFrame()
+    if samples is not None and not samples.empty:
+        work = samples.dropna(subset=["Latitude", "Longitude"]).copy()
+        if "Time" in work.columns:
+            work["_t"] = pd.to_datetime(work["Time"], errors="coerce")
+            work = work.dropna(subset=["_t"]).sort_values("_t")
+
+    start_pt = _nearest_sample_point(work, start_t) if not work.empty else None
+    drop_pt = _nearest_sample_point(work, drop_t) if not work.empty else None
+
+    if start_pt is None and not work.empty:
+        row = work.iloc[0]
+        start_pt = (float(row["Latitude"]), float(row["Longitude"]))
+    if drop_pt is None and not work.empty:
+        # Prefer sample near Excel event lat/lon, else last sample in window
+        if call.lat is not None and call.lon is not None:
+            work["_d"] = work.apply(
+                lambda r: _km(float(call.lat), float(call.lon), float(r["Latitude"]), float(r["Longitude"])),
+                axis=1,
+            )
+            near = work.nsmallest(1, "_d").iloc[0]
+            drop_pt = (float(near["Latitude"]), float(near["Longitude"]))
+        else:
+            row = work.iloc[-1]
+            drop_pt = (float(row["Latitude"]), float(row["Longitude"]))
+
+    if start_pt is None:
+        start_pt = fallback
+    if drop_pt is None:
+        drop_pt = fallback
+
+    # If still essentially one point, pull start from earliest and drop from latest sample
+    if _km(start_pt[0], start_pt[1], drop_pt[0], drop_pt[1]) < 0.04 and len(work) >= 2:
+        first = work.iloc[0]
+        last = work.iloc[-1]
+        start_pt = (float(first["Latitude"]), float(first["Longitude"]))
+        drop_pt = (float(last["Latitude"]), float(last["Longitude"]))
+    return start_pt, drop_pt
+
+
 def plot_volte_rsrp_map(call: CallRCA, samples: pd.DataFrame, out: Path) -> Path:
     """Bad-spot-style RSRP map: route samples, nearest sites, serving-cell distances."""
     import merge_and_analyze as maa
@@ -713,11 +797,15 @@ def plot_volte_rsrp_map(call: CallRCA, samples: pd.DataFrame, out: Path) -> Path
     if "earfcn" not in geo.columns and "DL EARFCN" in geo.columns:
         geo["earfcn"] = pd.to_numeric(geo["DL EARFCN"], errors="coerce")
 
-    lat0, lon0 = float(call.lat), float(call.lon)
-    # ~2.2 km window around the call
-    dlat = 2.2 / 111.32
-    dlon = 2.2 / (111.32 * max(0.2, math.cos(math.radians(lat0))))
-    extent = (lon0 - dlon, lon0 + dlon, lat0 - dlat, lat0 + dlat)
+    start_pt, drop_pt = _call_start_drop_points(call, geo)
+    lat0, lon0 = drop_pt  # spider / nearest sites centered on drop/fail
+    # Window covers both start and drop
+    mid_lat = (start_pt[0] + drop_pt[0]) / 2.0
+    mid_lon = (start_pt[1] + drop_pt[1]) / 2.0
+    span_km = max(2.2, _km(start_pt[0], start_pt[1], drop_pt[0], drop_pt[1]) + 1.2)
+    dlat = span_km / 111.32
+    dlon = span_km / (111.32 * max(0.2, math.cos(math.radians(mid_lat))))
+    extent = (mid_lon - dlon, mid_lon + dlon, mid_lat - dlat, mid_lat + dlat)
     local = geo[
         geo["Longitude"].between(extent[0], extent[1])
         & geo["Latitude"].between(extent[2], extent[3])
@@ -762,20 +850,61 @@ def plot_volte_rsrp_map(call: CallRCA, samples: pd.DataFrame, out: Path) -> Path
     except Exception as exc:
         print(f"  sector pies skipped for {call.session_id_a}: {exc}", flush=True)
 
-    # Call start / drop markers on the map
-    ax.scatter([lon0], [lat0], s=90, c="#FFFFFF", marker="o", zorder=40, edgecolors="#1B4F72", linewidths=1.5)
-    ax.scatter([lon0], [lat0], s=36, c="#C0392B", marker="o", zorder=41)
+    # Separate Call Start vs Call Dropped/Failed markers (snap: not one point)
+    ax.scatter(
+        [start_pt[1]],
+        [start_pt[0]],
+        s=110,
+        c="#FFFFFF",
+        marker="o",
+        zorder=40,
+        edgecolors="#1B4F72",
+        linewidths=1.6,
+    )
+    ax.scatter([start_pt[1]], [start_pt[0]], s=42, c="#2874A6", marker="o", zorder=41)
     ax.annotate(
-        f"Call {call.call_status}\nstart",
-        xy=(lon0, lat0),
-        xytext=(10, 14),
+        "Call Start",
+        xy=(start_pt[1], start_pt[0]),
+        xytext=(-18, 16),
         textcoords="offset points",
         fontsize=8,
         fontweight="bold",
         color="#1B4F72",
         bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="#1B4F72", alpha=0.92),
+        zorder=43,
     )
-    # Nearest-site distance labels (top 3 sites in view)
+    ax.scatter(
+        [drop_pt[1]],
+        [drop_pt[0]],
+        s=120,
+        c="#FFFFFF",
+        marker="o",
+        zorder=40,
+        edgecolors="#922B21",
+        linewidths=1.6,
+    )
+    ax.scatter([drop_pt[1]], [drop_pt[0]], s=48, c="#C0392B", marker="X", zorder=41)
+    ax.annotate(
+        f"Call {call.call_status}",
+        xy=(drop_pt[1], drop_pt[0]),
+        xytext=(12, -18),
+        textcoords="offset points",
+        fontsize=8,
+        fontweight="bold",
+        color="#922B21",
+        bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="#C0392B", alpha=0.92),
+        zorder=43,
+    )
+    # Thin guide between start and drop when they differ
+    if _km(start_pt[0], start_pt[1], drop_pt[0], drop_pt[1]) >= 0.04:
+        ax.annotate(
+            "",
+            xy=(drop_pt[1], drop_pt[0]),
+            xytext=(start_pt[1], start_pt[0]),
+            arrowprops=dict(arrowstyle="->", color="#5D6D7E", lw=1.1, ls=(0, (3, 2))),
+            zorder=39,
+        )
+    # Nearest-site distance labels (from drop/fail point)
     try:
         sectors = maa.load_site_sectors()
         if not sectors.empty:
