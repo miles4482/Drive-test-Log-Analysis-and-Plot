@@ -138,15 +138,17 @@ Colours match the sheets. RSRP is −95 to 0, −110 to −95, −120 to −110,
 
 GitHub shows `index.html` as a file, not as a running map. Download the `web` folder and open `index.html`, or serve that folder with any static file server.
 
-## Download Excel report (v2.14) / Summary PPT (v2.22)
+## Download Excel report (v2.14) / Summary PPT (v2.23)
 
 **v2.14 Excel (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.14.xlsx
 
-Summary PPT **v2.22 (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.22.pptx
+Summary PPT **v2.23 (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.23.pptx
 
 Web **v2.14:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Web_v2.14.zip
 
-Excel and Web stay **v2.14**. Summary PPT is **v2.22**: larger body text on slides 1–5. Check with `python3 validate_xlsx_package.py output/Bogura_DriveTest_Report_v2.14.xlsx`.
+Excel and Web stay **v2.14**. Summary PPT is **v2.23**: larger slide-1 text; Active RSRP map legend moved inside empty map space. Check with `python3 validate_xlsx_package.py output/Bogura_DriveTest_Report_v2.14.xlsx`.
+
+Summary PPT **v2.22:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.22.pptx
 
 Summary PPT **v2.21:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.21.pptx
 

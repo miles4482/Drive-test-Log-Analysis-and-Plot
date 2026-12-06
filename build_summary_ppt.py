@@ -32,7 +32,8 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.22"
+SUMMARY_VERSION = "2.23"
+INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 EXCEL_VERSION = "2.14"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
@@ -285,6 +286,60 @@ def _jpeg(path: Path, width: int = 1400) -> BytesIO:
     return buf
 
 
+def _prep_intro_rsrp_map(source: Path, dest: Path) -> Path:
+    """Crop the outside legend and redraw it inside empty map space for slide 1."""
+    from PIL import ImageDraw, ImageFont
+
+    import numpy as np
+
+    image = Image.open(source).convert("RGBA")
+    arr = np.array(image)
+    width, height = image.size
+    # Right panel after the map is near-white; cut it off completely.
+    crop_x = width
+    for x in range(int(width * 0.55), width):
+        if float(arr[:, x, :3].mean()) > 248 and float(arr[:, x:, :3].mean()) > 242:
+            crop_x = max(int(width * 0.55), x - 4)
+            break
+    cropped = image.crop((0, 0, crop_x, height)).convert("RGB")
+    draw = ImageDraw.Draw(cropped)
+    try:
+        title_font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
+        body_font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 24)
+    except OSError:
+        title_font = ImageFont.load_default()
+        body_font = title_font
+
+    legend = [
+        ((0, 128, 0), "−95 to 0"),
+        ((0, 255, 0), "−110 to −95"),
+        ((255, 255, 0), "−115 to −110"),
+        ((255, 102, 102), "−120 to −115"),
+        ((255, 0, 0), "below −120"),
+    ]
+    # Empty lower-left satellite patch — no drive route there.
+    box_x, box_y = 150, int(height * 0.64)
+    pad, swatch, row_h = 14, 22, 34
+    box_w = 250
+    box_h = pad * 2 + 32 + len(legend) * row_h
+    draw.rectangle(
+        (box_x, box_y, box_x + box_w, box_y + box_h),
+        fill=(255, 255, 255),
+        outline=(15, 41, 66),
+        width=2,
+    )
+    draw.text((box_x + pad, box_y + pad), "RSRP (dBm)", fill=(15, 41, 66), font=title_font)
+    y = box_y + pad + 34
+    for color, label in legend:
+        draw.rectangle((box_x + pad, y + 4, box_x + pad + swatch, y + 4 + swatch), fill=color, outline=(40, 40, 40))
+        draw.text((box_x + pad + swatch + 10, y + 2), label, fill=(26, 26, 26), font=body_font)
+        y += row_h
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    cropped.save(dest, format="PNG", optimize=True)
+    return dest
+
+
 def _set_run(run, text: str, size: int, color: RGBColor, bold: bool = False) -> None:
     run.text = text
     run.font.name = "Calibri"
@@ -436,28 +491,29 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
     active_map = rsrp["active"]
     if not active_map.exists():
         raise SystemExit(f"Missing Active RSRP plot: {active_map}")
+    intro_map = _prep_intro_rsrp_map(active_map, INTRO_RSRP_MAP)
 
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
     _heading(slide, "Bogura Drive Test")
     _text(
-        slide, Inches(8.2), Inches(0.12), Inches(4.8), Inches(0.38),
+        slide, Inches(8.0), Inches(0.12), Inches(5.0), Inches(0.38),
         f"{stats['start']:%d %b} – {stats['end']:%d %b %Y}",
-        14, WHITE, align=PP_ALIGN.RIGHT,
+        16, WHITE, align=PP_ALIGN.RIGHT,
     )
 
-    left_w = 5.55
+    left_w = 5.85
     # Short Wikipedia summary (Bogura District) — not from the drive-test log.
-    _text(slide, Inches(0.28), Inches(0.70), Inches(left_w), Inches(0.28), "About the region", 15, NAVY, True)
+    _text(slide, Inches(0.28), Inches(0.68), Inches(left_w), Inches(0.30), "About the region", 18, NAVY, True)
     _text(
-        slide, Inches(0.28), Inches(0.98), Inches(left_w), Inches(0.78),
-        "Bogura District (formerly Bogra) is in northern Bangladesh, Rajshahi Division — "
-        "about 2,899 km² and 3.73 million people (2022). An industrial hub on the Karatoya, "
-        "with roots at Mahasthangarh; modern district from 1821 (Bogura since 2018).",
-        13, INK,
+        slide, Inches(0.28), Inches(0.98), Inches(left_w), Inches(0.58),
+        "Bogura District (formerly Bogra), northern Bangladesh (Rajshahi Division): "
+        "~2,899 km², 3.73 M people (2022). Industrial hub on the Karatoya; "
+        "district since 1821 (Bogura spelling 2018).",
+        15, INK,
     )
 
-    _text(slide, Inches(0.28), Inches(1.80), Inches(left_w), Inches(0.28), "Drive test details", 15, NAVY, True)
+    _text(slide, Inches(0.28), Inches(1.64), Inches(left_w), Inches(0.30), "Drive test details", 18, NAVY, True)
     details = [
         ("Operator", str(stats["operator"])),
         ("Campaign", str(stats["campaign"])),
@@ -475,40 +531,40 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
         ("Time on route", f"{stats['hours']:,.1f} h"),
     ]
     for index, (label, value) in enumerate(details):
-        _stat(slide, 0.28, 2.10 + index * 0.325, left_w, label, value)
+        _stat(slide, 0.28, 1.96 + index * 0.335, left_w, label, value, label_size=15, value_size=16)
 
-    summary_top = 4.60
-    _text(slide, Inches(0.28), Inches(summary_top), Inches(left_w), Inches(0.28), "Active RSRP summary", 15, NAVY, True)
-    top = summary_top + 0.32
+    summary_top = 4.70
+    _text(slide, Inches(0.28), Inches(summary_top), Inches(left_w), Inches(0.28), "Active RSRP summary", 17, NAVY, True)
+    top = summary_top + 0.30
     for label, value in rsrp["active_stats"]:
-        _stat(slide, 0.28, top, 3.45, label, value)
-        top += 0.32
-    legend_left = 3.85
-    _text(slide, Inches(legend_left), Inches(summary_top + 0.32), Inches(2.0), Inches(0.24), "Legend", 12, MUTED, True)
-    legend_top = summary_top + 0.58
+        _stat(slide, 0.28, top, 3.55, label, value, label_size=14, value_size=15)
+        top += 0.295
+    legend_left = 3.95
+    _text(slide, Inches(legend_left), Inches(summary_top + 0.30), Inches(2.1), Inches(0.24), "Legend", 13, MUTED, True)
+    legend_top = summary_top + 0.54
     for hex_color, label in rsrp["legend"]:
         red = int(hex_color[1:3], 16)
         green = int(hex_color[3:5], 16)
         blue = int(hex_color[5:7], 16)
-        _box(slide, Inches(legend_left), Inches(legend_top + 0.02), Inches(0.18), Inches(0.16), RGBColor(red, green, blue), LINE)
-        _text(slide, Inches(legend_left + 0.26), Inches(legend_top), Inches(1.8), Inches(0.24), label, 12, INK)
-        legend_top += 0.26
+        _box(slide, Inches(legend_left), Inches(legend_top + 0.02), Inches(0.20), Inches(0.18), RGBColor(red, green, blue), LINE)
+        _text(slide, Inches(legend_left + 0.28), Inches(legend_top), Inches(1.8), Inches(0.24), label, 13, INK)
+        legend_top += 0.255
 
-    # Active RSRP coverage map on the right (replaces the old separate Coverage slide).
-    map_left = 6.05
-    map_top = 0.70
-    _text(slide, Inches(map_left), Inches(map_top), Inches(6.9), Inches(0.28), "Active RSRP", 15, NAVY, True)
-    with Image.open(active_map) as source:
+    # Active RSRP map with legend drawn inside empty map space.
+    map_left = 6.30
+    map_top = 0.68
+    _text(slide, Inches(map_left), Inches(map_top), Inches(6.7), Inches(0.30), "Active RSRP", 18, NAVY, True)
+    with Image.open(intro_map) as source:
         aspect = source.width / max(source.height, 1)
-    max_w, max_h = 6.90, 5.90
+    max_w, max_h = 6.70, 5.95
     height = max_h
     width = height * aspect
     if width > max_w:
         width = max_w
         height = width / aspect
     slide.shapes.add_picture(
-        _jpeg(active_map, width=1400),
-        Inches(map_left), Inches(map_top + 0.28), Inches(width), Inches(height),
+        _jpeg(intro_map, width=1400),
+        Inches(map_left), Inches(map_top + 0.30), Inches(width), Inches(height),
     )
     _footer(slide, page, pages)
 
