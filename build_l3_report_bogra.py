@@ -529,9 +529,15 @@ def _classify(param: str, path: str) -> tuple[str, str]:
             return "Idle mode", "UE Timers & Constants (SIB2)"
         if p in {"defaultPagingCycle", "nB", "modificationPeriodCoeff", "si_WindowLength", "si_Periodicity"}:
             return "Idle mode", "Paging / SI Scheduling"
-        if "geran" in pl or p in {"t_ReselectionGERAN", "startingARFCN"}:
+        # SIB7 GERAN and SIB6 UTRA share names with LTE reselection (q-RxLevMin, threshX).
+        if (
+            "geran" in pl
+            or "sib7" in pl
+            or "carrierfreqsinfo" in pl
+            or p in {"t_ReselectionGERAN", "startingARFCN"}
+        ):
             return "Idle mode", "IRAT GERAN Reselection"
-        if "utra" in pl or p == "t_ReselectionUTRA":
+        if "sib6" in pl or "utra" in pl or p == "t_ReselectionUTRA":
             return "Idle mode", "IRAT UTRA Reselection"
         if "interfreq" in pl or p in {
             "threshX_High",
@@ -742,6 +748,10 @@ def interpret(param: str, raw: str) -> str:
     if param == "hysteresis" and num is not None:
         return f"{enum} → {num * 0.5:g} dB"
     if param == "q_RxLevMin" and num is not None:
+        # EUTRA IE is -70..-22, mapped as IE * 2 dBm. GERAN SIB7 IE is 0..63,
+        # mapped as IE * 2 - 115 dBm.
+        if num >= 0:
+            return f"{enum} → {num * 2 - 115} dBm"
         return f"{enum} → {num * 2} dBm"
     if param in {"s_IntraSearch", "s_NonIntraSearch", "threshServingLow", "threshX_High", "threshX_Low"} and num is not None:
         return f"{enum} → {num * 2} dB"
