@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Bogura summary deck: route and radio KPIs, bad-spot counts, maps, and examples.
+"""Bogura summary deck: intro + Active bad-spot summary, KPIs, maps, and examples.
 
-The first slide is the drive-test route and the radio KPI tables with a share chart
-for RSRP, RSRQ and SINR. The bad-spot summary is the second slide. Proposed azimuth,
-E_tilt and M_tilt are the nearest whole degree. Half a degree rounds up. The workbook
-uses the same rounding. The value stored in the dump stays as it was measured.
+Slide 1 introduces the Bogura Active Mode campaign (region, route, time, area)
+with the DT route plot on the right. Slide 2 is the Active Mode bad-spot summary
+only. Proposed azimuth, E_tilt and M_tilt are the nearest whole degree. Half a
+degree rounds up. The workbook uses the same rounding.
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import json
 import math
 import re
 import zipfile
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -30,7 +31,8 @@ REPORT = OUTPUT / "Bogura_DriveTest_Report_v2.14.xlsx"
 IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
-SUMMARY_VERSION = "2.14"
+ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
+SUMMARY_VERSION = "2.15"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 EXCEL_VERSION = "2.14"
 EXEC_HIST_DIR = PLOTS / "ppt_exec_v198"
@@ -340,13 +342,157 @@ def _text(slide, left, top, width, height, text: str, size: int, color: RGBColor
 def _footer(slide, page: int, pages: int) -> None:
     _text(
         slide, Inches(0.4), Inches(7.18), Inches(10), Inches(0.24),
-        f"Bogura drive test  ·  Summary v{SUMMARY_VERSION}  ·  Excel v{EXCEL_VERSION}  ·  Web v{SUMMARY_VERSION}",
+        f"Bogura drive test  ·  Summary v{SUMMARY_VERSION}  ·  Excel v{EXCEL_VERSION}  ·  Web v{EXCEL_VERSION}",
         11, MUTED,
     )
     _text(
         slide, Inches(11.4), Inches(7.18), Inches(1.5), Inches(0.24),
         f"{page}  /  {pages}", 11, MUTED, align=PP_ALIGN.RIGHT,
     )
+
+
+def _drive_stats() -> dict:
+    """Active Mode campaign facts from the published Excel Cover sheet."""
+    from openpyxl import load_workbook
+
+    stats = {
+        "mode": "Active (UE)",
+        "campaign": "AUTO DATA",
+        "operator": "Robi",
+        "samples": 269_268,
+        "route_km": 1835.1,
+        "hours": 221.9,
+        "start": datetime(2026, 5, 12, 8, 9, 40),
+        "end": datetime(2026, 5, 21, 14, 4, 11),
+        "cells": 2426,
+        "files": 15,
+        "span_ns_km": 183.0,
+        "span_ew_km": 76.0,
+        "area_km2": 13_900.0,
+    }
+    if not REPORT.exists():
+        return stats
+    wb = load_workbook(REPORT, read_only=True, data_only=True)
+    try:
+        cover = wb["Cover"]
+        lookup = {}
+        for row in range(76, 95):
+            key = cover.cell(row, 1).value
+            val = cover.cell(row, 2).value
+            if key:
+                lookup[str(key).strip()] = val
+        stats["mode"] = str(lookup.get("Mode") or stats["mode"])
+        stats["campaign"] = str(lookup.get("Campaign") or stats["campaign"])
+        stats["operator"] = str(lookup.get("Operator") or stats["operator"])
+        if lookup.get("Plotted samples") is not None:
+            stats["samples"] = int(lookup["Plotted samples"])
+        if lookup.get("Route length (km)") is not None:
+            stats["route_km"] = float(lookup["Route length (km)"])
+        if lookup.get("Duration (hours)") is not None:
+            stats["hours"] = float(lookup["Duration (hours)"])
+        if isinstance(lookup.get("Start time"), datetime):
+            stats["start"] = lookup["Start time"]
+        if isinstance(lookup.get("End time"), datetime):
+            stats["end"] = lookup["End time"]
+        if lookup.get("Unique Cell Ids") is not None:
+            stats["cells"] = int(lookup["Unique Cell Ids"])
+        if lookup.get("CSV files") is not None:
+            stats["files"] = int(lookup["CSV files"])
+    finally:
+        wb.close()
+
+    # Footprint from Active bad-spot centres (same campaign window as the maps).
+    if DESCRIPTIONS.exists():
+        lats, lons = [], []
+        for item in json.loads(DESCRIPTIONS.read_text()):
+            if item.get("mode") != "Active":
+                continue
+            if item.get("lat") is None or item.get("lon") is None:
+                continue
+            lats.append(float(item["lat"]))
+            lons.append(float(item["lon"]))
+        if lats:
+            lat_min, lat_max = min(lats), max(lats)
+            lon_min, lon_max = min(lons), max(lons)
+            mid = (lat_min + lat_max) / 2.0
+            ns = (lat_max - lat_min) * 111.32
+            ew = (lon_max - lon_min) * 111.32 * math.cos(math.radians(mid))
+            stats["span_ns_km"] = round(ns, 0)
+            stats["span_ew_km"] = round(ew, 0)
+            stats["area_km2"] = round(ns * ew, 0)
+    return stats
+
+
+def _metric_card(slide, left, top, width, height, label: str, value: str, accent: RGBColor) -> None:
+    _box(slide, Inches(left), Inches(top), Inches(width), Inches(height), PAPER, LINE)
+    _box(slide, Inches(left), Inches(top), Inches(0.08), Inches(height), accent)
+    _text(slide, Inches(left + 0.18), Inches(top + 0.10), Inches(width - 0.28), Inches(0.22), label, 11, MUTED, True)
+    _text(slide, Inches(left + 0.18), Inches(top + 0.34), Inches(width - 0.28), Inches(0.42), value, 20, NAVY, True)
+
+
+def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
+    """Slide 1: region intro + campaign facts on the left, DT route on the right."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
+    _heading(slide, "Bogura Active Mode Drive Test")
+    _text(
+        slide, Inches(8.2), Inches(0.12), Inches(4.8), Inches(0.38),
+        f"{stats['start']:%d %b} – {stats['end']:%d %b %Y}    ·    v{SUMMARY_VERSION}",
+        13, WHITE, align=PP_ALIGN.RIGHT,
+    )
+
+    _text(slide, Inches(0.36), Inches(0.78), Inches(6.4), Inches(0.28), "About the region", 14, NAVY, True)
+    _text(
+        slide, Inches(0.36), Inches(1.08), Inches(6.4), Inches(1.35),
+        "Bogura (Bogra) sits in northern Bangladesh on the Robi LTE network. "
+        "This Active Mode campaign records in-vehicle coverage while the UE holds "
+        "a data session (Home Operator Robi, Type M-PCell). One band is kept at each "
+        "latitude and longitude — the strongest RSRP — across L900, L1800, L2100 and L2600. "
+        "Idle scanner results are published in the Excel workbook; this deck focuses on Active Mode.",
+        13, INK,
+    )
+
+    _text(slide, Inches(0.36), Inches(2.50), Inches(6.4), Inches(0.28), "Campaign at a glance", 14, NAVY, True)
+    cards = [
+        ("DT route covered", f"{stats['route_km']:,.1f} km", TEAL),
+        ("Time on route", f"{stats['hours']:,.1f} h", GOLD),
+        ("Area footprint", f"{stats['area_km2']:,.0f} km²", ORANGE),
+        ("Plotted samples", f"{stats['samples']:,}", GREEN),
+    ]
+    for index, (label, value, accent) in enumerate(cards):
+        col = index % 2
+        row = index // 2
+        _metric_card(slide, 0.36 + col * 3.20, 2.82 + row * 0.92, 3.05, 0.82, label, value, accent)
+
+    _text(
+        slide, Inches(0.36), Inches(4.78), Inches(6.4), Inches(1.95),
+        f"Operator  ·  {stats['operator']}    ·    Mode  ·  {stats['mode']}\n"
+        f"Campaign  ·  {stats['campaign']}    ·    Log files  ·  {stats['files']}\n"
+        f"Unique Cell Ids  ·  {stats['cells']:,}\n"
+        f"Window  ·  {stats['start']:%Y-%m-%d %H:%M}  →  {stats['end']:%Y-%m-%d %H:%M}\n"
+        f"Footprint span  ·  ~{stats['span_ns_km']:.0f} km N–S  ×  ~{stats['span_ew_km']:.0f} km E–W "
+        f"(bounding box of the Active bad-spot corridor).\n"
+        "Source  ·  Data_active_session ID_Bogra.xlsb (Robi M-PCell).",
+        12, MUTED,
+    )
+
+    _text(slide, Inches(7.05), Inches(0.78), Inches(5.9), Inches(0.28), "DT route plot", 14, NAVY, True)
+    if not ROUTE_PLOT.exists():
+        raise SystemExit(f"Missing DT route plot: {ROUTE_PLOT}")
+    # Fit the Cover route image into the right panel.
+    with Image.open(ROUTE_PLOT) as source:
+        aspect = source.width / max(source.height, 1)
+    max_w, max_h = 5.85, 5.85
+    width = max_w
+    height = width / aspect
+    if height > max_h:
+        height = max_h
+        width = height * aspect
+    left = 7.05 + (max_w - width) / 2.0
+    top = 1.10
+    _box(slide, Inches(left - 0.04), Inches(top - 0.04), Inches(width + 0.08), Inches(height + 0.08), PAPER, LINE)
+    slide.shapes.add_picture(_jpeg(ROUTE_PLOT, width=1100), Inches(left), Inches(top), Inches(width), Inches(height))
+    _footer(slide, page, pages)
 
 
 
@@ -374,7 +520,7 @@ def _share_bar(slide, left: float, top: float, width: float, height: float, part
         used += span
 
 
-def _report(prs: Presentation, pages: int) -> None:
+def _report(prs: Presentation, page: int, pages: int) -> None:
     """Executive Summary: Active histograms, band/RSRP tables, bad-spot action notes."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
@@ -483,7 +629,7 @@ def _report(prs: Presentation, pages: int) -> None:
         "• 12 new 3-sector L900 sites where no host can cover.",
         12, INK,
     )
-    _footer(slide, 1, pages)
+    _footer(slide, page, pages)
 
 
 def _kpi(prs: Presentation, spec: dict, page: int, pages: int) -> None:
@@ -533,68 +679,137 @@ def _group_count(groups: list[dict], mode: str, solution: str) -> tuple[int, int
 
 
 def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -> None:
+    """Slide 2: Active Mode bad-spot summary only — counts, share, and reading notes."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, "Bad spot summary")
-    headers = ["Solution", "Active spots", "Active shown", "Idle spots", "Idle shown"]
+    _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
+    _heading(slide, "Active Mode Bad Spot Summary")
+    _text(
+        slide, Inches(7.6), Inches(0.12), Inches(5.4), Inches(0.38),
+        "RSRP < −120 dBm  ·  97 locked spots  ·  blanks counted",
+        12, WHITE, align=PP_ALIGN.RIGHT,
+    )
+
     labels = [
-        ("Azimuth", "Azimuth", GOLD),
-        ("Tilt, azimuth unchanged", "Tilt", GREEN),
-        ("4th sector, L900", "4th sector, L900", ORANGE),
-        ("New 3-sector site", "New 3-sector site", PURPLE),
-        ("On site EP Check", "On site EP Check", TEAL),
+        ("Azimuth", "Azimuth", "Existing sector turned toward the hole.", GOLD),
+        ("Tilt (azimuth unchanged)", "Tilt", "Beam landing adjusted; azimuth stays.", GREEN),
+        ("4th sector, L900", "4th sector, L900", "New L900 arm on a host within ~3 km.", ORANGE),
+        ("New 3-sector site", "New 3-sector site", "No host can cover — build a new site.", PURPLE),
+        ("On site EP Check", "On site EP Check", "Facing sector missing from the log.", TEAL),
     ]
     rows = []
-    for label, key, color in labels:
-        idle_n, idle_shown = _group_count(groups, "Idle", key)
-        active_n, active_shown = _group_count(groups, "Active", key)
-        rows.append((label, str(active_n), str(active_shown), str(idle_n), str(idle_shown), color))
-    idle_all = sum(_group_count(groups, "Idle", key)[0] for _label, key, _color in labels)
-    active_all = sum(_group_count(groups, "Active", key)[0] for _label, key, _color in labels)
-    rows.append(("All bad spots", str(active_all), "", str(idle_all), "", NAVY))
-    widths = [4.3, 1.9, 1.9, 2.1, 2.1]
-    left0 = 0.45
-    top = 0.78
-    row_h = 0.56
+    for label, key, meaning, color in labels:
+        spots, shown = _group_count(groups, "Active", key)
+        rows.append((label, spots, shown, meaning, color))
+    total = sum(item[1] for item in rows) or 1
+
+    # Hero total + composition bar.
+    _box(slide, Inches(0.36), Inches(0.78), Inches(3.35), Inches(1.55), NAVY)
+    _text(slide, Inches(0.50), Inches(0.90), Inches(3.0), Inches(0.28), "Active bad spots", 13, RGBColor(0xAE, 0xC6, 0xD6), True)
+    _text(slide, Inches(0.50), Inches(1.18), Inches(3.0), Inches(0.70), str(total), 48, WHITE, True)
+    _text(
+        slide, Inches(0.50), Inches(1.90), Inches(3.0), Inches(0.28),
+        "Robi M-PCell  ·  poor run + blank", 12, RGBColor(0xD6, 0xE4, 0xEE),
+    )
+
+    _text(slide, Inches(3.95), Inches(0.78), Inches(8.9), Inches(0.28), "Solution mix", 13, NAVY, True)
+    bar_left, bar_top, bar_w, bar_h = 3.95, 1.12, 8.90, 0.42
+    _box(slide, Inches(bar_left), Inches(bar_top), Inches(bar_w), Inches(bar_h), PAPER, LINE)
+    cursor = bar_left
+    for label, spots, _shown, _meaning, color in rows:
+        if spots <= 0:
+            continue
+        span = bar_w * (spots / total)
+        _box(slide, Inches(cursor), Inches(bar_top), Inches(max(span, 0.02)), Inches(bar_h), color)
+        cursor += span
+
+    short = {
+        "Azimuth": "Azimuth",
+        "Tilt (azimuth unchanged)": "Tilt",
+        "4th sector, L900": "4th L900",
+        "New 3-sector site": "New site",
+        "On site EP Check": "EP check",
+    }
+    legend_x = 3.95
+    for label, spots, _shown, _meaning, color in rows:
+        share = 100.0 * spots / total
+        _box(slide, Inches(legend_x), Inches(1.70), Inches(0.16), Inches(0.16), color)
+        _text(
+            slide, Inches(legend_x + 0.22), Inches(1.66), Inches(1.55), Inches(0.26),
+            f"{short.get(label, label)} {spots} ({share:.0f}%)", 11, INK,
+        )
+        legend_x += 1.78
+
+    # Detail table.
+    headers = ["Solution", "Spots", "Share", "Shown in deck", "What it means"]
+    widths = [3.35, 1.15, 1.15, 1.55, 5.35]
+    left0 = 0.36
+    top = 2.20
+    row_h = 0.48
     x = left0
     for header, width in zip(headers, widths):
-        _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.42), NAVY)
-        _text(slide, Inches(x), Inches(top + 0.06), Inches(width), Inches(0.3), header, 13, WHITE, True, PP_ALIGN.CENTER)
+        _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.38), NAVY)
+        _text(slide, Inches(x + 0.06), Inches(top + 0.06), Inches(width - 0.08), Inches(0.26), header, 12, WHITE, True, PP_ALIGN.CENTER if width < 3 else PP_ALIGN.LEFT)
         x += width
-    for row_index, (label, active, active_shown, idle, idle_shown, color) in enumerate(rows):
-        y = top + 0.42 + row_index * row_h
-        values = [label, active, active_shown, idle, idle_shown]
+
+    for row_index, (label, spots, shown, meaning, color) in enumerate(rows):
+        y = top + 0.38 + row_index * row_h
+        share = f"{100.0 * spots / total:.0f}%"
+        values = [label, str(spots), share, str(shown), meaning]
         x = left0
-        fill = RGBColor(0xEE, 0xF3, 0xF7) if row_index % 2 == 0 else WHITE
-        if row_index == len(rows) - 1:
-            fill = RGBColor(0xE8, 0xF0, 0xF6)
+        fill = PAPER if row_index % 2 == 0 else WHITE
         for col, (value, width) in enumerate(zip(values, widths)):
             _box(slide, Inches(x), Inches(y), Inches(width), Inches(row_h), fill, LINE)
             if col == 0:
-                _box(slide, Inches(x), Inches(y), Inches(0.1), Inches(row_h), color)
+                _box(slide, Inches(x), Inches(y), Inches(0.10), Inches(row_h), color)
             _text(
-                slide, Inches(x + (0.18 if col == 0 else 0)), Inches(y + 0.1), Inches(width), Inches(0.36),
-                value, 15, INK, col == 0 or row_index == len(rows) - 1,
-                PP_ALIGN.CENTER if col else PP_ALIGN.LEFT,
+                slide,
+                Inches(x + (0.16 if col == 0 else 0.06)),
+                Inches(y + 0.10),
+                Inches(width - 0.12),
+                Inches(0.30),
+                value,
+                13,
+                INK,
+                col == 0,
+                PP_ALIGN.CENTER if col in (1, 2, 3) else PP_ALIGN.LEFT,
             )
             x += width
-    idle_tune = _group_count(groups, "Idle", "Azimuth")[0] + _group_count(groups, "Idle", "Tilt")[0]
-    active_tune = _group_count(groups, "Active", "Azimuth")[0] + _group_count(groups, "Active", "Tilt")[0]
-    idle_ep, _shown = _group_count(groups, "Idle", "On site EP Check")
-    active_ep, _shown = _group_count(groups, "Active", "On site EP Check")
+
+    y = top + 0.38 + len(rows) * row_h
+    x = left0
+    total_values = ["All Active bad spots", str(total), "100%", "", "Every poor run is circled; blanks on that road count with the spot."]
+    for col, (value, width) in enumerate(zip(total_values, widths)):
+        _box(slide, Inches(x), Inches(y), Inches(width), Inches(0.46), RGBColor(0xE8, 0xF0, 0xF6), LINE)
+        if col == 0:
+            _box(slide, Inches(x), Inches(y), Inches(0.10), Inches(0.46), NAVY)
+        _text(
+            slide,
+            Inches(x + (0.16 if col == 0 else 0.06)),
+            Inches(y + 0.10),
+            Inches(width - 0.12),
+            Inches(0.28),
+            value,
+            13,
+            NAVY,
+            True,
+            PP_ALIGN.CENTER if col in (1, 2, 3) else PP_ALIGN.LEFT,
+        )
+        x += width
+
+    tune = _group_count(groups, "Active", "Azimuth")[0] + _group_count(groups, "Active", "Tilt")[0]
+    fourth = _group_count(groups, "Active", "4th sector, L900")[0]
+    new = _group_count(groups, "Active", "New 3-sector site")[0]
+    ep = _group_count(groups, "Active", "On site EP Check")[0]
     _text(
-        slide, Inches(0.45), Inches(4.7), Inches(12.4), Inches(2.2),
-        f"Tilt and azimuth together are {active_tune} active and {idle_tune} idle. The table splits that group. "
-        "An azimuth row is a spot where an existing azimuth is turned. A tilt row leaves the azimuth as it is.\n"
-        f"On site EP Check is {active_ep} active and {idle_ep} idle. The nearest site already faces the red road, "
-        "within 12°, but that sector is missing from the log while another sector of the same site is on air. "
-        "The azimuth is not changed. The site is checked.\n"
-        "A group of 5 or fewer shows every spot. A larger group shows the first 5. "
-        "When a spot changes more than one cell, each action is its own numbered line.\n"
-        "The example box uses the same four blocks as the Excel sheet: Serving Cells details, "
-        "Bad Spot Details, Root Cause Analysis, and Suggestions. "
-        "A turned sector keeps its current arm. The proposed azimuth is a blue dashed arm labeled with the new degree. "
-        "On the example slides, a tenth of a degree is shown as the nearest whole degree. 0.5 rounds up.",
-        14, INK,
+        slide, Inches(0.36), Inches(5.55), Inches(12.6), Inches(1.45),
+        f"How to read this deck   ·   {tune} spots retune an existing sector (azimuth and/or tilt). "
+        f"{fourth} spots add a 4th L900 on a nearby host. {new} spots need a new 3-sector site. "
+        f"On-site EP check: {ep}.\n"
+        "A group of 5 or fewer shows every spot; a larger group shows the first 5. "
+        "Each example uses the same four blocks as Excel: Serving Cells, Bad Spot Details, "
+        "Root Cause Analysis, and Suggestions. Degrees on example slides are nearest whole degree (0.5 rounds up).\n"
+        "Idle Mode bad spots stay in the Excel workbook (Bad Spot RSRP). This summary slide is Active only.",
+        12, INK,
     )
     _footer(slide, page, pages)
 
@@ -1058,7 +1273,7 @@ def _annex_workbook(prs: Presentation, page: int, pages: int, groups: list[dict]
     rows = [
         ("Excel v1.97 / PPT v2.00", "One Bad Spot sheet: Active Mode first, Scanner second. PPT Executive Summary: Active histograms + band/RSRP tables + Active bad-spot count and solution notes only."),
         ("This deck", deck),
-        (f"Web v{SUMMARY_VERSION}", "Feeder draws the idle feeder swaps. Click a site for the sectors. A three-sector rotation uses red, cyan and violet. A two-sector swap stays red and cyan, with the third arm yellow. Site names stay white with a dark edge. Active coverage layers refresh with --active-only; Idle stays as published."),
+        (f"Web v{EXCEL_VERSION}", "Feeder draws the idle feeder swaps. Click a site for the sectors. A three-sector rotation uses red, cyan and violet. A two-sector swap stays red and cyan, with the third arm yellow. Site names stay white with a dark edge. Active coverage layers refresh with --active-only; Idle stays as published."),
         ("RSRQ and SINR", "The coverage maps are in this deck. The workbook no longer has separate RSRQ or SINR bad-spot sheets. Poor RSRQ is at or below −20 dB. Poor SINR is at or below 0 dB."),
     ]
     top = 0.95
@@ -1158,13 +1373,17 @@ def _render_exec_hists() -> None:
         style_axes,
     )
 
+    EXEC_HIST_DIR.mkdir(parents=True, exist_ok=True)
     if not ACTIVE_MERGED.exists():
-        raise SystemExit(f"Missing {ACTIVE_MERGED}")
+        missing = [name for name, path in EXEC_HIST.items() if not path.exists()]
+        if missing:
+            raise SystemExit(f"Missing {ACTIVE_MERGED} and histogram(s) {missing}")
+        print(f"Reusing existing Active histograms under {EXEC_HIST_DIR.relative_to(ROOT)}")
+        return
     plotted = strongest_location(select_active_report(load_active_merged()))
     if plotted is None or plotted.empty:
         raise SystemExit("No Active Robi M-PCell rows for Executive histograms")
 
-    EXEC_HIST_DIR.mkdir(parents=True, exist_ok=True)
     specs = [
         (
             "RSRP",
@@ -1256,13 +1475,23 @@ def build() -> Path:
     _render_exec_hists()
     rows = _cover_rows()
     groups = _example_groups(rows)
+    # Keep only groups whose maps are on disk (Idle zoom PNGs are gitignored).
+    kept = []
+    skipped = []
+    for group in groups:
+        items = [item for item in group["items"] if _map_path(group["mode"], item["n"]).exists()]
+        if not items:
+            skipped.append(f"{group['mode']} {group['solution']}")
+            continue
+        kept.append({**group, "items": items})
+    if skipped:
+        print("Skipping example groups without maps: " + ", ".join(skipped))
+    groups = kept
     missing = []
     for group in groups:
         for item in group["items"]:
             if (group["mode"], item["n"]) not in rows:
                 missing.append(f"{group['mode']} {item['n']}")
-            if not _map_path(group["mode"], item["n"]).exists():
-                missing.append(f"map {group['mode']} {item['n']}")
     for spec in KPI_SLIDES:
         for key in ("idle", "active"):
             if not spec[key].exists():
@@ -1270,20 +1499,26 @@ def build() -> Path:
     for name, path in EXEC_HIST.items():
         if not path.exists():
             missing.append(f"exec hist {name}: {path.name}")
+    if not ROUTE_PLOT.exists():
+        missing.append(ROUTE_PLOT.name)
     if missing:
         raise SystemExit("Missing example data: " + ", ".join(missing))
 
     example_count = sum(len(group["items"]) for group in groups)
-    # cover, 3 KPI, bad-spot summary, examples, feeder, annex, 6 annex detail slides
-    pages = 1 + len(KPI_SLIDES) + 1 + example_count + 1 + 1 + 6
+    # intro, Active bad-spot summary, executive, 3 KPI, examples, feeder, annex, 6 annex details
+    pages = 1 + 1 + 1 + len(KPI_SLIDES) + example_count + 1 + 1 + 6
+    stats = _drive_stats()
     prs = Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
     prs.core_properties.title = f"Bogura Drive Test Summary v{SUMMARY_VERSION}"
-    prs.core_properties.subject = "Route, radio KPIs, bad-spot summary, and examples"
-    _report(prs, pages)
-    page = 2
+    prs.core_properties.subject = "Active Mode intro, bad-spot summary, KPIs, and examples"
+    page = 1
+    _intro(prs, page, pages, stats)
+    page += 1
     _bad_summary(prs, page, pages, groups)
+    page += 1
+    _report(prs, page, pages)
     page += 1
     for spec in KPI_SLIDES:
         _kpi(prs, spec, page, pages)

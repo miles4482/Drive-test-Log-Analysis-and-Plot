@@ -138,15 +138,17 @@ Colours match the sheets. RSRP is −95 to 0, −110 to −95, −120 to −110,
 
 GitHub shows `index.html` as a file, not as a running map. Download the `web` folder and open `index.html`, or serve that folder with any static file server.
 
-## Download Excel report (v2.14)
+## Download Excel report (v2.14) / Summary PPT (v2.15)
 
-**v2.14 (current — Excel / PPT / Web same version):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.14.xlsx
+**v2.14 Excel (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.14.xlsx
 
-Summary PPT **v2.14:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.14.pptx
+Summary PPT **v2.15 (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.15.pptx
 
 Web **v2.14:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Web_v2.14.zip
 
-Excel / PPT / Web share version **v2.14**. All 97 Active bad spots were scanned again. Circles sit on the poor road or on a blank beside it, capped at about 1 km across. Neighbours shrink so ovals never overlap. Circles whose centre drifts off the road pocket are dropped. Check with `python3 validate_xlsx_package.py output/Bogura_DriveTest_Report_v2.14.xlsx`.
+Excel and Web stay **v2.14**. Summary PPT is **v2.15**: new intro slide (region, route length, duration, area, DT route plot) and an Active-only bad-spot summary. Check with `python3 validate_xlsx_package.py output/Bogura_DriveTest_Report_v2.14.xlsx`.
+
+Summary PPT **v2.14:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.14.pptx
 
 **v2.13:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.13.xlsx
 
