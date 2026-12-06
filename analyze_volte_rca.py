@@ -1,0 +1,562 @@
+#!/usr/bin/env python3
+"""VoLTE call Drop/Fail RCA from Excel Session Id + Layer 3 A/B logs.
+
+Matches each row in ``Call dropped & failed_Bogra.xlsx`` to
+``{Session Id A}_{A|B}.txt`` Layer 3 dumps, builds RSRP time-series plots,
+and classifies root cause (A/B side, coverage, quality, SRVCC/HO, IMS, other).
+"""
+from __future__ import annotations
+
+import json
+import re
+import zipfile
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import openpyxl
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / "data" / "volte_rca"
+EXCEL = DATA / "Call dropped & failed_Bogra.xlsx"
+L3_ZIPS = {
+    "Dropped": DATA / "Layer 3_dropped calls_Bogra.zip",
+    "Failed": DATA / "Layer 3_failed calls_Bogra.zip",
+}
+L3_EXTRACT = {
+    "Dropped": DATA / "l3_dropped",
+    "Failed": DATA / "l3_failed",
+}
+L3_DIRS = {
+    "Dropped": DATA / "l3_dropped" / "dropped calls_layer3",
+    "Failed": DATA / "l3_failed" / "failed calls_layer3",
+}
+OUT_DIR = ROOT / "output" / "plots" / "volte_rca"
+JSON_OUT = ROOT / "output" / "volte_rca_findings.json"
+
+
+def ensure_l3_extracted() -> None:
+    for kind, zpath in L3_ZIPS.items():
+        target = L3_DIRS[kind]
+        if target.exists() and any(target.glob("*_A.txt")):
+            continue
+        if not zpath.exists():
+            raise SystemExit(f"Missing Layer 3 zip: {zpath}")
+        dest = L3_EXTRACT[kind]
+        dest.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zpath) as zf:
+            zf.extractall(dest)
+        print(f"Extracted {zpath.name} -> {dest}", flush=True)
+
+HDR = re.compile(
+    r"^(\d{2}:\d{2}:\d{2}\.\d+)\s+([UD])\s+(\S+)\s+(.+?)\s+"
+    r"(LTE|VoIP|GSM|UMTS|WCDMA)\s+([AB])\s+(\d+)\s+(\S+)\s*$",
+    re.M,
+)
+PCELL_MR = re.compile(
+    r"measResultPCell\s*\n\s*rsrpResult\s*:\s*(\d+)\s*\n\s*rsrqResult\s*:\s*(\d+)",
+)
+CAUSE = re.compile(r"(?:releaseCause|Cause|cause)\s*[:=]\s*([^\n]{0,140})", re.I)
+SIP_TEXT = re.compile(r'(?:text|Reason|Warning)\s*=\s*"?([^"\n;]{0,100})', re.I)
+
+EVENT_TOKENS = (
+    "MobilityFromEUTRA",
+    "Handover",
+    "ConnectionRelease",
+    "Reestablishment",
+    "BYE",
+    "CANCEL",
+    "INVITE",
+    "SRVCC",
+    "Channel Release",
+    "Disconnect",
+    "Immediate Assignment",
+    "SecurityMode",
+)
+
+
+@dataclass
+class SideTrace:
+    side: str
+    path: str
+    matched: bool
+    rsrp: list[tuple[str, float]] = field(default_factory=list)
+    rsrq: list[tuple[str, float]] = field(default_factory=list)
+    events: list[str] = field(default_factory=list)
+    flags: dict[str, bool] = field(default_factory=dict)
+
+
+@dataclass
+class CallRCA:
+    index: int
+    call_status: str
+    time: str
+    session_id_a: int
+    session_id_b: int
+    l3_match: str
+    drop_fail_side: str
+    primary_category: str
+    root_cause: str
+    contributing: str
+    key_evidence: str
+    solution: str
+    call_mode_a: str
+    call_mode_b: str
+    start_rsrp_a: float | None
+    start_rsrp_b: float | None
+    start_rsrq_a: float | None
+    start_rsrq_b: float | None
+    start_sinr_a: float | None
+    start_sinr_b: float | None
+    min_rsrp_a: float | None
+    min_rsrp_b: float | None
+    min_rsrq_a: float | None
+    min_rsrq_b: float | None
+    avg_mos: float | None
+    min_mos: float | None
+    cell_a: str
+    cell_b: str
+    carrier_a: str
+    carrier_b: str
+    lat: float | None
+    lon: float | None
+    internal_a: str
+    internal_b: str
+    plot_path: str
+    flags: dict[str, bool] = field(default_factory=dict)
+
+
+def _num(v):
+    if v is None or v == "":
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _t_to_sec(t: str) -> float:
+    hh, mm, rest = t.split(":")
+    return int(hh) * 3600 + int(mm) * 60 + float(rest)
+
+
+def _min_metric(series: list[tuple[str, float]]) -> float | None:
+    if not series:
+        return None
+    return min(v for _, v in series)
+
+
+def parse_l3(path: Path, side: str) -> SideTrace:
+    trace = SideTrace(side=side, path=str(path), matched=path.exists())
+    if not path.exists():
+        return trace
+    text = path.read_text(errors="ignore")
+    blocks = re.split(r"(?m)^(?=\d{2}:\d{2}:\d{2}\.\d+\s+[UD]\s+)", text)
+    for block in blocks:
+        hm = HDR.match(block)
+        if hm is None:
+            continue
+        t, direction, layer, name = hm.group(1), hm.group(2), hm.group(3), hm.group(4).strip()
+        if "MeasurementReport" in name:
+            m = PCELL_MR.search(block)
+            if m:
+                rsrp = int(m.group(1)) - 140
+                rsrq = (int(m.group(2)) - 40) / 2.0
+                trace.rsrp.append((t, float(rsrp)))
+                trace.rsrq.append((t, float(rsrq)))
+            continue
+        if not any(tok in name for tok in EVENT_TOKENS):
+            continue
+        cause = ""
+        cm = CAUSE.search(block)
+        if cm:
+            cause = " :: " + re.sub(r"\s+", " ", cm.group(1)).strip()[:110]
+        else:
+            sm = SIP_TEXT.search(block)
+            if sm:
+                cause = " :: " + sm.group(1).strip()[:110]
+        trace.events.append(f"{t} {direction} {layer} {name}{cause}")
+
+    joined = "\n".join(trace.events).lower()
+    raw_lower = text.lower()
+    compact = raw_lower.replace(" ", "")
+    trace.flags = {
+        "srvcc_or_mobility": "mobilityfromeutra" in joined or "srvcc" in joined,
+        "handover": "handover" in joined,
+        "reestablishment": "reestablishment" in joined,
+        "reest_reject": "rrcconnectionreestablishmentreject" in compact,
+        "rlf_other_failure": "otherfailure" in compact,
+        "sip_bye": "sip bye" in joined or "ims sip bye" in joined,
+        "sip_cancel": "sip cancel" in joined or "ims sip cancel" in joined,
+        "channel_type": "channel type not implemented" in raw_lower,
+        "service_unavailable": "service unavailable" in raw_lower,
+        "busy_here": "busy here" in raw_lower,
+        "timer_expiry": "timer expiry" in raw_lower or "recovery on timer" in raw_lower,
+        "disconnect": "disconnect" in joined,
+        "connection_release": "rrcconnectionrelease" in compact,
+        "invite_fail": "failure" in joined and "invite" in joined,
+        "not_found_404": "not found" in joined or "sip;cause=404" in raw_lower,
+    }
+    return trace
+
+
+def classify(row: dict, a: SideTrace, b: SideTrace):
+    status = row["Call Status"]
+    ia = (row.get("Internal Status A") or "").lower()
+    ib = (row.get("Internal Status B") or "").lower()
+    flags = {
+        **{f"a_{k}": v for k, v in a.flags.items()},
+        **{f"b_{k}": v for k, v in b.flags.items()},
+        "excel_silence": "silence" in ia or "silence" in ib,
+        "excel_low_rsrq": "low rsrq" in ia or "low rsrq" in ib,
+        "excel_low_sinr": "low sinr" in ia or "low sinr" in ib,
+        "excel_no_service_b": "no service" in ib or "re-establishment" in ib,
+        "excel_timer": "timer expiry" in ia or "timer expiry" in ib,
+    }
+    min_a = _min_metric(a.rsrp)
+    min_b = _min_metric(b.rsrp)
+    min_q_a = _min_metric(a.rsrq)
+    min_q_b = _min_metric(b.rsrq)
+    start_a = _num(row.get("Start RSRP RSCP RxLev A"))
+    start_b = _num(row.get("Start RSRP RSCP RxLev B"))
+    bad_cov_a = (min_a is not None and min_a < -120) or (start_a is not None and start_a < -120)
+    bad_cov_b = (min_b is not None and min_b < -120) or (start_b is not None and start_b < -120)
+    bad_cov = bad_cov_a or bad_cov_b
+    bad_q = (
+        (min_q_a is not None and min_q_a <= -14)
+        or (min_q_b is not None and min_q_b <= -14)
+        or flags["excel_low_rsrq"]
+        or flags["excel_low_sinr"]
+    )
+    srvcc = a.flags.get("srvcc_or_mobility") or b.flags.get("srvcc_or_mobility")
+    channel_type = a.flags.get("channel_type") or b.flags.get("channel_type")
+    reest_fail = a.flags.get("reest_reject") or a.flags.get("rlf_other_failure")
+    svc_unavail = (
+        a.flags.get("service_unavailable")
+        or b.flags.get("service_unavailable")
+        or "service unavailable" in ia
+        or "service unavailable" in ib
+        or "call/transaction does not exist" in ia
+        or "call/transaction does not exist" in ib
+    )
+
+    side = "Both / ambiguous"
+    if flags["excel_no_service_b"]:
+        side = "B side (primary)"
+    if "destination out of order" in ia:
+        side = "B side (primary) — A saw far-end clear"
+    if a.flags.get("sip_bye") and channel_type and b.flags.get("srvcc_or_mobility"):
+        side = "B side SRVCC → IMS clear on A"
+    if reest_fail:
+        side = "A side (primary)"
+    if a.flags.get("sip_cancel") and status == "Failed" and bad_cov:
+        side = "Both (A cancelled under poor RF)"
+    if flags["excel_silence"] and "not correctly connected" in ia:
+        side = "B side (setup / media) with A impacted"
+    if svc_unavail and bad_cov_a and not bad_cov_b:
+        side = "A side (coverage + IMS)"
+
+    evidence_bits = []
+    for label, tr in (("A", a), ("B", b)):
+        pick = [
+            e
+            for e in tr.events
+            if any(
+                k in e
+                for k in (
+                    "MobilityFromEUTRA",
+                    "Handover",
+                    "BYE",
+                    "CANCEL",
+                    "Disconnect",
+                    "Reestablishment",
+                    "Channel Release",
+                    "ConnectionRelease",
+                    "Not Found",
+                    "Busy",
+                    "INVITE",
+                )
+            )
+        ]
+        evidence_bits.extend(f"[{label}] {e}" for e in pick[-6:])
+    evidence = " | ".join(evidence_bits[-12:]) if evidence_bits else "See L3 A/B files"
+
+    if channel_type and srvcc:
+        category = "Handover / SRVCC interworking"
+        root = (
+            "Call lost during/after SRVCC (MobilityFromEUTRA → GSM). IMS cleared with "
+            "SIP reason 'Channel type not implemented' — CS/IMS interworking mismatch "
+            "after SRVCC, often with GSM call re-establishment on B."
+        )
+        contrib = []
+        if bad_cov:
+            contrib.append("Degrading LTE coverage pushed SRVCC")
+        if bad_q:
+            contrib.append("Poor RSRQ/SINR")
+        if flags["excel_no_service_b"]:
+            contrib.append("B side No Service / re-establishment")
+        contributing = "; ".join(contrib) or "SRVCC codec/channel-type mapping"
+        solution = (
+            "1) Audit SRVCC target BSC/MSC channel-type and AMR/codec mapping (Robi Bogura). "
+            "2) Fix IMS↔CS interworking so SRVCC does not end with 'Channel type not implemented'. "
+            "3) Retune A2/A5 SRVCC thresholds so HO is not late under RSRP < −120 dBm. "
+            "4) Verify SRVCC success and CS re-establishment on target 2G cells."
+        )
+        side = "B side SRVCC → IMS BYE on A"
+    elif reest_fail:
+        category = "Radio link failure / no proper HO"
+        root = (
+            "A-side RRC Reestablishment (otherFailure) rejected; VoLTE then SIP BYE. "
+            "Handover did not protect the call — RLF with poor RSRQ (quality)."
+        )
+        contributing = "Poor RSRQ; possible missing neighbour / late HO; media silence"
+        side = "A side (primary)"
+        solution = (
+            "1) Neighbour list + A3/A5 HO audit on serving PCI/ECI. "
+            "2) Improve dominance / cut interference (RSRQ). "
+            "3) Review T310/N310 and reestablishment configuration. "
+            "4) Confirm VoLTE QCI1 robustness in mobility."
+        )
+    elif bad_cov and a.flags.get("sip_cancel") and not svc_unavail:
+        category = "Bad coverage"
+        root = (
+            "Failed under severe LTE coverage/quality (RSRP < −120 dBm, low RSRQ/SINR). "
+            "Calling party sent SIP CANCEL before stable VoLTE setup."
+        )
+        contributing = "Low RSRP; low RSRQ/SINR; possible missing HO"
+        side = (
+            "Both (RF-limited setup)"
+            if bad_cov_a and bad_cov_b
+            else ("A side (primary)" if bad_cov_a else "B side (primary)")
+        )
+        solution = (
+            "1) Coverage fill-in at fail lat/lon. "
+            "2) Ensure HO neighbours toward stronger cells. "
+            "3) Retest VoLTE setup after RF fix."
+        )
+    elif svc_unavail or (
+        a.flags.get("connection_release") and (a.flags.get("sip_cancel") or b.flags.get("busy_here"))
+    ):
+        category = "IMS / service + coverage"
+        if bad_cov_a and start_b is not None and start_b > -100:
+            side = "A side (primary)"
+            root = (
+                "A-side RF much worse than B at start. RRCConnectionRelease then SIP CANCEL / "
+                "Service Unavailable — VoLTE never stable on A; B showed Busy/Unavailable."
+            )
+            contributing = "Severe A coverage/quality; IMS timeout; B Busy Here"
+        else:
+            root = (
+                "IMS signalling failed (Service Unavailable / transaction missing or CANCEL "
+                "after RRC release) before stable VoLTE media."
+            )
+            contributing = "Coverage and/or IMS (P-CSCF) reachability"
+        solution = (
+            "1) Fix A-side coverage hole at fail coordinate (site/RET/power). "
+            "2) IMS trace for 503/481 and A registration. "
+            "3) Align SIP INVITE timers with RRC. 4) Retest after RF+IMS fixes."
+        )
+    elif srvcc and (bad_cov or bad_q or flags["excel_timer"] or flags["excel_silence"]):
+        category = "Handover / SRVCC under bad RF"
+        root = (
+            "SRVCC/HO while LTE RSRP/RSRQ already poor; Drop/Fail soon after "
+            "MobilityFromEUTRA / GSM release / CC Disconnect (timer, clearing, or silence)."
+        )
+        contrib = []
+        if bad_cov:
+            contrib.append("Bad coverage (RSRP < −120 dBm)")
+        if bad_q:
+            contrib.append("Quality (low RSRQ/SINR)")
+        if flags["excel_timer"]:
+            contrib.append("Recovery on timer expiry")
+        if flags["excel_silence"]:
+            contrib.append("Silence / media not connected")
+        if sum(1 for e in a.events if "Handover Command" in e) >= 2:
+            contrib.append("Call dragged across multiple GSM HOs")
+        contributing = "; ".join(contrib) or "SRVCC under weak RF"
+        if flags["excel_no_service_b"] or (bad_cov_b and not bad_cov_a):
+            side = "B side (primary)"
+        elif bad_cov_a and not bad_cov_b:
+            side = "A side (primary)"
+        else:
+            side = "Both sides"
+        solution = (
+            "1) Improve LTE coverage on route cells. "
+            "2) Start SRVCC earlier (threshold/margin) while RF still usable. "
+            "3) Validate 2G target quality after SRVCC. "
+            "4) For silence/timer: check MGW/IMS media anchoring on SRVCC."
+        )
+    elif bad_cov and (a.flags.get("sip_cancel") or status == "Failed"):
+        category = "Bad coverage"
+        root = (
+            "Failed under severe LTE coverage/quality (RSRP < −120 dBm, low RSRQ/SINR). "
+            "SIP CANCEL or clear before stable VoLTE setup."
+        )
+        contributing = "Low RSRP; low RSRQ/SINR; possible missing HO"
+        if bad_cov_a and bad_cov_b:
+            side = "Both (RF-limited setup)"
+        elif bad_cov_a:
+            side = "A side (primary)"
+        else:
+            side = "B side (primary)"
+        solution = (
+            "1) Coverage fill-in at fail lat/lon. "
+            "2) Ensure HO neighbours toward stronger cells. "
+            "3) Retest VoLTE setup after RF fix."
+        )
+    elif bad_q:
+        category = "Quality issues"
+        root = "Drop/Fail driven mainly by poor RSRQ/SINR (interference/quality)."
+        contributing = "Low RSRQ/SINR; possible overshoot / pilot pollution"
+        solution = (
+            "1) Interference clean-up and dominance. "
+            "2) PCI/mod-3 and overshoot control. "
+            "3) Re-drive after optimisation."
+        )
+    else:
+        category = "Other / signalling"
+        root = f"{status}: signalling clear (Disconnect/BYE/Release). See Internal Status + L3."
+        contributing = "See Internal Status A/B and L3 evidence"
+        solution = (
+            "1) Deep-dive L3 evidence on A and B. "
+            "2) Correlate IMS/core CDR for Session Id. "
+            "3) Apply RF or parameter fix matching dominant flag."
+        )
+
+    return side, category, root, contributing, evidence, flags, solution
+
+
+def plot_call(call: CallRCA, a: SideTrace, b: SideTrace, out: Path) -> Path:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig, axes = plt.subplots(2, 1, figsize=(10.5, 6.2), sharex=False)
+    fig.suptitle(
+        f"VoLTE {call.call_status} — Session A {call.session_id_a}\n"
+        f"{call.time} | {call.primary_category}",
+        fontsize=11,
+        fontweight="bold",
+    )
+    for ax, tr, color, label in (
+        (axes[0], a, "#C0392B", "A (calling)"),
+        (axes[1], b, "#2471A3", "B (called)"),
+    ):
+        if tr.rsrp:
+            t0 = _t_to_sec(tr.rsrp[0][0])
+            xs = [_t_to_sec(t) - t0 for t, _ in tr.rsrp]
+            ys = [v for _, v in tr.rsrp]
+            ax.plot(xs, ys, color=color, lw=1.8, marker="o", ms=2.5, label=f"RSRP {label}")
+            ax.axhline(-110, color="#F39C12", ls="--", lw=0.9, label="−110 dBm")
+            ax.axhline(-120, color="#E74C3C", ls="--", lw=0.9, label="−120 dBm (poor)")
+        else:
+            ax.text(
+                0.5,
+                0.5,
+                "No MeasurementReport RSRP in L3",
+                ha="center",
+                va="center",
+                transform=ax.transAxes,
+                color="#7F8C8D",
+            )
+        ax.set_ylabel("RSRP (dBm)")
+        ax.set_xlabel("Seconds from first MR")
+        ax.grid(True, alpha=0.35)
+        ax.legend(loc="best", fontsize=8)
+        ax.set_title(f"Side {tr.side}  min RSRP={_min_metric(tr.rsrp)}", fontsize=9)
+    fig.tight_layout(rect=[0, 0, 1, 0.92])
+    fig.savefig(out, dpi=140, facecolor="white")
+    plt.close(fig)
+    return out
+
+
+def load_excel_rows() -> list[dict]:
+    wb = openpyxl.load_workbook(EXCEL, data_only=True)
+    ws = wb[wb.sheetnames[0]]
+    headers = [c.value for c in ws[1]]
+    rows = []
+    for i, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=1):
+        if row[0] is None:
+            continue
+        d = {headers[j]: row[j] for j in range(len(headers))}
+        d["_index"] = i
+        rows.append(d)
+    return rows
+
+
+def run() -> list[dict]:
+    ensure_l3_extracted()
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    rows = load_excel_rows()
+    findings: list[dict] = []
+    for row in rows:
+        status = str(row["Call Status"])
+        sid_a = int(row["Session Id A"])
+        sid_b = int(row["Session Id B"])
+        folder = L3_DIRS[status]
+        a = parse_l3(folder / f"{sid_a}_A.txt", "A")
+        b = parse_l3(folder / f"{sid_a}_B.txt", "B")
+        if not b.matched:
+            b = parse_l3(folder / f"{sid_b}_B.txt", "B")
+        match = (
+            "A+B"
+            if a.matched and b.matched
+            else ("A only" if a.matched else ("B only" if b.matched else "NONE"))
+        )
+        side, category, root, contrib, evidence, flags, solution = classify(row, a, b)
+        call = CallRCA(
+            index=int(row["_index"]),
+            call_status=status,
+            time=str(row.get("Time") or ""),
+            session_id_a=sid_a,
+            session_id_b=sid_b,
+            l3_match=match,
+            drop_fail_side=side,
+            primary_category=category,
+            root_cause=root,
+            contributing=contrib,
+            key_evidence=evidence,
+            solution=solution,
+            call_mode_a=str(row.get("Call Mode A") or ""),
+            call_mode_b=str(row.get("Call Mode B") or ""),
+            start_rsrp_a=_num(row.get("Start RSRP RSCP RxLev A")),
+            start_rsrp_b=_num(row.get("Start RSRP RSCP RxLev B")),
+            start_rsrq_a=_num(row.get("Start RSRQ EcNo A")),
+            start_rsrq_b=_num(row.get("Start RSRQ EcNo B")),
+            start_sinr_a=_num(row.get("Start SINR A")),
+            start_sinr_b=_num(row.get("Start SINR B")),
+            min_rsrp_a=_min_metric(a.rsrp),
+            min_rsrp_b=_min_metric(b.rsrp),
+            min_rsrq_a=_min_metric(a.rsrq),
+            min_rsrq_b=_min_metric(b.rsrq),
+            avg_mos=_num(row.get("Avg LQ MOS")),
+            min_mos=_num(row.get("Min LQ MOS")),
+            cell_a=str(row.get("Start Cell Id A") or ""),
+            cell_b=str(row.get("Start Cell Id B") or ""),
+            carrier_a=str(row.get("Start Carrier A") or ""),
+            carrier_b=str(row.get("Start Carrier B") or ""),
+            lat=_num(row.get("Latitude A")),
+            lon=_num(row.get("Longitude A")),
+            internal_a=str(row.get("Internal Status A") or ""),
+            internal_b=str(row.get("Internal Status B") or ""),
+            plot_path="",
+            flags=flags,
+        )
+        plot = OUT_DIR / f"rsrp_{status.lower()}_{sid_a}.png"
+        plot_call(call, a, b, plot)
+        call.plot_path = str(plot)
+        d = asdict(call)
+        d["events_a_tail"] = a.events[-15:]
+        d["events_b_tail"] = b.events[-15:]
+        findings.append(d)
+        print(
+            f"[{call.index}] {status} {sid_a} match={match} side={side} | {category}",
+            flush=True,
+        )
+    JSON_OUT.write_text(json.dumps(findings, indent=2, default=str))
+    print(f"Wrote {JSON_OUT} and {len(findings)} plots under {OUT_DIR}", flush=True)
+    return findings
+
+
+if __name__ == "__main__":
+    run()

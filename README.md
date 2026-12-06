@@ -10,6 +10,7 @@ LTE **IDLE Mode scanner** and **Active Mode UE** logs from **Bogura** (Robi). Id
 | `Data_active_session ID_Bogra.zip.001` … `.003` | Active Mode UE export with Session ID (split zip) | `Data_active_session ID_Bogra.xlsb` → `output/Bogura_active_merged.csv.gz` |
 | `System DUMP.xlsb` | Cell-level site dump. Several EUtranCellId values share one Sector name | Sector name on every arm, plus the distance line, on the individual bad-spot maps only |
 | `Physical_Site_Database_V2.0.xlsx` | Earlier physical site database | Not used on the current maps |
+| `Call dropped & failed_Bogra.xlsx` + `Layer 3_*_Bogra.zip` (under `data/volte_rca/`) | VoLTE Drop/Fail sessions + L3 A/B | Sheet **Call Drop_Fail RCA** in Excel v2.24 |
 
 Idle scanner columns include `Time`, `Longitude`, `Latitude`, `Cell Id`, `DL EARFCN`, `NB RSRP`, `NB RSRQ`, `NB RS SINR` (mapped to RSRP / RSRQ / SINR). Campaign is **Scanner**. Files 1–15 cover 11–21 May 2026.
 
@@ -138,15 +139,19 @@ Colours match the sheets. RSRP is −95 to 0, −110 to −95, −120 to −110,
 
 GitHub shows `index.html` as a file, not as a running map. Download the `web` folder and open `index.html`, or serve that folder with any static file server.
 
-## Download Excel report (v2.14) / Summary PPT (v2.23)
+## Download Excel report (v2.24) / Summary PPT (v2.23)
 
-**v2.14 Excel (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.14.xlsx
+**v2.24 Excel (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.24.xlsx
 
 Summary PPT **v2.23 (current):** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.23.pptx
 
 Web **v2.14:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Web_v2.14.zip
 
-Excel and Web stay **v2.14**. Summary PPT is **v2.23**: larger slide-1 text; Active RSRP map legend moved inside empty map space. Check with `python3 validate_xlsx_package.py output/Bogura_DriveTest_Report_v2.14.xlsx`.
+Excel **v2.24** adds sheet **Call Drop_Fail RCA** (all 9 VoLTE Dropped/Failed calls, Session Id ↔ Layer 3 match, RSRP plots, RCA + solutions). Summary PPT stays **v2.23**. Web stays **v2.14**. Check with `python3 validate_xlsx_package.py output/Bogura_DriveTest_Report_v2.24.xlsx`.
+
+Rebuild VoLTE RCA: `python3 analyze_volte_rca.py` then `python3 publish_report_v224.py` (inputs under `data/volte_rca/`).
+
+**v2.14 Excel:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Report_v2.14.xlsx
 
 Summary PPT **v2.22:** https://github.com/miles4482/Drive-test-Log-Analysis-and-Plot/raw/cursor/active-mode-11nov26-6bd5/output/Bogura_DriveTest_Summary_v2.22.pptx
 
