@@ -326,18 +326,20 @@ def build_chrono_evidence(
     if len(rows) <= limit:
         picked = [t for _, t in rows]
     else:
-        # Prefer keeping GSM measure + MobilityFromEUTRA lines when trimming
+        # Prefer GSM measure + MobilityFromEUTRA + drop/fail clear lines when trimming
         priority = [
             r for r in rows
-            if any(
+            if classify_l3_line(r[1]) in ("gsm", "drop")
+            or any(
                 k in r[1]
                 for k in (
-                    "measObjectGERAN",
-                    "eventB2",
-                    "GSM-MR",
-                    "measResultListGERAN",
                     "MobilityFromEUTRA",
                     "targetRAT",
+                    "BYE",
+                    "CANCEL",
+                    "Disconnect",
+                    "Channel Release",
+                    "ConnectionRelease",
                 )
             )
         ]
@@ -357,6 +359,53 @@ def build_chrono_evidence(
 def build_detailed_l3_evidence(a: SideTrace, b: SideTrace, limit: int = 36) -> str:
     """Longer L3 timeline for PPT detail slide / Excel detail block (incl. GSM)."""
     return build_chrono_evidence(a, b, limit=limit, include_gsm=True)
+
+
+def classify_l3_line(line: str) -> str:
+    """Classify one Key L3 evidence line for colouring.
+
+    Returns:
+      - ``gsm``  — 2G/GERAN measure (box + non-red colour)
+      - ``drop`` — call drop/fail clear event (red)
+      - ``normal`` — other signalling
+    """
+    s = str(line or "")
+    low = s.lower()
+    if any(
+        k in s
+        for k in (
+            "measObjectGERAN",
+            "GSM-MR",
+            "measResultListGERAN",
+            "eventB2",
+            "targetRAT geran",
+            "SRVCC to GERAN",
+        )
+    ) or "measobjectgeran" in low or "gsm-mr" in low:
+        return "gsm"
+    # Drop / Fail clear markers (not the SRVCC command itself)
+    drop_keys = (
+        "SIP BYE",
+        "IMS SIP BYE",
+        "SIP CANCEL",
+        "IMS SIP CANCEL",
+        "Disconnect",
+        "Channel Release",
+        "RRCConnectionRelease",
+        "ConnectionRelease",
+        "ReestablishmentReject",
+        "otherFailure",
+        "Call re-establishment",
+        "Busy Here",
+        "Not Found",
+        "Service Unavailable",
+    )
+    if any(k.lower() in low for k in drop_keys):
+        return "drop"
+    # Explicit drop/fail label lines from sheet text
+    if re.search(r"\b(call\s+)?(dropped|failed)\b", low) and "analysis" not in low:
+        return "drop"
+    return "normal"
 
 
 def as_bullets(text: str, split_evidence: bool = False) -> str:
