@@ -32,12 +32,12 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.34"
+SUMMARY_VERSION = "2.35"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.39"
+EXCEL_VERSION = "2.40"
 # Drop/Fail right panel — When / Solution / Key L3 only (full Root lives under map).
 # Never ellipsis-truncate Solution/Root; add a 3rd full-text slide per call when needed.
 DROP_PANEL_LEFT = 7.75
@@ -2391,43 +2391,87 @@ def _finding_l3_lines(finding: dict) -> list[str]:
     return lines
 
 
-def _chunk_l3_pages(
-    lines: list[str],
-    *,
-    width: float = 12.7,
-    top: float = 1.02,
-    bottom: float = 6.85,
-    size: int = 10,
-    line_h: float = 0.22,
-) -> list[list[str]]:
-    """Split messages into slides. Each message stays whole (wrapped, never cut)."""
-    if not lines:
+# Side-by-side L3: 6pt fits the longest message on one row in a half-slide column.
+L3_AB_FONT = 6
+L3_AB_LINE_H = 0.145
+L3_AB_TOP = 1.52
+L3_AB_BOTTOM = 7.02
+L3_AB_LEFT = 0.16
+L3_AB_COL_W = 6.45
+
+
+def _l3_side(line: str) -> str:
+    body = str(line or "").strip().lstrip("• ").strip()
+    if body.startswith("[A]"):
+        return "A"
+    if body.startswith("[B]"):
+        return "B"
+    return ""
+
+
+def _l3_display(line: str) -> str:
+    """Message text without the party tag (the column header already says A or B)."""
+    body = str(line or "").strip().lstrip("• ").strip()
+    for prefix in ("[A] ", "[B] "):
+        if body.startswith(prefix):
+            return body[len(prefix):]
+    return body
+
+
+def _ab_timeline(lines: list[str]) -> list[tuple[str, str]]:
+    """One row per message, time order. ('A'|'B', full message)."""
+    ordered = sorted([ln for ln in lines if str(ln).strip()], key=_clock_sort_key)
+    rows: list[tuple[str, str]] = []
+    for ln in ordered:
+        side = _l3_side(ln) or "A"
+        rows.append((side, _l3_display(ln)))
+    return rows
+
+
+def _l3_rows_per_page() -> int:
+    return max(8, int((L3_AB_BOTTOM - L3_AB_TOP) / L3_AB_LINE_H))
+
+
+def _chunk_l3_pages(finding_or_lines) -> list[list[tuple[str, str]]]:
+    """Pages of time-ordered A/B rows. Accepts a finding dict or a line list."""
+    if isinstance(finding_or_lines, dict):
+        lines = _finding_l3_lines(finding_or_lines)
+    else:
+        lines = list(finding_or_lines or [])
+    rows = _ab_timeline(lines)
+    if not rows:
         return [[]]
-    pages: list[list[str]] = []
-    rest = list(lines)
-    while rest:
-        y = top
-        page: list[str] = []
-        i = 0
-        while i < len(rest):
-            need = line_h * len(_l3_wrap_chunks(rest[i], width, size))
-            if page and y + need > bottom + 0.01:
-                break
-            page.append(rest[i])
-            y += need
-            i += 1
-            if not page:
-                break
-        if not page:
-            page = [rest[0]]
-            i = 1
-        pages.append(page)
-        rest = rest[i:]
-    return pages
+    n = _l3_rows_per_page()
+    return [rows[i : i + n] for i in range(0, len(rows), n)]
 
 
 def _drop_fail_l3_page_count(finding: dict) -> int:
-    return len(_chunk_l3_pages(_finding_l3_lines(finding)))
+    return len(_chunk_l3_pages(finding))
+
+
+def _l3_observation(finding: dict) -> str:
+    """Short note above the A|B columns: what this call shows, in full sentences."""
+    root = _ppt_root_full(str(finding.get("root_cause") or ""))
+    bullets = [ln.lstrip("• ").strip() for ln in root.split("\n") if ln.strip()]
+    # First trigger sentence, then one HO / drop sentence per side if present.
+    picked: list[str] = []
+    for ln in bullets:
+        low = ln.lower()
+        if not picked and ("srvcc" in low or "coverage" in low or "failed" in low or "rf" in low):
+            picked.append(ln)
+            continue
+        if "dropped after" in low or "ho to gsm completed" in low:
+            picked.append(ln)
+        if len(picked) >= 3:
+            break
+    if not picked and bullets:
+        picked = bullets[:2]
+    story = " ".join(picked)
+    guide = (
+        "A party is the left column and B party is the right column, both in time order. "
+        "A blank line on one side means that party had no message at that time."
+    )
+    return f"{story}\n{guide}" if story else guide
 
 
 def _drop_fail_l3_detail_slide(
@@ -2438,46 +2482,66 @@ def _drop_fail_l3_detail_slide(
     page: int,
     pages: int,
     *,
-    lines: list[str],
+    rows: list[tuple[str, str]],
     l3_idx: int,
     l3_n: int,
     part: int = 2,
     parts: int = 2,
 ):
-    """One full-width L3 page. Messages wrap onto the next row; they are never cut with dots."""
+    """A party | B party, same time order. Small font so each message fits on one row."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     status = str(finding.get("call_status") or "Call")
     accent = ORANGE if status.lower().startswith("drop") else DROP_RED
-    _box(slide, 0, 0, prs.slide_width, Inches(0.56), NAVY)
-    _box(slide, 0, 0, Inches(0.12), Inches(0.56), accent)
+    _box(slide, 0, 0, prs.slide_width, Inches(0.50), NAVY)
+    _box(slide, 0, 0, Inches(0.12), Inches(0.50), accent)
     sid = finding.get("session_id_a")
     _text(
-        slide, Inches(0.28), Inches(0.08), Inches(12.6), Inches(0.40),
-        f"Detail L3 Message Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}"
-        f"    ·    L3 {l3_idx}/{l3_n}    ·    {part}/{parts}",
-        16, WHITE, True,
+        slide, Inches(0.24), Inches(0.06), Inches(12.8), Inches(0.38),
+        f"Detail L3    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}"
+        f"    ·    A | B time order    ·    L3 {l3_idx}/{l3_n}    ·    {part}/{parts}",
+        15, WHITE, True,
     )
-    _box(slide, Inches(0.22), Inches(0.64), Inches(12.90), Inches(6.35), WHITE, LINE)
-    _text(
-        slide, Inches(0.32), Inches(0.70), Inches(12.6), Inches(0.26),
-        "L3 in time order — each message is written in full (LTE coverage, 2G measure, drop clear)",
-        13, accent, True,
+
+    note = _l3_observation(finding) if l3_idx == 1 else (
+        "Continued in time order. A party stays on the left, B party on the right."
     )
-    if not lines:
-        _text(
-            slide, Inches(0.32), Inches(1.10), Inches(12.4), Inches(0.40),
-            "No Layer 3 messages were captured for this call.",
-            12, MUTED,
-        )
-    else:
-        left = _draw_colored_l3_lines(
-            slide, lines, 0.32, 1.05, 12.70, max_bottom=6.85, size=10, line_h=0.22,
-        )
-        if left:
+    _box(slide, Inches(0.16), Inches(0.56), Inches(13.02), Inches(0.62), YELLOW, LINE)
+    _text_tight(slide, 0.26, 0.58, 12.82, 0.56, note, 10, INK)
+
+    # Column headers
+    _box(slide, Inches(L3_AB_LEFT), Inches(1.24), Inches(L3_AB_COL_W), Inches(0.24), NAVY, LINE)
+    _text(slide, Inches(L3_AB_LEFT + 0.08), Inches(1.26), Inches(L3_AB_COL_W - 0.12), Inches(0.20), "A party", 11, WHITE, True)
+    right = L3_AB_LEFT + L3_AB_COL_W + 0.10
+    _box(slide, Inches(right), Inches(1.24), Inches(L3_AB_COL_W), Inches(0.24), NAVY, LINE)
+    _text(slide, Inches(right + 0.08), Inches(1.26), Inches(L3_AB_COL_W - 0.12), Inches(0.20), "B party", 11, WHITE, True)
+
+    y = L3_AB_TOP
+    if not rows:
+        _text(slide, Inches(0.28), Inches(y), Inches(12), Inches(0.3), "No Layer 3 messages were captured for this call.", 12, MUTED)
+    for side, text in rows:
+        if y + L3_AB_LINE_H > L3_AB_BOTTOM + 0.01:
             raise SystemExit(
-                f"L3 page overflow for session {sid} page {l3_idx}/{l3_n}: "
-                f"{len(left)} messages did not fit. Add another slide instead of cutting text."
+                f"L3 A|B page overflow for session {sid} ({l3_idx}/{l3_n}). "
+                "Add another slide instead of cutting the message."
             )
+        kind = _l3_line_kind(text)
+        if kind == "gsm":
+            color, bold = GSM_INK, True
+        elif kind == "drop":
+            color, bold = DROP_RED, True
+        else:
+            color, bold = INK, False
+        x = L3_AB_LEFT if side == "A" else right
+        shape = _text(
+            slide, Inches(x + 0.04), Inches(y), Inches(L3_AB_COL_W - 0.08), Inches(L3_AB_LINE_H),
+            text, L3_AB_FONT, color, bold,
+        )
+        try:
+            shape.text_frame.word_wrap = False
+        except Exception:
+            pass
+        y += L3_AB_LINE_H
+
     _footer(slide, page, pages)
     return slide
 
@@ -2889,7 +2953,7 @@ def build() -> Path:
     drop_card = _section_divider(prs, "Call Dropped and Failed Analysis", page, pages)
     page += 1
     for ordinal, finding in enumerate(findings, start=1):
-        l3_pages = _chunk_l3_pages(_finding_l3_lines(finding))
+        l3_pages = _chunk_l3_pages(finding)
         parts = 1 + len(l3_pages) + 1
         _drop_fail_slide(
             prs, finding, ordinal, len(findings), page, pages, part=1, parts=parts,
@@ -2898,7 +2962,7 @@ def build() -> Path:
         for l3_idx, chunk in enumerate(l3_pages, start=1):
             _drop_fail_l3_detail_slide(
                 prs, finding, ordinal, len(findings), page, pages,
-                lines=chunk, l3_idx=l3_idx, l3_n=len(l3_pages),
+                rows=chunk, l3_idx=l3_idx, l3_n=len(l3_pages),
                 part=1 + l3_idx, parts=parts,
             )
             page += 1
