@@ -32,12 +32,12 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.33"
+SUMMARY_VERSION = "2.34"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.38"
+EXCEL_VERSION = "2.39"
 # Drop/Fail right panel — When / Solution / Key L3 only (full Root lives under map).
 # Never ellipsis-truncate Solution/Root; add a 3rd full-text slide per call when needed.
 DROP_PANEL_LEFT = 7.75
@@ -1753,9 +1753,37 @@ def _pick_l3_summary_lines(evidence: str, max_lines: int = 10) -> list[str]:
         tail_n = remain - head_n
         chosen.extend(filler[:head_n] + (filler[-tail_n:] if tail_n else []))
     picked = sorted(set(chosen), key=_clock_key)
-    if len(lines) > len(picked):
-        picked.append("• … (full L3 on slide 2/2)")
     return picked[:max_lines]
+
+
+def _l3_chars_per_row(width_in: float, size: int) -> int:
+    """Conservative chars that fit one row at this width (no mid-word cut)."""
+    return max(28, int(width_in * (96 / max(8, size))))
+
+
+def _l3_wrap_chunks(text: str, width_in: float, size: int) -> list[str]:
+    """Wrap one L3 message into complete rows. The chunks join back to the full text."""
+    raw = " ".join(str(text or "").split())
+    if not raw:
+        return ["—"]
+    chars = _l3_chars_per_row(width_in, size)
+    if len(raw) <= chars:
+        return [raw]
+    chunks: list[str] = []
+    start = 0
+    while start < len(raw):
+        if len(raw) - start <= chars:
+            chunks.append(raw[start:])
+            break
+        window = raw[start : start + chars]
+        sp = window.rfind(" ")
+        if sp >= max(12, chars // 3):
+            chunks.append(window[:sp])
+            start += sp + 1
+        else:
+            chunks.append(window)
+            start += chars
+    return chunks
 
 
 def _draw_colored_l3_lines(
@@ -1769,32 +1797,39 @@ def _draw_colored_l3_lines(
     size: int = 9,
     line_h: float = 0.22,
     max_chars: int = 92,
-) -> float:
-    """Draw Key L3 lines in given order: red = drop/fail, teal text = 2G (no boxes)."""
+) -> list[str]:
+    """Draw complete L3 messages in order. Return messages that did not fit.
+
+    Never cuts a message with an ellipsis. A message is drawn only when every
+    wrapped row fits above max_bottom.
+    """
+    del max_chars  # kept so older callers still import; wrapping replaces truncation
     y = top
-    for ln in lines:
-        if y + line_h > max_bottom:
-            _text(slide, Inches(left), Inches(y), Inches(width), Inches(0.20), "• …", size, MUTED)
-            return y + 0.20
+    pending = [ln for ln in lines if str(ln).strip()]
+    while pending:
+        chunks = _l3_wrap_chunks(pending[0], width, size)
+        need = line_h * len(chunks)
+        if y + need > max_bottom + 0.01:
+            break
+        ln = pending.pop(0)
         kind = _l3_line_kind(ln)
-        # Hard-truncate so word-wrap cannot spill into the next L3 line
-        text = ln if len(ln) <= max_chars else (ln[: max_chars - 1].rstrip() + "…")
         if kind == "gsm":
             color, bold = GSM_INK, True
         elif kind == "drop":
             color, bold = DROP_RED, True
         else:
             color, bold = INK, False
-        shape = _text(
-            slide, Inches(left), Inches(y), Inches(width), Inches(line_h - 0.02),
-            text, size, color, bold,
-        )
-        try:
-            shape.text_frame.word_wrap = False
-        except Exception:
-            pass
-        y += line_h
-    return y
+        for chunk in chunks:
+            shape = _text(
+                slide, Inches(left), Inches(y), Inches(width), Inches(line_h - 0.02),
+                chunk, size, color, bold,
+            )
+            try:
+                shape.text_frame.word_wrap = False
+            except Exception:
+                pass
+            y += line_h
+    return pending
 
 
 def _text_tight(slide, left, top, width, height, text: str, size: int, color: RGBColor,
@@ -2178,7 +2213,7 @@ def _drop_fail_slide(
             root_full = root_full + "\n" + "\n".join(extra)
     root_fit, root_rem = _fit_lines_no_ellipsis(root_full, 7.15, root_box_h - 0.30, size_pt=9)
     if root_rem.strip() and parts >= 3:
-        root_show = (root_fit + "\n• (continued — full Root on slide 3/" + str(parts) + ")").strip()
+        root_show = (root_fit + "\n• Remaining root-cause lines are written in full on the last slide of this call.").strip()
     else:
         # Prefer showing full root; if somehow still over, full-text slide carries it
         root_show = root_full if not root_rem.strip() else root_fit
@@ -2209,7 +2244,7 @@ def _drop_fail_slide(
     solution_h = sol_title_h + sol_body_h + 0.06
     sol_fit, sol_rem = _fit_lines_no_ellipsis(solution_full, panel_w - 0.20, sol_body_h - 0.04, size_pt=9)
     if sol_rem.strip() and parts >= 3:
-        sol_show = (sol_fit + "\n(continued — full Solution on slide 3/" + str(parts) + ")").strip()
+        sol_show = (sol_fit + "\nRemaining solution lines are written in full on the last slide of this call.").strip()
     else:
         sol_show = solution_full if not sol_rem.strip() else sol_fit
 
@@ -2234,9 +2269,19 @@ def _drop_fail_slide(
     line_h = 0.175
     max_l3 = max(3, int((l3_body_h - 0.02) / line_h))
     ev_lines = _pick_l3_summary_lines(evidence, max_lines=max_l3)
-    _draw_colored_l3_lines(
-        slide, ev_lines, panel, y, panel_w, max_bottom=min(DROP_PANEL_BOTTOM, y + l3_body_h), size=8, line_h=line_h,
+    # Reserve one row for a complete continuation sentence when messages remain.
+    remain = _draw_colored_l3_lines(
+        slide, ev_lines, panel, y, panel_w - 0.08,
+        max_bottom=min(DROP_PANEL_BOTTOM, y + l3_body_h) - 0.20,
+        size=8, line_h=line_h,
     )
+    if remain:
+        _text(
+            slide, Inches(panel), Inches(min(DROP_PANEL_BOTTOM, y + l3_body_h) - 0.18),
+            Inches(panel_w), Inches(0.18),
+            "Every remaining L3 message is written in full on the following slides.",
+            8, MUTED,
+        )
 
     _footer(slide, page, pages)
     assert_drop_fail_panel_no_overlap(slide)
@@ -2331,6 +2376,60 @@ def _clock_sort_key(ln: str) -> float:
     return int(hh) * 3600 + int(mm) * 60 + float(rest)
 
 
+def _finding_l3_lines(finding: dict) -> list[str]:
+    """Every L3 message for this call, time order, nothing dropped."""
+    detail = str(finding.get("detailed_l3_evidence") or finding.get("key_evidence") or "")
+    lines = [ln.strip() for ln in detail.split("\n") if ln.strip()]
+    blob = "\n".join(lines)
+    for side, key in (("A", "gsm_events_a"), ("B", "gsm_events_b")):
+        for e in finding.get(key) or []:
+            text = str(e).strip()
+            if text and text not in blob:
+                lines.append(f"• [{side}] {text}")
+                blob += "\n" + text
+    lines.sort(key=_clock_sort_key)
+    return lines
+
+
+def _chunk_l3_pages(
+    lines: list[str],
+    *,
+    width: float = 12.7,
+    top: float = 1.02,
+    bottom: float = 6.85,
+    size: int = 10,
+    line_h: float = 0.22,
+) -> list[list[str]]:
+    """Split messages into slides. Each message stays whole (wrapped, never cut)."""
+    if not lines:
+        return [[]]
+    pages: list[list[str]] = []
+    rest = list(lines)
+    while rest:
+        y = top
+        page: list[str] = []
+        i = 0
+        while i < len(rest):
+            need = line_h * len(_l3_wrap_chunks(rest[i], width, size))
+            if page and y + need > bottom + 0.01:
+                break
+            page.append(rest[i])
+            y += need
+            i += 1
+            if not page:
+                break
+        if not page:
+            page = [rest[0]]
+            i = 1
+        pages.append(page)
+        rest = rest[i:]
+    return pages
+
+
+def _drop_fail_l3_page_count(finding: dict) -> int:
+    return len(_chunk_l3_pages(_finding_l3_lines(finding)))
+
+
 def _drop_fail_l3_detail_slide(
     prs: Presentation,
     finding: dict,
@@ -2339,10 +2438,13 @@ def _drop_fail_l3_detail_slide(
     page: int,
     pages: int,
     *,
+    lines: list[str],
+    l3_idx: int,
+    l3_n: int,
     part: int = 2,
     parts: int = 2,
 ):
-    """Drop/Fail L3 detail: time-ordered L3; red drop/fail, teal 2G (no boxes)."""
+    """One full-width L3 page. Messages wrap onto the next row; they are never cut with dots."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     status = str(finding.get("call_status") or "Call")
     accent = ORANGE if status.lower().startswith("drop") else DROP_RED
@@ -2351,94 +2453,31 @@ def _drop_fail_l3_detail_slide(
     sid = finding.get("session_id_a")
     _text(
         slide, Inches(0.28), Inches(0.08), Inches(12.6), Inches(0.40),
-        f"Detail L3 Message Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}    ·    {part}/{parts} L3",
-        17, WHITE, True,
+        f"Detail L3 Message Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}"
+        f"    ·    L3 {l3_idx}/{l3_n}    ·    {part}/{parts}",
+        16, WHITE, True,
     )
-
-    detail = str(
-        finding.get("detailed_l3_evidence")
-        or finding.get("key_evidence")
-        or ""
-    )
-    gsm_a = finding.get("gsm_events_a") or []
-    gsm_b = finding.get("gsm_events_b") or []
-    gsm_lines = []
-    for side, evs in (("A", gsm_a), ("B", gsm_b)):
-        for e in evs:
-            gsm_lines.append(f"• [{side}] {e}")
-    gsm_lines.sort(key=_clock_sort_key)
-
-    _box(slide, Inches(0.22), Inches(0.64), Inches(8.15), Inches(6.35), WHITE, LINE)
+    _box(slide, Inches(0.22), Inches(0.64), Inches(12.90), Inches(6.35), WHITE, LINE)
     _text(
-        slide, Inches(0.28), Inches(0.70), Inches(7.9), Inches(0.26),
-        "Key L3 evidence (time order) — LTE coverage + 2G measure + drop clear",
+        slide, Inches(0.32), Inches(0.70), Inches(12.6), Inches(0.26),
+        "L3 in time order — each message is written in full (LTE coverage, 2G measure, drop clear)",
         13, accent, True,
     )
-    det_lines = [ln for ln in detail.split("\n") if ln.strip()]
-    det_lines.sort(key=_clock_sort_key)  # enforce earliest-first
-    max_det = 27
-    if len(det_lines) > max_det:
-        # Head + tail only — never regroup by colour (keeps time order)
-        head_n = max_det // 2
-        tail_n = max_det - 1 - head_n
-        head = det_lines[:head_n]
-        tail = det_lines[-tail_n:]
-        seen: set[str] = set()
-        trimmed: list[str] = []
-        for ln in head + tail:
-            if ln in seen:
-                continue
-            seen.add(ln)
-            trimmed.append(ln)
-        trimmed.sort(key=_clock_sort_key)
-        det_lines = trimmed + ["• …"]
-    _draw_colored_l3_lines(
-        slide, det_lines, 0.28, 1.02, 7.95, max_bottom=6.85, size=9, line_h=0.21,
-    )
-
-    _box(slide, Inches(8.55), Inches(0.64), Inches(4.55), Inches(2.35), YELLOW, LINE)
-    _text(
-        slide, Inches(8.68), Inches(0.72), Inches(4.3), Inches(0.26),
-        "Why drop after SRVCC / 2G?",
-        12, accent, True,
-    )
-    root = str(finding.get("root_cause") or "")
-    if gsm_a or gsm_b:
-        answer = root if root.strip() else (
-            "Yes — GERAN measure while LTE weak → MobilityFromEUTRA. "
-            "Check GSM serving RXLEV/RXQUAL and Call re-establishment in L3 for the 2G release."
-        )
-    else:
-        answer = root if root.strip() else (
-            "No GERAN measObject / GSM-MR in this L3. Drop/Fail may be RLF or IMS without a captured 2G measure."
-        )
-    # Clear root on L3 slide — whole lines only; full text also on 3/N when present
-    answer = _clear_yes_tokens(answer)
-    answer_fit, _rem = _fit_lines_no_ellipsis(answer, 4.2, 1.70, size_pt=10)
-    if _rem.strip() and parts >= 3:
-        answer_fit = (answer_fit + f"\n(full Root on slide 3/{parts})").strip()
-    _text_tight(slide, 8.68, 1.05, 4.3, 1.80, answer_fit or "—", 10, INK)
-
-    _box(slide, Inches(8.55), Inches(3.15), Inches(4.55), Inches(3.84), WHITE, LINE)
-    _text(
-        slide, Inches(8.68), Inches(3.23), Inches(4.3), Inches(0.24),
-        "GSM / GERAN measure L3 (time order)",
-        12, accent, True,
-    )
-    if not gsm_lines:
+    if not lines:
         _text(
-            slide, Inches(8.68), Inches(3.55), Inches(4.3), Inches(3.20),
-            "• No GERAN measObject / GSM-MR in this call’s L3.",
-            10, MUTED,
+            slide, Inches(0.32), Inches(1.10), Inches(12.4), Inches(0.40),
+            "No Layer 3 messages were captured for this call.",
+            12, MUTED,
         )
     else:
-        show = gsm_lines[:12]
-        if len(gsm_lines) > 12:
-            show.append(f"• … +{len(gsm_lines) - 12} more")
-        _draw_colored_l3_lines(
-            slide, show, 8.68, 3.55, 4.25, max_bottom=6.85, size=8, line_h=0.26,
+        left = _draw_colored_l3_lines(
+            slide, lines, 0.32, 1.05, 12.70, max_bottom=6.85, size=10, line_h=0.22,
         )
-
+        if left:
+            raise SystemExit(
+                f"L3 page overflow for session {sid} page {l3_idx}/{l3_n}: "
+                f"{len(left)} messages did not fit. Add another slide instead of cutting text."
+            )
     _footer(slide, page, pages)
     return slide
 
@@ -2794,12 +2833,12 @@ def build() -> Path:
     example_count = sum(len(group["items"]) for group in groups)
     kpi_rest = [spec for spec in KPI_SLIDES if spec["title"] != "RSRP"]
     findings = _load_volte_findings()
-    # Always publish a 3rd full-text RCA slide so Solution/Root are never ellipsis-truncated.
-    drop_parts = 3
-    drop_slides = drop_parts * len(findings)
+    # Overview + as many full L3 pages as the messages need + one full-text RCA slide.
+    l3_counts = [_drop_fail_l3_page_count(f) for f in findings]
+    drop_slides = sum(1 + n + 1 for n in l3_counts)
     feeder_n = len(_feeder_payload())
     section_dividers = 7  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, Annex
-    # TOC + section cards + Overview(5) + bad-spot examples + feeder + drop/fail (3 slides each) + L3 data + L3 volte(3) + annex(7)
+    # TOC + section cards + Overview(5) + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + annex(7)
     pages = (
         1
         + section_dividers
@@ -2850,17 +2889,21 @@ def build() -> Path:
     drop_card = _section_divider(prs, "Call Dropped and Failed Analysis", page, pages)
     page += 1
     for ordinal, finding in enumerate(findings, start=1):
-        parts = drop_parts
+        l3_pages = _chunk_l3_pages(_finding_l3_lines(finding))
+        parts = 1 + len(l3_pages) + 1
         _drop_fail_slide(
             prs, finding, ordinal, len(findings), page, pages, part=1, parts=parts,
         )
         page += 1
-        _drop_fail_l3_detail_slide(
-            prs, finding, ordinal, len(findings), page, pages, part=2, parts=parts,
-        )
-        page += 1
+        for l3_idx, chunk in enumerate(l3_pages, start=1):
+            _drop_fail_l3_detail_slide(
+                prs, finding, ordinal, len(findings), page, pages,
+                lines=chunk, l3_idx=l3_idx, l3_n=len(l3_pages),
+                part=1 + l3_idx, parts=parts,
+            )
+            page += 1
         _drop_fail_full_text_slide(
-            prs, finding, ordinal, len(findings), page, pages, part=3, parts=parts,
+            prs, finding, ordinal, len(findings), page, pages, part=parts, parts=parts,
         )
         page += 1
 
