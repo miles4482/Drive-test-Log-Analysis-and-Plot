@@ -32,13 +32,14 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.32"
+SUMMARY_VERSION = "2.33"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.37"
+EXCEL_VERSION = "2.38"
 # Drop/Fail right panel — When / Solution / Key L3 only (full Root lives under map).
+# Never ellipsis-truncate Solution/Root; add a 3rd full-text slide per call when needed.
 DROP_PANEL_LEFT = 7.75
 DROP_PANEL_W = 5.25
 DROP_PANEL_TOP = 0.64
@@ -1868,47 +1869,103 @@ def _clip_lines_to_height(text: str, width_in: float, height_in: float, *, size_
     return "\n".join(wrapped)
 
 
+def _clear_yes_tokens(text: str) -> str:
+    """Rewrite bare YES RCA tokens into full readable sentences."""
+    t = str(text or "")
+    reps = (
+        ("YES — HO to GSM completed", "HO to GSM completed"),
+        ("YES — dropped AFTER call already on GSM", "Dropped AFTER call already on GSM"),
+        ("YES — dropped AFTER HO to GSM", "Dropped AFTER HO to GSM"),
+        ("YES — dropped AFTER", "Dropped AFTER"),
+        ("HO to GSM YES", "HO to GSM completed"),
+        ("YES dropped AFTER on GSM:", "Dropped AFTER call already on GSM via"),
+        ("YES dropped AFTER on GSM", "Dropped AFTER call already on GSM"),
+    )
+    for a, b in reps:
+        t = t.replace(a, b)
+    return t
+
+
 def _ppt_root_full(root: str) -> str:
-    """Full Root cause for under-map band: keep HO + drop-after-GSM; one compact line per side."""
+    """Full Root cause for under-map band: clear bullets, no bare YES, no ellipsis shortening."""
+    root = _clear_yes_tokens(root)
     lines: list[str] = []
     for ln in str(root or "").split("\n"):
         s = ln.strip().lstrip("• ").strip()
         if not s:
             continue
         if "|" in s and re.match(r"^[AB]:\s*", s):
-            parts = [p.strip() for p in s.split("|") if p.strip()]
-            # Compact: "A: HO YES @time | GSM RXLEV … | YES dropped AFTER …"
-            head = parts[0]
-            # Shorten MobilityFromEUTRA wording
-            head = head.replace("MobilityFromEUTRA then RR Handover Complete", "Handover Complete")
-            head = head.replace("YES — HO to GSM completed", "HO to GSM YES")
-            mid = ""
-            tail = ""
-            for p in parts[1:]:
-                low = p.lower()
-                if "rxlev" in low or "gsm coverage" in low or "on 2g" in low:
-                    mid = p.replace("on 2G serving ", "GSM ").replace(" (GSM coverage/quality poor)", " poor")
-                    if len(mid) > 95:
-                        mid = mid[:92].rstrip() + "…"
-                if "dropped after" in low:
-                    tail = p.replace("YES — dropped AFTER call already on GSM via ", "YES dropped AFTER on GSM: ")
-                    tail = tail.replace("YES — dropped AFTER call already on GSM", "YES dropped AFTER on GSM")
-                    if len(tail) > 70:
-                        tail = tail[:67].rstrip() + "…"
-            chunk = head
-            if mid:
-                chunk += f" | {mid}"
-            if tail:
-                chunk += f" | {tail}"
-            if len(chunk) > 210:
-                chunk = chunk[:207].rstrip() + "…"
-            lines.append(f"• {chunk}")
+            side, rest = s.split(":", 1)
+            parts = [p.strip() for p in rest.split("|") if p.strip()]
+            for i, part in enumerate(parts):
+                part = part.replace("MobilityFromEUTRA then RR Handover Complete", "Handover Complete")
+                if i == 0:
+                    lines.append(f"• {side.strip()}: {part}")
+                else:
+                    lines.append(f"• {side.strip()}: {part}")
         else:
-            # Trigger / IMS lines — keep, but trim extreme length
-            if len(s) > 200:
-                s = s[:197].rstrip() + "…"
+            s = s.replace("MobilityFromEUTRA then RR Handover Complete", "Handover Complete")
             lines.append(f"• {s}")
     return "\n".join(lines) if lines else "—"
+
+
+def _solution_lines_full(solution: str) -> list[str]:
+    """Numbered full Solution lines — never ellipsis-truncated."""
+    raw = str(solution or "").replace("\r", "")
+    # Flatten bullet + numbered mixtures into clauses
+    chunks: list[str] = []
+    for ln in raw.replace("•", "\n").split("\n"):
+        ln = ln.strip()
+        if not ln:
+            continue
+        # Split "1) ... 2) ..." glued on one line
+        parts = re.split(r"(?=\d+\)\s*)", ln)
+        for p in parts:
+            p = re.sub(r"^\d+\)\s*", "", p.strip()).strip(" •")
+            if p:
+                chunks.append(p)
+    if not chunks and raw.strip():
+        chunks = [raw.strip()]
+    return [f"{i}) {c}" for i, c in enumerate(chunks, 1)] if chunks else ["—"]
+
+
+def _fit_lines_no_ellipsis(text: str, width_in: float, height_in: float, *, size_pt: int = 9) -> tuple[str, str]:
+    """Return (fitted, remainder). Fits whole lines only — never adds … truncation."""
+    chars = max(28, int(width_in * 10.8))
+    line_h = (size_pt * 1.28) / 72.0
+    max_lines = max(1, int((height_in - 0.02) / line_h))
+    raw = [ln.strip() for ln in str(text or "").replace("\r", "").split("\n") if ln.strip()]
+    if not raw:
+        return "—", ""
+    wrapped: list[str] = []
+    src_idx = 0
+    for i, para in enumerate(raw):
+        pieces: list[str] = []
+        if len(para) <= chars:
+            pieces = [para]
+        else:
+            start = 0
+            while start < len(para):
+                chunk = para[start : start + chars]
+                if start + chars < len(para):
+                    sp = chunk.rfind(" ")
+                    if sp >= max(12, chars // 3):
+                        chunk = chunk[:sp]
+                        start += sp + 1
+                    else:
+                        start += chars
+                else:
+                    start = len(para)
+                pieces.append(chunk)
+        if len(wrapped) + len(pieces) <= max_lines:
+            wrapped.extend(pieces)
+            src_idx = i + 1
+        else:
+            # Keep whole remaining paragraphs for the overflow slide
+            break
+    fitted = "\n".join(wrapped) if wrapped else ""
+    remainder = "\n".join(raw[src_idx:])
+    return fitted, remainder
 
 
 def _clip_lines_to_height_wide(text: str, width_in: float, height_in: float, *, size_pt: int = 9) -> str:
@@ -2050,8 +2107,28 @@ def assert_drop_fail_panel_no_overlap(slide, *, panel_left: float = DROP_PANEL_L
                 )
 
 
-def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int, page: int, pages: int):
-    """Drop/Fail 1/2: Drop/fail UP; chart|map; FULL Root under map; right = When/Solution/L3."""
+def _drop_fail_needs_full_text_slide(finding: dict) -> bool:
+    """True when Solution or Root will not fit cleanly on the overview slide."""
+    sol = "\n".join(_solution_lines_full(str(finding.get("solution") or "")))
+    root = _ppt_root_full(str(finding.get("root_cause") or ""))
+    # Overview budgets (must match _drop_fail_slide layout)
+    _fitted_s, rem_s = _fit_lines_no_ellipsis(sol, DROP_PANEL_W - 0.20, 1.55, size_pt=9)
+    _fitted_r, rem_r = _fit_lines_no_ellipsis(root, 7.15, 2.15, size_pt=9)
+    return bool(rem_s.strip() or rem_r.strip() or len(sol) > 180 or len(root) > 420)
+
+
+def _drop_fail_slide(
+    prs: Presentation,
+    finding: dict,
+    ordinal: int,
+    total: int,
+    page: int,
+    pages: int,
+    *,
+    part: int = 1,
+    parts: int = 2,
+):
+    """Drop/Fail overview: Drop/fail UP; chart|map; FULL Root under map; FULL Solution (no …)."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     status = str(finding.get("call_status") or "Call")
     accent = ORANGE if status.lower().startswith("drop") else DROP_RED
@@ -2060,26 +2137,24 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
     sid = finding.get("session_id_a")
     _text(
         slide, Inches(0.28), Inches(0.08), Inches(12.6), Inches(0.40),
-        f"Call Dropped / Failed Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}    ·    1/2 RCA",
+        f"Call Dropped / Failed Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}    ·    {part}/{parts} RCA",
         17, WHITE, True,
     )
 
     side_text = str(finding.get("drop_fail_label") or finding.get("drop_fail_side") or "")
     side_short = " ".join(str(side_text).split())
-    if len(side_short) > 220:
-        side_short = side_short[:217].rstrip() + "…"
 
     # --- Drop / fail side UP (under title, above chart) ---
     _box(slide, Inches(0.20), Inches(0.60), Inches(7.35), Inches(0.42), PAPER, LINE)
     _text(slide, Inches(0.28), Inches(0.62), Inches(1.55), Inches(0.18), "Drop / fail side", 11, accent, True)
     _text_tight(slide, 0.28, 0.80, 7.15, 0.20, side_short or "—", 11, INK)
 
-    # Chart|map under the drop/fail strip (slightly shorter so Root keeps full HO/GSM story)
+    # Chart|map shorter so Root band can hold the full HO / GSM story
     combo = Path(str(finding.get("combo_path") or ""))
     if not combo.exists():
         combo = Path(str(finding.get("plot_path") or ""))
     chart_top = 1.08
-    chart_h = 3.75
+    chart_h = 3.35
     if combo.exists():
         slide.shapes.add_picture(
             _jpeg(combo, width=1500), Inches(0.20), Inches(chart_top), Inches(7.35), Inches(chart_h)
@@ -2087,9 +2162,9 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
     else:
         _text(slide, Inches(0.28), Inches(1.2), Inches(7.0), Inches(0.4), f"Missing plot: {combo}", 14, ORANGE)
 
-    # --- FULL Root cause under chart|map (wide band — HO completed + why GSM released) ---
-    root_top = chart_top + chart_h + 0.08  # ~4.91
-    root_box_h = 7.00 - root_top  # ~2.09"
+    # --- Root cause under chart|map (clear bullets; remainder goes to full-text slide) ---
+    root_top = chart_top + chart_h + 0.08
+    root_box_h = 7.00 - root_top
     root_full = _ppt_root_full(str(finding.get("root_cause") or ""))
     contrib = str(finding.get("contributing") or "").strip()
     if contrib:
@@ -2097,24 +2172,29 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
         extra = []
         for ln in c_lines[:5]:
             low = ln.lower()
-            if any(k in low for k in ("ho completed", "gsm", "2g", "srvcc", "re-establishment", "rxlev", "rxqual", "after call")):
-                extra.append(f"• {ln}")
+            if any(k in low for k in ("ho completed", "gsm", "2g", "srvcc", "re-establishment", "rxlev", "rxqual", "after call", "dropped after")):
+                extra.append(f"• {_clear_yes_tokens(ln)}")
         if extra:
             root_full = root_full + "\n" + "\n".join(extra)
-    # Wide band (~7.15") fits ~85 chars/line at 9pt — use a dedicated clip, not the narrow-panel estimate.
-    root_clip = _clip_lines_to_height_wide(root_full, 7.15, root_box_h - 0.30, size_pt=9)
+    root_fit, root_rem = _fit_lines_no_ellipsis(root_full, 7.15, root_box_h - 0.30, size_pt=9)
+    if root_rem.strip() and parts >= 3:
+        root_show = (root_fit + "\n• (continued — full Root on slide 3/" + str(parts) + ")").strip()
+    else:
+        # Prefer showing full root; if somehow still over, full-text slide carries it
+        root_show = root_full if not root_rem.strip() else root_fit
     _box(slide, Inches(0.20), Inches(root_top), Inches(7.35), Inches(root_box_h), PAPER, LINE)
     _text(slide, Inches(0.28), Inches(root_top + 0.04), Inches(7.15), Inches(0.20), "Root cause (detail)", 12, accent, True)
-    _text_tight(slide, 0.28, root_top + 0.26, 7.15, root_box_h - 0.32, root_clip, 9, INK)
+    _text_tight(slide, 0.28, root_top + 0.26, 7.15, root_box_h - 0.32, root_show or "—", 9, INK)
 
-    # --- Right panel: When + Solution + Key L3 only (no Root here → no overlap) ---
+    # --- Right panel: When + FULL Solution + Key L3 summary ---
     panel = DROP_PANEL_LEFT
     panel_w = DROP_PANEL_W
-    gap = 0.10
+    gap = 0.08
     when = str(finding.get("time") or "")
     cat = str(finding.get("primary_category") or "")
     evidence = str(finding.get("key_evidence") or "")
-    solution = str(finding.get("solution") or "")
+    sol_lines = _solution_lines_full(str(finding.get("solution") or ""))
+    solution_full = "\n".join(sol_lines)
 
     y = DROP_PANEL_TOP
     when_title_h, when_body_h = 0.17, 0.36
@@ -2122,33 +2202,25 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
     _text_tight(slide, panel, y + when_title_h, panel_w, when_body_h, f"{when}\n{cat}", 10, INK)
     y += when_title_h + when_body_h + gap
 
+    # Solution gets the big yellow band — full text, no char/line ellipsis
     sol_title_h = 0.17
-    sol_body_h = 0.78
+    # Leave ~1.35" for Key L3 summary (full L3 is on the L3 slide)
+    sol_body_h = max(1.35, min(1.85, DROP_PANEL_BOTTOM - y - 0.17 - 1.35 - gap - 0.06))
     solution_h = sol_title_h + sol_body_h + 0.06
-    sol_lines = [ln.strip().lstrip("• ").strip() for ln in solution.replace("•", "\n•").split("\n") if ln.strip()]
-    if not sol_lines:
-        sol_lines = [solution.strip()] if solution.strip() else ["—"]
-    short_actions = []
-    for ln in sol_lines[:4]:
-        ln = re.sub(r"^\d+\)\s*", "", ln).strip()
-        if len(ln) > 72:
-            ln = ln[:69].rstrip() + "…"
-        short_actions.append(f"{len(short_actions)+1}) {ln}")
-    solution_short = _clip_lines_to_height(
-        "\n".join(short_actions) if short_actions else "—",
-        panel_w - 0.20,
-        sol_body_h - 0.04,
-        size_pt=9,
-    )
+    sol_fit, sol_rem = _fit_lines_no_ellipsis(solution_full, panel_w - 0.20, sol_body_h - 0.04, size_pt=9)
+    if sol_rem.strip() and parts >= 3:
+        sol_show = (sol_fit + "\n(continued — full Solution on slide 3/" + str(parts) + ")").strip()
+    else:
+        sol_show = solution_full if not sol_rem.strip() else sol_fit
 
     _box(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(solution_h), YELLOW, LINE)
     _text(
         slide, Inches(panel + 0.08), Inches(y + 0.02), Inches(panel_w - 0.12), Inches(sol_title_h),
-        "Solution", 11, accent, True,
+        "Solution (full)", 11, accent, True,
     )
     _text_tight(
         slide, panel + 0.08, y + sol_title_h + 0.02, panel_w - 0.12, sol_body_h - 0.02,
-        solution_short, 9, INK,
+        sol_show, 9, INK,
     )
     y += solution_h + gap
 
@@ -2160,7 +2232,7 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
     y += l3_title_h + 0.02
     l3_body_h = max(0.8, DROP_PANEL_BOTTOM - y)
     line_h = 0.175
-    max_l3 = max(4, int((l3_body_h - 0.02) / line_h))
+    max_l3 = max(3, int((l3_body_h - 0.02) / line_h))
     ev_lines = _pick_l3_summary_lines(evidence, max_lines=max_l3)
     _draw_colored_l3_lines(
         slide, ev_lines, panel, y, panel_w, max_bottom=min(DROP_PANEL_BOTTOM, y + l3_body_h), size=8, line_h=line_h,
@@ -2168,6 +2240,86 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
 
     _footer(slide, page, pages)
     assert_drop_fail_panel_no_overlap(slide)
+    return slide
+
+
+def _drop_fail_full_text_slide(
+    prs: Presentation,
+    finding: dict,
+    ordinal: int,
+    total: int,
+    page: int,
+    pages: int,
+    *,
+    part: int = 3,
+    parts: int = 3,
+):
+    """Dedicated slide: complete Solution + complete Root (never truncated)."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    status = str(finding.get("call_status") or "Call")
+    accent = ORANGE if status.lower().startswith("drop") else DROP_RED
+    _box(slide, 0, 0, prs.slide_width, Inches(0.56), NAVY)
+    _box(slide, 0, 0, Inches(0.12), Inches(0.56), accent)
+    sid = finding.get("session_id_a")
+    _text(
+        slide, Inches(0.28), Inches(0.08), Inches(12.6), Inches(0.40),
+        f"Full RCA text    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}    ·    {part}/{parts}",
+        17, WHITE, True,
+    )
+
+    sol = "\n".join(_solution_lines_full(str(finding.get("solution") or "")))
+    root = _ppt_root_full(str(finding.get("root_cause") or ""))
+    # Only append contributing lines that add new facts (avoid duplicate / overflow)
+    contrib = _clear_yes_tokens(str(finding.get("contributing") or "").strip())
+    if contrib:
+        root_l = root.lower()
+        extras = []
+        for ln in contrib.split("\n"):
+            body = ln.strip().lstrip("• ").strip()
+            if not body:
+                continue
+            key = body[:48].lower()
+            if key and key not in root_l and not any(key[:28] in r for r in root_l.split("\n")):
+                extras.append(f"• {body}")
+        if extras:
+            root = root + "\n" + "\n".join(extras)
+
+    # Solution band sized to content; Root gets the rest of the slide
+    sol_lines_est = max(4, len(sol.split("\n")) * 2)
+    sol_body_h = min(2.10, max(1.15, sol_lines_est * 0.22))
+    sol_box_h = sol_body_h + 0.42
+    _box(slide, Inches(0.22), Inches(0.64), Inches(12.9), Inches(sol_box_h), YELLOW, LINE)
+    _text(
+        slide, Inches(0.32), Inches(0.70), Inches(12.6), Inches(0.24),
+        "Solution (complete — not shortened)", 13, accent, True,
+    )
+    _text_tight(slide, 0.32, 1.00, 12.6, sol_body_h, sol, 12, INK)
+
+    root_top = 0.64 + sol_box_h + 0.10
+    root_box_h = 7.00 - root_top
+    _box(slide, Inches(0.22), Inches(root_top), Inches(12.9), Inches(root_box_h), PAPER, LINE)
+    _text(
+        slide, Inches(0.32), Inches(root_top + 0.06), Inches(12.6), Inches(0.24),
+        "Root cause (complete — not shortened)", 13, accent, True,
+    )
+    # Prefer 11pt; drop to 9pt if needed so nothing is clipped mid-sentence
+    root_h = root_box_h - 0.36
+    fit11, rem11 = _fit_lines_no_ellipsis(root, 12.6, root_h, size_pt=11)
+    if rem11.strip():
+        fit9, rem9 = _fit_lines_no_ellipsis(root, 12.6, root_h, size_pt=9)
+        if rem9.strip():
+            # Last resort: two columns at 9pt
+            lines = [ln for ln in root.split("\n") if ln.strip()]
+            mid = (len(lines) + 1) // 2
+            left, right = "\n".join(lines[:mid]), "\n".join(lines[mid:])
+            _text_tight(slide, 0.32, root_top + 0.34, 6.2, root_h, left, 9, INK)
+            _text_tight(slide, 6.70, root_top + 0.34, 6.2, root_h, right, 9, INK)
+        else:
+            _text_tight(slide, 0.32, root_top + 0.34, 12.6, root_h, root, 9, INK)
+    else:
+        _text_tight(slide, 0.32, root_top + 0.34, 12.6, root_h, root, 11, INK)
+
+    _footer(slide, page, pages)
     return slide
 
 
@@ -2180,9 +2332,17 @@ def _clock_sort_key(ln: str) -> float:
 
 
 def _drop_fail_l3_detail_slide(
-    prs: Presentation, finding: dict, ordinal: int, total: int, page: int, pages: int
+    prs: Presentation,
+    finding: dict,
+    ordinal: int,
+    total: int,
+    page: int,
+    pages: int,
+    *,
+    part: int = 2,
+    parts: int = 2,
 ):
-    """Drop/Fail slide 2 of 2: detailed L3 in time order; red drop/fail, teal 2G (no boxes)."""
+    """Drop/Fail L3 detail: time-ordered L3; red drop/fail, teal 2G (no boxes)."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     status = str(finding.get("call_status") or "Call")
     accent = ORANGE if status.lower().startswith("drop") else DROP_RED
@@ -2191,7 +2351,7 @@ def _drop_fail_l3_detail_slide(
     sid = finding.get("session_id_a")
     _text(
         slide, Inches(0.28), Inches(0.08), Inches(12.6), Inches(0.40),
-        f"Detail L3 Message Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}    ·    2/2 L3",
+        f"Detail L3 Message Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}    ·    {part}/{parts} L3",
         17, WHITE, True,
     )
 
@@ -2252,9 +2412,12 @@ def _drop_fail_l3_detail_slide(
         answer = root if root.strip() else (
             "No GERAN measObject / GSM-MR in this L3. Drop/Fail may be RLF or IMS without a captured 2G measure."
         )
-    # Full root on detail slide (clip to yellow box height only)
-    answer = _clip_lines_to_height(answer, 4.2, 1.70, size_pt=10)
-    _text_tight(slide, 8.68, 1.05, 4.3, 1.80, answer, 10, INK)
+    # Clear root on L3 slide — whole lines only; full text also on 3/N when present
+    answer = _clear_yes_tokens(answer)
+    answer_fit, _rem = _fit_lines_no_ellipsis(answer, 4.2, 1.70, size_pt=10)
+    if _rem.strip() and parts >= 3:
+        answer_fit = (answer_fit + f"\n(full Root on slide 3/{parts})").strip()
+    _text_tight(slide, 8.68, 1.05, 4.3, 1.80, answer_fit or "—", 10, INK)
 
     _box(slide, Inches(8.55), Inches(3.15), Inches(4.55), Inches(3.84), WHITE, LINE)
     _text(
@@ -2631,16 +2794,19 @@ def build() -> Path:
     example_count = sum(len(group["items"]) for group in groups)
     kpi_rest = [spec for spec in KPI_SLIDES if spec["title"] != "RSRP"]
     findings = _load_volte_findings()
+    # Always publish a 3rd full-text RCA slide so Solution/Root are never ellipsis-truncated.
+    drop_parts = 3
+    drop_slides = drop_parts * len(findings)
     feeder_n = len(_feeder_payload())
     section_dividers = 7  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, Annex
-    # TOC + section cards + Overview(5) + bad-spot examples + feeder + drop/fail (2 slides each) + L3 data + L3 volte(3) + annex(7)
+    # TOC + section cards + Overview(5) + bad-spot examples + feeder + drop/fail (3 slides each) + L3 data + L3 volte(3) + annex(7)
     pages = (
         1
         + section_dividers
         + 1 + 1 + 1 + len(kpi_rest)
         + example_count
         + 1 + feeder_n
-        + 2 * len(findings)
+        + drop_slides
         + 1
         + 3
         + 1 + 6
@@ -2684,9 +2850,18 @@ def build() -> Path:
     drop_card = _section_divider(prs, "Call Dropped and Failed Analysis", page, pages)
     page += 1
     for ordinal, finding in enumerate(findings, start=1):
-        _drop_fail_slide(prs, finding, ordinal, len(findings), page, pages)
+        parts = drop_parts
+        _drop_fail_slide(
+            prs, finding, ordinal, len(findings), page, pages, part=1, parts=parts,
+        )
         page += 1
-        _drop_fail_l3_detail_slide(prs, finding, ordinal, len(findings), page, pages)
+        _drop_fail_l3_detail_slide(
+            prs, finding, ordinal, len(findings), page, pages, part=2, parts=parts,
+        )
+        page += 1
+        _drop_fail_full_text_slide(
+            prs, finding, ordinal, len(findings), page, pages, part=3, parts=parts,
+        )
         page += 1
 
     l3_data_card = _section_divider(prs, "Layer 3 message Analysis for Data", page, pages)

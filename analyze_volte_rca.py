@@ -720,7 +720,7 @@ def _srvcc_ho_outcome(tr: SideTrace) -> str:
     ho_cmp = next((e for e in events if "Handover Complete" in e), None)
     if mob and ho_cmp:
         return (
-            f"YES — HO to GSM completed "
+            f"HO to GSM completed "
             f"(MobilityFromEUTRA then RR Handover Complete @ {ho_cmp.split()[0]})"
         )
     if mob and ho_cmd and not ho_cmp:
@@ -745,9 +745,9 @@ def _post_srvcc_gsm_story(a: SideTrace, b: SideTrace) -> str:
                 parts.append(f"{label}: {ho}")
             continue
         landed = bool(tr.gsm_rxlev) or any("Handover Complete" in e for e in tr.events)
-        bit_parts: list[str] = []
+        # One clear bullet per fact (no pipe + bare YES tokens — readable in Excel/PPT).
         if ho:
-            bit_parts.append(ho)
+            parts.append(f"{label}: {ho}")
         if tr.gsm_rxlev:
             first_t, first_v, first_q = tr.gsm_rxlev[0]
             last_t, last_v, last_q = tr.gsm_rxlev[-1]
@@ -756,7 +756,7 @@ def _post_srvcc_gsm_story(a: SideTrace, b: SideTrace) -> str:
             ch_rel = any("Channel Release" in e for e in tr.events)
             disc = any("Disconnect" in e for e in tr.events)
             rf = (
-                f"on 2G serving RXLEV start {first_v:.0f} dBm@{first_t} → "
+                f"{label}: on 2G serving RXLEV start {first_v:.0f} dBm@{first_t} → "
                 f"worst {worst_v:.0f} dBm@{worst_t}"
                 + (f" RXQUAL {worst_q}" if worst_q is not None else "")
                 + f" → last {last_v:.0f} dBm@{last_t}"
@@ -767,20 +767,18 @@ def _post_srvcc_gsm_story(a: SideTrace, b: SideTrace) -> str:
                 rf += " (GSM coverage weak)"
             else:
                 rf += " (GSM RF not the main failure)"
-            bit_parts.append(rf)
+            parts.append(rf)
             if landed and (reest or ch_rel or disc):
-                bit_parts.append(
-                    "YES — dropped AFTER call already on GSM"
+                parts.append(
+                    f"{label}: Dropped AFTER call already on GSM"
                     + (" via Call re-establishment then clear" if reest else " via Channel Release / Disconnect")
                 )
         elif landed:
             reest = any("Call re-establishment" in e for e in tr.events)
-            bit_parts.append(
-                "YES — dropped AFTER HO to GSM"
+            parts.append(
+                f"{label}: Dropped AFTER HO to GSM"
                 + (" (Call re-establishment then Channel Release)" if reest else " (GSM clear)")
             )
-        if bit_parts:
-            parts.append(f"{label}: " + " | ".join(bit_parts))
     if not parts:
         for label, tr in (("A", a), ("B", b)):
             if any("Call re-establishment" in e for e in tr.events):
