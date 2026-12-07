@@ -32,12 +32,12 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.29"
+SUMMARY_VERSION = "2.30"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.35"
+EXCEL_VERSION = "2.36"
 DROP_RED = RGBColor(0xC0, 0x39, 0x2B)
 GSM_INK = RGBColor(0x0B, 0x5F, 0x78)
 VOLTE_FINDINGS = OUTPUT / "volte_rca_findings.json"
@@ -408,7 +408,7 @@ def _text(slide, left, top, width, height, text: str, size: int, color: RGBColor
 
 def _footer(slide, page: int, pages: int) -> None:
     _text(
-        slide, Inches(0.4), Inches(7.18), Inches(3.2), Inches(0.24),
+        slide, Inches(0.20), Inches(7.18), Inches(3.4), Inches(0.24),
         "Bogura drive test",
         12, MUTED,
     )
@@ -1687,7 +1687,17 @@ def _l3_line_kind(line: str) -> str:
         return rca.classify_l3_line(line)
     except Exception:
         s = str(line or "")
-        if any(k in s for k in ("measObjectGERAN", "GSM-MR", "measResultListGERAN", "eventB2", "SRVCC to GERAN")):
+        if any(
+            k in s
+            for k in (
+                "measObjectGERAN",
+                "GSM-MR",
+                "measResultListGERAN",
+                "eventB2",
+                "SRVCC to GERAN",
+                "GSM serving RXLEV",
+            )
+        ):
             return "gsm"
         low = s.lower()
         if any(k in low for k in ("bye", "cancel", "disconnect", "channel release", "connectionrelease", "reestablishmentreject")):
@@ -1696,23 +1706,11 @@ def _l3_line_kind(line: str) -> str:
 
 
 def _pick_l3_summary_lines(evidence: str, max_lines: int = 10) -> list[str]:
-    """Keep Key L3 summary in time order (earliest first). Colour only — never regroup."""
+    """Keep Key L3 summary in time order. Reserve LTE cov + GSM cov + HO + drop."""
     lines = [ln.strip() for ln in str(evidence or "").split("\n") if ln.strip()]
     if len(lines) <= max_lines:
         return lines
-    # Evidence is already chronological; take a head+tail window still in time order.
-    head_n = max(3, max_lines // 3)
-    tail_n = max_lines - 1 - head_n
-    head = lines[:head_n]
-    tail = lines[-tail_n:] if tail_n > 0 else []
-    seen: set[str] = set()
-    picked: list[str] = []
-    for ln in head + tail:
-        if ln in seen:
-            continue
-        seen.add(ln)
-        picked.append(ln)
-    # Re-sort by embedded clock so head+tail merge never breaks time order
+
     def _clock_key(ln: str) -> float:
         m = re.search(r"(\d{2}:\d{2}:\d{2}\.\d+)", ln)
         if not m:
@@ -1720,7 +1718,35 @@ def _pick_l3_summary_lines(evidence: str, max_lines: int = 10) -> list[str]:
         hh, mm, rest = m.group(1).split(":")
         return int(hh) * 3600 + int(mm) * 60 + float(rest)
 
-    picked.sort(key=_clock_key)
+    def _take(pred, n: int, pool: list[str]) -> list[str]:
+        hit = [ln for ln in pool if pred(ln)]
+        if len(hit) <= n:
+            return hit
+        # earliest + mid + latest within the class
+        if n == 1:
+            return [hit[len(hit) // 2]]
+        if n == 2:
+            return [hit[0], hit[-1]]
+        return [hit[0], hit[len(hit) // 2], hit[-1]][:n]
+
+    # Reserved buckets so coverage is never squeezed out by HO/drop lines.
+    chosen: list[str] = []
+    chosen += _take(lambda ln: "LTE-MR" in ln, 3, lines)
+    chosen += _take(lambda ln: "GSM serving RXLEV" in ln or "measResultListGERAN" in ln, 2, lines)
+    chosen += _take(
+        lambda ln: any(k in ln for k in ("MobilityFromEUTRA", "Handover Complete", "Handover Command")),
+        4,
+        lines,
+    )
+    chosen += _take(lambda ln: _l3_line_kind(ln) == "drop", 4, lines)
+    seen = set(chosen)
+    remain = max_lines - 1 - len(seen)
+    if remain > 0:
+        filler = [ln for ln in lines if ln not in seen]
+        head_n = remain // 2
+        tail_n = remain - head_n
+        chosen.extend(filler[:head_n] + (filler[-tail_n:] if tail_n else []))
+    picked = sorted(set(chosen), key=_clock_key)
     if len(lines) > len(picked):
         picked.append("• … (full L3 on slide 2/2)")
     return picked[:max_lines]
@@ -1765,18 +1791,8 @@ def _draw_colored_l3_lines(
     return y
 
 
-def _l3_color_legend(slide, left: float, top: float, width: float) -> None:
-    """Legend: red = drop/fail, teal text = 2G measure (no boxes)."""
-    _text(slide, Inches(left), Inches(top), Inches(width), Inches(0.18), "L3 colour", 10, MUTED, True)
-    _text(slide, Inches(left), Inches(top + 0.18), Inches(width * 0.48), Inches(0.20), "● Drop / Fail (red)", 10, DROP_RED, True)
-    _text(
-        slide, Inches(left + width * 0.48), Inches(top + 0.18), Inches(width * 0.50), Inches(0.20),
-        "● 2G measure (teal)", 10, GSM_INK, True,
-    )
-
-
 def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int, page: int, pages: int):
-    """Drop/Fail slide 1 of 2: chart|map + RCA; Drop/fail side under map; coloured Key L3."""
+    """Drop/Fail slide 1 of 2: chart|map + RCA; Drop/fail side under map (left with footer)."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     status = str(finding.get("call_status") or "Call")
     accent = ORANGE if status.lower().startswith("drop") else DROP_RED
@@ -1789,24 +1805,23 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
         17, WHITE, True,
     )
 
-    # Shorter combo so Drop/fail side + legend fit under chart|map (no overlap on right).
+    # Chart|map; Drop/fail side sits under it on the left (aligned with Bogura footer).
     combo = Path(str(finding.get("combo_path") or ""))
     if not combo.exists():
         combo = Path(str(finding.get("plot_path") or ""))
     if combo.exists():
-        slide.shapes.add_picture(_jpeg(combo, width=1500), Inches(0.20), Inches(0.64), Inches(7.35), Inches(4.55))
+        slide.shapes.add_picture(_jpeg(combo, width=1500), Inches(0.20), Inches(0.64), Inches(7.35), Inches(4.70))
     else:
         _text(slide, Inches(0.28), Inches(1.0), Inches(7.0), Inches(0.4), f"Missing plot: {combo}", 14, ORANGE)
 
     side_text = str(finding.get("drop_fail_label") or finding.get("drop_fail_side") or "")
-    # Move Drop/fail side under the chart|map (left), as requested.
-    _box(slide, Inches(0.20), Inches(5.30), Inches(7.35), Inches(1.70), PAPER, LINE)
-    _text(slide, Inches(0.32), Inches(5.38), Inches(7.1), Inches(0.22), "Drop / fail side", 12, accent, True)
+    # Left-aligned with Bogura drive test footer; no L3 colour legend.
+    _box(slide, Inches(0.20), Inches(5.42), Inches(7.35), Inches(1.55), PAPER, LINE)
+    _text(slide, Inches(0.28), Inches(5.48), Inches(7.15), Inches(0.22), "Drop / fail side", 12, accent, True)
     side_short = side_text
-    if len(side_short) > 280:
-        side_short = side_short[:277].rstrip() + "…"
-    _text(slide, Inches(0.32), Inches(5.62), Inches(7.1), Inches(0.85), side_short, 11, INK)
-    _l3_color_legend(slide, 0.32, 6.55, 7.0)
+    if len(side_short) > 320:
+        side_short = side_short[:317].rstrip() + "…"
+    _text(slide, Inches(0.28), Inches(5.72), Inches(7.15), Inches(1.15), side_short, 11, INK)
 
     panel = 7.75
     panel_w = 5.25
@@ -1822,13 +1837,13 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
     top += 0.62
 
     _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.18), "Root cause", 11, accent, True)
-    root_h = 0.85
+    root_h = 1.15
     root_fit, _ = _fit_panel_blocks([("Root cause", root)], panel_w, root_h + 0.18, size=10, min_size=8, gap=0.0)
     _text(
         slide, Inches(panel), Inches(top + 0.18), Inches(panel_w), Inches(root_h),
         root_fit[0][1], 10, INK,
     )
-    top += root_h + 0.22
+    top += root_h + 0.18
 
     sol_lines = [ln.strip() for ln in solution.replace("•", "\n•").split("\n") if ln.strip()]
     if not sol_lines:
@@ -1842,13 +1857,13 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
         slide, Inches(panel + 0.08), Inches(top + 0.22), Inches(panel_w - 0.12), Inches(solution_h - 0.26),
         solution_short, 10, INK,
     )
-    top += solution_h + 0.12
+    top += solution_h + 0.10
 
     _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.18), "Key L3 evidence (summary)", 11, accent, True)
     top += 0.20
-    ev_lines = _pick_l3_summary_lines(evidence, max_lines=11)
+    ev_lines = _pick_l3_summary_lines(evidence, max_lines=12)
     _draw_colored_l3_lines(
-        slide, ev_lines, panel, top, panel_w, max_bottom=7.05, size=8, line_h=0.20,
+        slide, ev_lines, panel, top, panel_w, max_bottom=7.05, size=8, line_h=0.19,
     )
     _footer(slide, page, pages)
     return slide
@@ -1893,14 +1908,13 @@ def _drop_fail_l3_detail_slide(
 
     _box(slide, Inches(0.22), Inches(0.64), Inches(8.15), Inches(6.35), WHITE, LINE)
     _text(
-        slide, Inches(0.35), Inches(0.70), Inches(5.5), Inches(0.26),
-        "Key L3 evidence (time order)",
+        slide, Inches(0.28), Inches(0.70), Inches(7.9), Inches(0.26),
+        "Key L3 evidence (time order) — LTE coverage + 2G measure + drop clear",
         13, accent, True,
     )
-    _l3_color_legend(slide, 5.9, 0.68, 2.35)
     det_lines = [ln for ln in detail.split("\n") if ln.strip()]
     det_lines.sort(key=_clock_sort_key)  # enforce earliest-first
-    max_det = 26
+    max_det = 27
     if len(det_lines) > max_det:
         # Head + tail only — never regroup by colour (keeps time order)
         head_n = max_det // 2
@@ -1917,23 +1931,29 @@ def _drop_fail_l3_detail_slide(
         trimmed.sort(key=_clock_sort_key)
         det_lines = trimmed + ["• …"]
     _draw_colored_l3_lines(
-        slide, det_lines, 0.35, 1.05, 7.85, max_bottom=6.85, size=9, line_h=0.21,
+        slide, det_lines, 0.28, 1.02, 7.95, max_bottom=6.85, size=9, line_h=0.21,
     )
 
     _box(slide, Inches(8.55), Inches(0.64), Inches(4.55), Inches(2.35), YELLOW, LINE)
     _text(
         slide, Inches(8.68), Inches(0.72), Inches(4.3), Inches(0.26),
-        "Was 2G measured when LTE went poor?",
+        "Why drop after SRVCC / 2G?",
         12, accent, True,
     )
-    answer = (
-        "Yes — GERAN config (measObjectGERAN / eventB2) and GSM-MR while LTE was weak, then MobilityFromEUTRA → GERAN (SRVCC)."
-        if gsm_a or gsm_b
-        else (
-            "No — no GERAN measObject / GSM-MR in this L3. Drop/Fail may be RLF or IMS without a captured 2G measure."
+    root = str(finding.get("root_cause") or "")
+    if gsm_a or gsm_b:
+        answer = root if root.strip() else (
+            "Yes — GERAN measure while LTE weak → MobilityFromEUTRA. "
+            "Check GSM serving RXLEV/RXQUAL and Call re-establishment in L3 for the 2G release."
         )
-    )
-    _text(slide, Inches(8.68), Inches(1.05), Inches(4.3), Inches(1.80), answer, 11, INK)
+    else:
+        answer = root if root.strip() else (
+            "No GERAN measObject / GSM-MR in this L3. Drop/Fail may be RLF or IMS without a captured 2G measure."
+        )
+    # Keep the yellow box readable
+    if len(answer) > 420:
+        answer = answer[:417].rstrip() + "…"
+    _text(slide, Inches(8.68), Inches(1.05), Inches(4.3), Inches(1.80), answer, 10, INK)
 
     _box(slide, Inches(8.55), Inches(3.15), Inches(4.55), Inches(3.84), WHITE, LINE)
     _text(

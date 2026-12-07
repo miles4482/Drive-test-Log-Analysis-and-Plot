@@ -97,6 +97,23 @@ TARGET_RAT = re.compile(r"targetRAT_Type\s*:\s*(\S+)", re.I)
 PCELL_ONLY = re.compile(
     r"measResultPCell\s*\n\s*rsrpResult\s*:\s*(\d+)\s*\n\s*rsrqResult\s*:\s*(\d+)",
 )
+GSM_RXLEV_FULL = re.compile(
+    r"RXLEV-FULL-SERVING-CELL\s*:\s*([^\n]+)",
+    re.I,
+)
+GSM_RXLEV_SUB = re.compile(
+    r"RXLEV-SUB-SERVING-CELL\s*:\s*([^\n]+)",
+    re.I,
+)
+GSM_RXQUAL_FULL = re.compile(
+    r"RXQUAL-FULL\s*SERVING-CELL\s*:\s*(\d+)",
+    re.I,
+)
+GSM_RXQUAL_SUB = re.compile(
+    r"RXQUAL-SUB\s*SERVING-CELL\s*:\s*(\d+)",
+    re.I,
+)
+GSM_RXLEV_DBM = re.compile(r"(-?\d+)\s*dBm", re.I)
 
 
 @dataclass
@@ -108,6 +125,9 @@ class SideTrace:
     rsrq: list[tuple[str, float]] = field(default_factory=list)
     events: list[str] = field(default_factory=list)
     gsm_events: list[str] = field(default_factory=list)
+    lte_cov_events: list[str] = field(default_factory=list)
+    gsm_cov_events: list[str] = field(default_factory=list)
+    gsm_rxlev: list[tuple[str, float, int | None]] = field(default_factory=list)
     flags: dict[str, bool] = field(default_factory=dict)
 
 
@@ -277,9 +297,9 @@ def build_chrono_evidence(
 ) -> str:
     """Key L3 events from A and B merged in time order (one sequence).
 
-    When include_gsm is True, GERAN meas-config / GSM MeasurementReport /
-    MobilityFromEUTRA→GERAN lines are kept in the same timeline (answers:
-    yes, 2G was measured when LTE coverage went poor before SRVCC).
+    Includes LTE PCell coverage reports, GERAN meas-config / GSM-MR /
+    MobilityFromEUTRA→GERAN, and post-SRVCC GSM serving RXLEV/RXQUAL so the
+    timeline shows why LTE→2G happened and why the GSM leg later released.
     """
     keys = (
         "MobilityFromEUTRA",
@@ -301,12 +321,18 @@ def build_chrono_evidence(
         "measResultListGERAN",
         "targetRAT geran",
         "targetRAT_Type geran",
+        # LTE + post-SRVCC GSM coverage
+        "LTE-MR",
+        "measResultPCell",
+        "GSM serving RXLEV",
     )
     rows: list[tuple[float, str]] = []
     for label, tr in (("A", a), ("B", b)):
         pool = list(tr.events)
         if include_gsm:
             pool.extend(tr.gsm_events)
+            pool.extend(tr.gsm_cov_events)
+        pool.extend(tr.lte_cov_events)
         for e in pool:
             if any(k in e for k in keys):
                 clock = e.split()[0]
@@ -321,53 +347,90 @@ def build_chrono_evidence(
         seen_line.add(text)
         dedup.append((sec, text))
     rows = dedup
+
+    def _must_keep(t: str) -> bool:
+        """Core story lines: coverage, SRVCC/HO, GSM RF, drop clear."""
+        return classify_l3_line(t) in ("gsm", "drop") or any(
+            k in t
+            for k in (
+                "MobilityFromEUTRA",
+                "targetRAT",
+                "Handover Complete",
+                "Handover Command",
+                "BYE",
+                "CANCEL",
+                "Disconnect",
+                "Channel Release",
+                "ConnectionRelease",
+                "LTE-MR",
+                "GSM serving RXLEV",
+                "Call re-establishment",
+            )
+        )
+
     # Trim long lists WITHOUT breaking time order (earliest first).
     if len(rows) <= limit:
         picked = [t for _, t in rows]
     else:
-        important = {
-            t
-            for _, t in rows
-            if classify_l3_line(t) in ("gsm", "drop")
-            or any(
-                k in t
-                for k in (
-                    "MobilityFromEUTRA",
-                    "targetRAT",
-                    "BYE",
-                    "CANCEL",
-                    "Disconnect",
-                    "Channel Release",
-                    "ConnectionRelease",
-                    "INVITE",
-                )
-            )
-        }
-        head = rows[:3]
-        tail = rows[-(limit - 3) :]
-        mid = [r for r in rows if r[1] in important]
+        must = [r for r in rows if _must_keep(r[1])]
+        rest = [r for r in rows if not _must_keep(r[1])]
+        # Prefer first INVITE from rest as context
+        invite = [r for r in rest if "INVITE" in r[1]][:2]
+        rest = [r for r in rest if r not in invite]
+        budget = max(0, limit - len(must) - len(invite))
+        head_n = min(len(rest), budget // 2)
+        tail_n = min(len(rest) - head_n, budget - head_n)
+        selected = invite + rest[:head_n] + must + (rest[-tail_n:] if tail_n else [])
         seen: set[str] = set()
         merged: list[tuple[float, str]] = []
-        for sec, t in sorted(head + mid + tail, key=lambda x: x[0]):
+        for sec, t in sorted(selected, key=lambda x: x[0]):
             if t in seen:
                 continue
             seen.add(t)
             merged.append((sec, t))
         if len(merged) > limit:
-            # Keep chronological: first few + all important still in list + last few
-            must = [r for r in merged if r[1] in important]
-            rest = [r for r in merged if r[1] not in important]
-            budget = max(0, limit - len(must))
-            head_n = budget // 2
-            tail_n = budget - head_n
-            selected = rest[:head_n] + must + (rest[-tail_n:] if tail_n else [])
-            selected.sort(key=lambda x: x[0])
-            # If still too many, keep earliest + latest (never drop the end clears)
-            if len(selected) > limit:
-                hn = max(3, limit // 3)
-                tn = limit - hn
-                selected = selected[:hn] + selected[-tn:]
-                # unique, time order
+            # Never drop must-keep; shrink rest only
+            must2 = [r for r in merged if _must_keep(r[1])]
+            rest2 = [r for r in merged if not _must_keep(r[1])]
+            if len(must2) >= limit:
+                # Too many must lines: keep drop + HO/SRVCC + balanced LTE/GSM coverage
+                prio = []
+                for r in must2:
+                    t = r[1]
+                    if classify_l3_line(t) == "drop" or any(
+                        k in t
+                        for k in (
+                            "MobilityFromEUTRA",
+                            "Handover Complete",
+                            "Handover Command",
+                            "Call re-establishment",
+                        )
+                    ):
+                        prio.append(r)
+                cov = [r for r in must2 if r not in prio]
+
+                def _pick_cov(rows_in: list[tuple[float, str]], needle: str, n: int) -> list:
+                    hit = [r for r in rows_in if needle in r[1]]
+                    if len(hit) <= n:
+                        return hit
+                    if n == 1:
+                        return [min(hit, key=lambda x: (
+                            # prefer poorest RSRP/RXLEV if present
+                            0 if "RSRP -12" in x[1] or "RXLEV -1" in x[1] else 1,
+                            x[0],
+                        ))]
+                    return [hit[0]] + hit[len(hit)//2:len(hit)//2+1] + [hit[-1]]
+
+                cov_keep = (
+                    _pick_cov(cov, "LTE-MR", 4)
+                    + _pick_cov(cov, "measObjectGERAN", 2)
+                    + _pick_cov(cov, "measResultListGERAN", 3)
+                    + _pick_cov(cov, "GSM serving RXLEV", 4)
+                )
+                # fill any remaining coverage slots chronologically
+                remain = limit - len(prio)
+                selected = prio + cov_keep
+                selected.sort(key=lambda x: x[0])
                 seen2: set[str] = set()
                 uniq: list[tuple[float, str]] = []
                 for sec, t in selected:
@@ -375,9 +438,30 @@ def build_chrono_evidence(
                         continue
                     seen2.add(t)
                     uniq.append((sec, t))
-                uniq.sort(key=lambda x: x[0])
-                selected = uniq[:limit]
-            merged = selected
+                if len(uniq) < limit:
+                    for r in cov:
+                        if r[1] in seen2:
+                            continue
+                        uniq.append(r)
+                        seen2.add(r[1])
+                        if len(uniq) >= limit:
+                            break
+                    uniq.sort(key=lambda x: x[0])
+                merged = uniq[:limit]
+            else:
+                budget = limit - len(must2)
+                hn = budget // 2
+                tn = budget - hn
+                selected = rest2[:hn] + must2 + (rest2[-tn:] if tn else [])
+                selected.sort(key=lambda x: x[0])
+                seen2: set[str] = set()
+                uniq: list[tuple[float, str]] = []
+                for sec, t in selected:
+                    if t in seen2:
+                        continue
+                    seen2.add(t)
+                    uniq.append((sec, t))
+                merged = uniq[:limit]
         picked = [t for _, t in merged]
     return "\n".join(f"• {p}" for p in picked) if picked else "• See L3 A/B files"
 
@@ -406,8 +490,9 @@ def classify_l3_line(line: str) -> str:
             "eventB2",
             "targetRAT geran",
             "SRVCC to GERAN",
+            "GSM serving RXLEV",
         )
-    ) or "measobjectgeran" in low or "gsm-mr" in low:
+    ) or "measobjectgeran" in low or "gsm-mr" in low or "gsm serving rxlev" in low:
         return "gsm"
     # Drop / Fail clear markers (not the SRVCC command itself)
     drop_keys = (
@@ -446,13 +531,21 @@ def as_bullets(text: str, split_evidence: bool = False) -> str:
     parts: list[str] = []
     if split_evidence and " | " in raw:
         parts = [p.strip() for p in raw.split(" | ") if p.strip()]
-    elif re.search(r"\d+\)\s", raw):
-        parts = [p.strip() for p in re.split(r"(?=\d+\)\s)", raw) if p.strip()]
-        parts = [re.sub(r"^\d+\)\s*", "", p).strip() for p in parts if p.strip()]
+    elif len(re.findall(r"(?:^|[;\n])\s*\d{1,2}\)\s", raw)) >= 2:
+        # Numbered list "1) … 2) …" only (start / after ; or newline) — never timestamps.
+        parts = [p.strip() for p in re.split(r"(?=(?:^|[;\n])\s*\d{1,2}\)\s)", raw) if p.strip()]
+        parts = [re.sub(r"^(?:[;\n]\s*)?\d{1,2}\)\s*", "", p).strip() for p in parts if p.strip()]
     elif " ; " in raw or "; " in raw:
         parts = [p.strip(" ;") for p in re.split(r";\s*", raw) if p.strip(" ;")]
     elif ". " in raw and len(raw) > 80:
-        parts = [p.strip() for p in re.split(r"(?<=\.)\s+", raw) if p.strip()]
+        # Sentence split only — never inside hh:mm:ss.ms timestamps.
+        parts = [
+            p.strip()
+            for p in re.split(r"(?<=[a-zA-Z)])\.\s+(?=[A-Z])", raw)
+            if p.strip()
+        ]
+        if len(parts) <= 1:
+            parts = [raw]
     else:
         parts = [raw]
     if len(parts) <= 1:
@@ -496,6 +589,213 @@ def _summarize_geran_mr(block: str, pcell_rsrp: float | None) -> str:
     return f"GSM-MR measResultListGERAN ARFCN {arfcn} {band} {rssi_txt}{pcell}"
 
 
+def _parse_gsm_rxlev_line(raw: str) -> tuple[str, float | None]:
+    """Return (display span, mid dBm) from an RXLEV-FULL/SUB text field."""
+    txt = re.sub(r"\s+", " ", str(raw or "")).strip()
+    nums = [int(x) for x in GSM_RXLEV_DBM.findall(txt)]
+    if not nums:
+        return txt[:40], None
+    mid = sum(nums) / len(nums)
+    if len(nums) >= 2:
+        return f"{nums[0]}..{nums[1]} dBm", float(mid)
+    return f"{nums[0]} dBm", float(nums[0])
+
+
+def _sample_lte_cov_events(trace: SideTrace) -> None:
+    """Keep a few LTE-MR coverage points in time order (start / thresholds / min / end)."""
+    if not trace.rsrp:
+        return
+    series = list(trace.rsrp)
+    # Deduplicate identical consecutive clocks
+    uniq: list[tuple[str, float]] = []
+    for t, v in series:
+        if uniq and uniq[-1][0] == t and abs(uniq[-1][1] - v) < 0.1:
+            continue
+        uniq.append((t, v))
+    picks: list[tuple[str, float]] = []
+    if uniq:
+        picks.append(uniq[0])
+    crossed = {-110: False, -115: False, -120: False}
+    for t, v in uniq:
+        for thr in (-110, -115, -120):
+            if not crossed[thr] and v <= thr:
+                picks.append((t, v))
+                crossed[thr] = True
+    # Absolute min
+    t_min, v_min = min(uniq, key=lambda x: x[1])
+    picks.append((t_min, v_min))
+    # Last sample before end
+    if len(uniq) > 1:
+        picks.append(uniq[-1])
+    # Unique by clock, time order, cap
+    seen: set[str] = set()
+    out: list[tuple[str, float]] = []
+    for t, v in sorted(picks, key=lambda x: _t_to_sec(x[0])):
+        key = f"{t}:{v:.0f}"
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append((t, v))
+    # Cap to ~6 LTE coverage lines per side (keep time order)
+    if len(out) > 6:
+        mid = out[1:-1]
+        step = max(1, len(mid) // 4) if mid else 1
+        mid_keep = mid[::step][:4]
+        out = [out[0]] + mid_keep + [out[-1]]
+        # unique by clock
+        seen2: set[str] = set()
+        uniq_out: list[tuple[str, float]] = []
+        for t, v in out:
+            if t in seen2:
+                continue
+            seen2.add(t)
+            uniq_out.append((t, v))
+        out = uniq_out
+    rsrq_by_t = {t: q for t, q in trace.rsrq}
+    for t, v in out:
+        q = rsrq_by_t.get(t)
+        qtxt = f" RSRQ {q:.1f} dB" if q is not None else ""
+        trace.lte_cov_events.append(
+            f"{t} U LTE-RRC LTE-MR measResultPCell RSRP {v:.0f} dBm{qtxt}"
+        )
+
+
+def _sample_gsm_cov_events(trace: SideTrace) -> None:
+    """Sample post-SRVCC GSM serving RXLEV/RXQUAL into the evidence timeline."""
+    if not trace.gsm_rxlev:
+        return
+    series = list(trace.gsm_rxlev)
+    picks: list[tuple[str, float, int | None]] = []
+    picks.append(series[0])
+    t_min, v_min, q_min = min(series, key=lambda x: x[1])
+    picks.append((t_min, v_min, q_min))
+    # Crossing -95 / -100
+    for thr in (-95.0, -100.0):
+        for t, v, q in series:
+            if v <= thr:
+                picks.append((t, v, q))
+                break
+    if len(series) > 1:
+        picks.append(series[-1])
+    seen: set[str] = set()
+    ordered: list[tuple[str, float, int | None]] = []
+    for t, v, q in sorted(picks, key=lambda x: _t_to_sec(x[0])):
+        key = f"{t}:{v:.0f}"
+        if key in seen:
+            continue
+        seen.add(key)
+        ordered.append((t, v, q))
+    if len(ordered) > 5:
+        mid = ordered[1:-1][:3]
+        ordered = [ordered[0]] + mid + [ordered[-1]]
+        seen2: set[str] = set()
+        uniq_o: list[tuple[str, float, int | None]] = []
+        for t, v, q in ordered:
+            if t in seen2:
+                continue
+            seen2.add(t)
+            uniq_o.append((t, v, q))
+        ordered = uniq_o
+    for t, v, q in ordered:
+        qtxt = f" RXQUAL {q}" if q is not None else ""
+        poor = ""
+        if (q is not None and q >= 6) or v <= -100:
+            poor = " (poor GSM)"
+        elif v <= -95:
+            poor = " (weak GSM)"
+        trace.gsm_cov_events.append(
+            f"{t} U RR GSM-MR GSM serving RXLEV {v:.0f} dBm{qtxt}{poor}"
+        )
+        # Also keep on gsm_events so Excel A/B GSM lists show coverage
+        trace.gsm_events.append(
+            f"{t} U RR GSM-MR GSM serving RXLEV {v:.0f} dBm{qtxt}{poor}"
+        )
+
+
+def _srvcc_ho_outcome(tr: SideTrace) -> str:
+    """Did LTE→GSM HO complete on this side?"""
+    events = list(tr.events) + list(tr.gsm_events)
+    mob = next((e for e in events if "MobilityFromEUTRA" in e or "SRVCC to GERAN" in e), None)
+    ho_cmd = next((e for e in events if "Handover Command" in e), None)
+    ho_cmp = next((e for e in events if "Handover Complete" in e), None)
+    if mob and ho_cmp:
+        return (
+            f"YES — HO to GSM completed "
+            f"(MobilityFromEUTRA then RR Handover Complete @ {ho_cmp.split()[0]})"
+        )
+    if mob and ho_cmd and not ho_cmp:
+        return "PARTIAL — MobilityFromEUTRA / Handover Command seen, but no Handover Complete"
+    if mob:
+        return "SRVCC commanded (MobilityFromEUTRA) — Handover Complete not clearly seen in L3"
+    return ""
+
+
+def _post_srvcc_gsm_story(a: SideTrace, b: SideTrace) -> str:
+    """Explain LTE→GSM HO outcome and why the call dropped after landing on 2G.
+
+    Returns a multi-bullet string (lines already starting with side labels).
+    """
+    parts: list[str] = []
+    for label, tr in (("A", a), ("B", b)):
+        ho = _srvcc_ho_outcome(tr)
+        if not tr.gsm_rxlev and not any(
+            k in e for e in tr.events for k in ("Channel Release", "Disconnect", "Call re-establishment", "Handover Complete")
+        ):
+            if ho:
+                parts.append(f"{label}: {ho}")
+            continue
+        landed = bool(tr.gsm_rxlev) or any("Handover Complete" in e for e in tr.events)
+        bit_parts: list[str] = []
+        if ho:
+            bit_parts.append(ho)
+        if tr.gsm_rxlev:
+            first_t, first_v, first_q = tr.gsm_rxlev[0]
+            last_t, last_v, last_q = tr.gsm_rxlev[-1]
+            worst_t, worst_v, worst_q = min(tr.gsm_rxlev, key=lambda x: x[1])
+            reest = any("Call re-establishment" in e for e in tr.events)
+            ch_rel = any("Channel Release" in e for e in tr.events)
+            disc = any("Disconnect" in e for e in tr.events)
+            rf = (
+                f"on 2G serving RXLEV start {first_v:.0f} dBm@{first_t} → "
+                f"worst {worst_v:.0f} dBm@{worst_t}"
+                + (f" RXQUAL {worst_q}" if worst_q is not None else "")
+                + f" → last {last_v:.0f} dBm@{last_t}"
+            )
+            if (worst_q is not None and worst_q >= 6) or worst_v <= -100:
+                rf += " (GSM coverage/quality poor)"
+            elif worst_v <= -95:
+                rf += " (GSM coverage weak)"
+            else:
+                rf += " (GSM RF not the main failure)"
+            bit_parts.append(rf)
+            if landed and (reest or ch_rel or disc):
+                bit_parts.append(
+                    "YES — dropped AFTER call already on GSM"
+                    + (" via Call re-establishment then clear" if reest else " via Channel Release / Disconnect")
+                )
+        elif landed:
+            reest = any("Call re-establishment" in e for e in tr.events)
+            bit_parts.append(
+                "YES — dropped AFTER HO to GSM"
+                + (" (Call re-establishment then Channel Release)" if reest else " (GSM clear)")
+            )
+        if bit_parts:
+            parts.append(f"{label}: " + " | ".join(bit_parts))
+    if not parts:
+        for label, tr in (("A", a), ("B", b)):
+            if any("Call re-establishment" in e for e in tr.events):
+                parts.append(
+                    f"{label}: after SRVCC, Call re-establishment then Channel Release "
+                    "(GSM radio failure / re-establish failed — check 2G target quality)"
+                )
+            elif any("Channel type not implemented" in e for e in tr.events):
+                parts.append(
+                    f"{label}: IMS clear 'Channel type not implemented' after SRVCC "
+                    "(CS/IMS interworking — not purely GSM RF)"
+                )
+    return "\n• ".join(parts)
+
+
 def _summarize_geran_config(block: str) -> str | None:
     """Detect measObjectGERAN + eventB2 in RRCConnectionReconfiguration."""
     if "measObjectGERAN" not in block and "measobjectgeran" not in block.lower():
@@ -534,6 +834,17 @@ def parse_l3(path: Path, side: str) -> SideTrace:
         if hm is None:
             continue
         t, direction, layer, name = hm.group(1), hm.group(2), hm.group(3), hm.group(4).strip()
+        tech = (hm.group(5) or "").upper()
+        # Post-SRVCC GSM serving Measurement Report (RXLEV / RXQUAL)
+        if tech == "GSM" and "Measurement Report" in name:
+            rx_full = GSM_RXLEV_FULL.search(block)
+            if rx_full:
+                _span, mid = _parse_gsm_rxlev_line(rx_full.group(1))
+                q_m = GSM_RXQUAL_FULL.search(block) or GSM_RXQUAL_SUB.search(block)
+                q_val = int(q_m.group(1)) if q_m else None
+                if mid is not None:
+                    trace.gsm_rxlev.append((t, float(mid), q_val))
+            continue
         if "MeasurementReport" in name:
             pcell_rsrp = None
             m = PCELL_MR.search(block)
@@ -576,10 +887,18 @@ def parse_l3(path: Path, side: str) -> SideTrace:
                     trace.gsm_events.append(gsm_line)
         trace.events.append(f"{t} {direction} {layer} {name}{cause}")
 
+    _sample_lte_cov_events(trace)
+    _sample_gsm_cov_events(trace)
+
     joined = "\n".join(trace.events).lower()
     gsm_joined = "\n".join(trace.gsm_events).lower()
     raw_lower = text.lower()
     compact = raw_lower.replace(" ", "")
+    poor_gsm = False
+    if trace.gsm_rxlev:
+        worst_v = min(v for _, v, _ in trace.gsm_rxlev)
+        worst_q = max((q for _, _, q in trace.gsm_rxlev if q is not None), default=None)
+        poor_gsm = worst_v <= -100 or (worst_q is not None and worst_q >= 6)
     trace.flags = {
         "srvcc_or_mobility": "mobilityfromeutra" in joined or "srvcc" in joined,
         "handover": "handover" in joined,
@@ -599,6 +918,10 @@ def parse_l3(path: Path, side: str) -> SideTrace:
         "gsm_measured": bool(trace.gsm_events)
         or "measresultlistgeran" in compact
         or "measobjectgeran" in compact,
+        "gsm_call_reest": "call re-establishment" in joined,
+        "gsm_rf_poor": poor_gsm,
+        "gsm_cov_seen": bool(trace.gsm_rxlev),
+        "lte_cov_seen": bool(trace.lte_cov_events),
     }
     return trace
 
@@ -660,31 +983,50 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
         side = "A (calling) — coverage + IMS"
 
     # Chronological evidence is built in run() via build_chrono_evidence().
-    evidence = build_chrono_evidence(a, b, limit=20, include_gsm=True)
+    evidence = build_chrono_evidence(a, b, limit=26, include_gsm=True)
     gsm_measured = a.flags.get("gsm_measured") or b.flags.get("gsm_measured")
+    gsm_story = _post_srvcc_gsm_story(a, b)
+    gsm_rf_poor = a.flags.get("gsm_rf_poor") or b.flags.get("gsm_rf_poor")
+    gsm_reest = a.flags.get("gsm_call_reest") or b.flags.get("gsm_call_reest")
+    min_a_txt = f"{min_a:.0f} dBm" if min_a is not None else "n/a"
+    min_b_txt = f"{min_b:.0f} dBm" if min_b is not None else "n/a"
 
     if channel_type and srvcc:
         category = "Handover / SRVCC interworking"
-        root = (
-            "Call lost during/after SRVCC (MobilityFromEUTRA → GSM). IMS cleared with "
-            "SIP reason 'Channel type not implemented' — CS/IMS interworking mismatch "
-            "after SRVCC, often with GSM call re-establishment on B."
+        root_lines = [
+            f"LTE coverage went poor (A min RSRP {min_a_txt}, B min RSRP {min_b_txt}) → SRVCC (MobilityFromEUTRA → GSM).",
+        ]
+        if gsm_story:
+            root_lines.extend(
+                [ln.lstrip("• ").strip() for ln in gsm_story.split("\n") if ln.strip()]
+            )
+        root_lines.append(
+            "After the call was already on GSM, IMS cleared with "
+            "SIP reason 'Channel type not implemented' — CS/IMS interworking mismatch (not only RF)."
         )
+        root = "\n• ".join(root_lines)
+        if not root.startswith("• "):
+            root = "• " + root
         contrib = []
         if bad_cov:
             contrib.append("Degrading LTE coverage pushed SRVCC")
         if gsm_measured:
             contrib.append("2G/GSM was measured (measObjectGERAN + GSM-MR) before SRVCC")
+        if any("Handover Complete" in e for e in (a.events + b.events)):
+            contrib.append("LTE→GSM HO completed (Handover Complete in L3)")
+        if gsm_rf_poor:
+            contrib.append("Post-HO GSM RXLEV/RXQUAL also poor")
         if bad_q:
             contrib.append("Poor RSRQ/SINR")
         if flags["excel_no_service_b"]:
             contrib.append("B side No Service / re-establishment")
+        contrib.append("IMS 'Channel type not implemented' after call already on GSM")
         contributing = "; ".join(contrib) or "SRVCC codec/channel-type mapping"
         solution = (
             "1) Audit SRVCC target BSC/MSC channel-type and AMR/codec mapping (Robi Bogura). "
             "2) Fix IMS↔CS interworking so SRVCC does not end with 'Channel type not implemented'. "
             "3) Retune A2/A5 SRVCC thresholds so HO is not late under RSRP < −120 dBm. "
-            "4) Verify SRVCC success and CS re-establishment on target 2G cells."
+            "4) Validate 2G target RXLEV/RXQUAL after SRVCC; fix poor GSM cells on the route."
         )
         side = "B SRVCC then IMS BYE on A"
     elif reest_fail:
@@ -742,21 +1084,47 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
         )
     elif srvcc and (bad_cov or bad_q or flags["excel_timer"] or flags["excel_silence"]):
         category = "Handover / SRVCC under bad RF"
-        root = (
-            "Poor LTE coverage triggered SRVCC: network configured GERAN measurement "
-            "(eventB2), UE reported GSM neighbours, then MobilityFromEUTRA → 2G. "
-            "Drop/Fail soon after GSM release / CC Disconnect (timer, clearing, or silence)."
-            if gsm_measured
-            else (
-                "SRVCC/HO while LTE RSRP/RSRQ already poor; Drop/Fail soon after "
-                "MobilityFromEUTRA / GSM release / CC Disconnect (timer, clearing, or silence)."
+        root_lines = []
+        if gsm_measured:
+            root_lines.append(
+                f"Poor LTE coverage (A min RSRP {min_a_txt}, B min RSRP {min_b_txt}) triggered SRVCC: "
+                "GERAN measurement (event B2) → GSM-MR → MobilityFromEUTRA → 2G."
             )
-        )
+        else:
+            root_lines.append(
+                f"SRVCC/HO while LTE already poor (A min RSRP {min_a_txt}, B min RSRP {min_b_txt})."
+            )
+        if gsm_story:
+            root_lines.extend(
+                [ln.lstrip("• ").strip() for ln in gsm_story.split("\n") if ln.strip()]
+            )
+        elif gsm_reest:
+            root_lines.append(
+                "After GSM HO: Call re-establishment then Channel Release "
+                "(GSM radio failure / re-establish failed — check 2G target coverage)."
+            )
+        else:
+            root_lines.append(
+                "After GSM HO: Channel Release / CC Disconnect "
+                "(timer, clearing, or silence — verify 2G RF and media)."
+            )
+        root = "\n• ".join(root_lines)
+        if not root.startswith("• "):
+            root = "• " + root
         contrib = []
         if bad_cov:
-            contrib.append("Bad coverage (RSRP < −120 dBm)")
+            contrib.append(f"Bad LTE coverage (RSRP A {min_a_txt} / B {min_b_txt})")
         if gsm_measured:
             contrib.append("2G measured before SRVCC (measObjectGERAN / GSM-MR in L3)")
+        ho_ok = any("Handover Complete" in e for e in (a.events + b.events))
+        if ho_ok:
+            contrib.append("LTE→GSM HO completed (Handover Complete in L3)")
+        if gsm_rf_poor:
+            contrib.append("Post-HO GSM RXLEV/RXQUAL poor → drop after call already on 2G")
+        elif a.flags.get("gsm_cov_seen") or b.flags.get("gsm_cov_seen"):
+            contrib.append("Post-HO GSM RXLEV in L3 — drop after call already on 2G")
+        if gsm_reest:
+            contrib.append("GSM Call re-establishment before Channel Release")
         if bad_q:
             contrib.append("Quality (low RSRQ/SINR)")
         if flags["excel_timer"]:
@@ -773,9 +1141,9 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
         else:
             side = "Both sides — SRVCC under bad RF"
         solution = (
-            "1) Improve LTE coverage on route cells. "
+            "1) Improve LTE coverage on route cells (avoid late SRVCC under RSRP < −120 dBm). "
             "2) Start SRVCC earlier (threshold/margin) while RF still usable. "
-            "3) Validate 2G target quality after SRVCC. "
+            "3) Fix weak/poor 2G target cells (RXLEV/RXQUAL) so the GSM leg survives after SRVCC. "
             "4) For silence/timer: check MGW/IMS media anchoring on SRVCC."
         )
     elif bad_cov and (a.flags.get("sip_cancel") or status == "Failed"):
@@ -1263,7 +1631,7 @@ def plot_call(call: CallRCA, a: SideTrace, b: SideTrace, out: Path) -> Path:
                         linewidths=0.8,
                     )
                     ax.annotate(
-                        f"Call {call.call_status}\n{side_clock}",
+                        f"Call {call.call_status}\n{side_clock}\nLTE RSRP {y_mark:.0f} dBm",
                         xy=(x_mark, y_mark),
                         xytext=(8, 18),
                         textcoords="offset points",
@@ -1355,7 +1723,7 @@ def run() -> list[dict]:
             root_cause=as_bullets(root),
             contributing=as_bullets(contrib),
             key_evidence=evidence if evidence.startswith("•") else as_bullets(evidence, split_evidence=True),
-            detailed_l3_evidence=build_detailed_l3_evidence(a, b, limit=36),
+            detailed_l3_evidence=build_detailed_l3_evidence(a, b, limit=42),
             solution=as_bullets(solution),
             call_mode_a=str(row.get("Call Mode A") or ""),
             call_mode_b=str(row.get("Call Mode B") or ""),
@@ -1427,8 +1795,12 @@ def run() -> list[dict]:
         d["events_b_tail"] = b.events[-15:]
         d["gsm_events_a"] = a.gsm_events
         d["gsm_events_b"] = b.gsm_events
+        d["lte_cov_events_a"] = a.lte_cov_events
+        d["lte_cov_events_b"] = b.lte_cov_events
+        d["gsm_cov_events_a"] = a.gsm_cov_events
+        d["gsm_cov_events_b"] = b.gsm_cov_events
         if not d.get("detailed_l3_evidence"):
-            d["detailed_l3_evidence"] = build_detailed_l3_evidence(a, b, limit=36)
+            d["detailed_l3_evidence"] = build_detailed_l3_evidence(a, b, limit=42)
         findings.append(d)
 
     JSON_OUT.write_text(json.dumps(findings, indent=2, default=str))
