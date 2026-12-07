@@ -32,12 +32,12 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.35"
+SUMMARY_VERSION = "2.36"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.40"
+EXCEL_VERSION = "2.41"
 # Drop/Fail right panel — When / Solution / Key L3 only (full Root lives under map).
 # Never ellipsis-truncate Solution/Root; add a 3rd full-text slide per call when needed.
 DROP_PANEL_LEFT = 7.75
@@ -2469,9 +2469,30 @@ def _l3_observation(finding: dict) -> str:
     story = " ".join(picked)
     guide = (
         "A party is the left column and B party is the right column, both in time order. "
-        "A blank line on one side means that party had no message at that time."
+        "A blank line on one side means that party had no message at that time. "
+        "The red box marks where the call dropped or failed."
     )
     return f"{story}\n{guide}" if story else guide
+
+
+def _drop_mark_window(finding: dict) -> tuple[float, float] | None:
+    """Time span that contains the call drop/fail clear (from the first-clear label)."""
+    times = [
+        _clock_sort_key(t)
+        for t in re.findall(r"\d{2}:\d{2}:\d{2}\.\d+", str(finding.get("drop_fail_label") or ""))
+    ]
+    if not times:
+        return None
+    return min(times) - 1.0, max(times) + 4.0
+
+
+def _is_call_drop_line(text: str, window: tuple[float, float] | None) -> bool:
+    """True for the clear itself (Disconnect, Channel Release, SIP BYE/CANCEL, RRC release)."""
+    if _l3_line_kind(text) != "drop":
+        return False
+    if window is None:
+        return True
+    return window[0] <= _clock_sort_key(text) <= window[1]
 
 
 def _drop_fail_l3_detail_slide(
@@ -2503,7 +2524,8 @@ def _drop_fail_l3_detail_slide(
     )
 
     note = _l3_observation(finding) if l3_idx == 1 else (
-        "Continued in time order. A party stays on the left, B party on the right."
+        "Continued in time order. A party stays on the left, B party on the right. "
+        "The red box marks where the call dropped or failed."
     )
     _box(slide, Inches(0.16), Inches(0.56), Inches(13.02), Inches(0.62), YELLOW, LINE)
     _text_tight(slide, 0.26, 0.58, 12.82, 0.56, note, 10, INK)
@@ -2515,6 +2537,7 @@ def _drop_fail_l3_detail_slide(
     _box(slide, Inches(right), Inches(1.24), Inches(L3_AB_COL_W), Inches(0.24), NAVY, LINE)
     _text(slide, Inches(right + 0.08), Inches(1.26), Inches(L3_AB_COL_W - 0.12), Inches(0.20), "B party", 11, WHITE, True)
 
+    drop_window = _drop_mark_window(finding)
     y = L3_AB_TOP
     if not rows:
         _text(slide, Inches(0.28), Inches(y), Inches(12), Inches(0.3), "No Layer 3 messages were captured for this call.", 12, MUTED)
@@ -2525,13 +2548,20 @@ def _drop_fail_l3_detail_slide(
                 "Add another slide instead of cutting the message."
             )
         kind = _l3_line_kind(text)
-        if kind == "gsm":
-            color, bold = GSM_INK, True
-        elif kind == "drop":
+        is_drop = _is_call_drop_line(text, drop_window)
+        if is_drop:
             color, bold = DROP_RED, True
+        elif kind == "gsm":
+            color, bold = GSM_INK, True
         else:
             color, bold = INK, False
         x = L3_AB_LEFT if side == "A" else right
+        if is_drop:
+            mark = _box(
+                slide, Inches(x + 0.02), Inches(y), Inches(L3_AB_COL_W - 0.04), Inches(L3_AB_LINE_H - 0.01),
+                RGBColor(0xFD, 0xED, 0xEC), DROP_RED,
+            )
+            mark.line.width = Pt(1.5)
         shape = _text(
             slide, Inches(x + 0.04), Inches(y), Inches(L3_AB_COL_W - 0.08), Inches(L3_AB_LINE_H),
             text, L3_AB_FONT, color, bold,
