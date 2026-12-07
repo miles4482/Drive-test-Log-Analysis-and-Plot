@@ -32,12 +32,17 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.30"
+SUMMARY_VERSION = "2.31"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
 EXCEL_VERSION = "2.36"
+# Drop/Fail right panel — hard bands so Root / Solution / Key L3 never overlap.
+DROP_PANEL_LEFT = 7.75
+DROP_PANEL_W = 5.25
+DROP_PANEL_TOP = 0.64
+DROP_PANEL_BOTTOM = 7.00  # above footer
 DROP_RED = RGBColor(0xC0, 0x39, 0x2B)
 GSM_INK = RGBColor(0x0B, 0x5F, 0x78)
 VOLTE_FINDINGS = OUTPUT / "volte_rca_findings.json"
@@ -1791,8 +1796,174 @@ def _draw_colored_l3_lines(
     return y
 
 
+def _text_tight(slide, left, top, width, height, text: str, size: int, color: RGBColor,
+                bold: bool = False, align=PP_ALIGN.LEFT):
+    """Panel body text with zero paragraph gaps (prevents overflow past the shape)."""
+    shape = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
+    frame = shape.text_frame
+    frame.word_wrap = True
+    frame.auto_size = None
+    frame.margin_left = Emu(0)
+    frame.margin_right = Emu(0)
+    frame.margin_top = Emu(0)
+    frame.margin_bottom = Emu(0)
+    try:
+        frame._txBody.bodyPr.set("anchor", "t")
+    except Exception:
+        pass
+    lines = str(text).split("\n") or [""]
+    paragraph = frame.paragraphs[0]
+    paragraph.alignment = align
+    paragraph.space_before = Pt(0)
+    paragraph.space_after = Pt(0)
+    _set_run(paragraph.add_run(), lines[0], size, color, bold)
+    for line in lines[1:]:
+        paragraph = frame.add_paragraph()
+        paragraph.alignment = align
+        paragraph.space_before = Pt(0)
+        paragraph.space_after = Pt(0)
+        _set_run(paragraph.add_run(), line, size, color, bold)
+    return shape
+
+
+def _clip_lines_to_height(text: str, width_in: float, height_in: float, *, size_pt: int = 9) -> str:
+    """Keep only as many wrapped lines as fit inside height_in (inches).
+
+    Conservative: underestimate chars/line and overestimate line height so PPT
+    word-wrap never paints past the shape (visual spill = overlap).
+    """
+    # Empirically tight for Calibri-like PPT wrap in a ~5.2" panel
+    chars = max(18, int(width_in * 6.2))
+    line_h = (size_pt * 1.45) / 72.0
+    max_lines = max(1, int((height_in - 0.04) / line_h))
+    raw = [ln.strip() for ln in str(text or "").replace("\r", "").split("\n") if ln.strip()]
+    if not raw:
+        return "—"
+    wrapped: list[str] = []
+    for para in raw:
+        if len(para) <= chars:
+            wrapped.append(para)
+        else:
+            # Soft-wrap long bullets so height estimate matches PPT wrap
+            start = 0
+            while start < len(para):
+                chunk = para[start : start + chars]
+                if start + chars < len(para):
+                    # break on space when possible
+                    sp = chunk.rfind(" ")
+                    if sp >= max(12, chars // 3):
+                        chunk = chunk[:sp]
+                        start += sp + 1
+                    else:
+                        start += chars
+                else:
+                    start = len(para)
+                wrapped.append(chunk)
+        if len(wrapped) >= max_lines:
+            break
+    truncated = len(wrapped) > max_lines or sum(len(p) for p in raw) > sum(len(p) for p in wrapped[:max_lines]) + 5
+    wrapped = wrapped[:max_lines]
+    if truncated and wrapped and not wrapped[-1].endswith("…"):
+        wrapped[-1] = wrapped[-1][: max(8, len(wrapped[-1]) - 1)].rstrip() + "…"
+    return "\n".join(wrapped)
+
+
+def _ppt_root_short(root: str, *, max_bullets: int = 2) -> str:
+    """PPT-only root: 2 short bullets max so the band never overflows into Solution."""
+    lines = []
+    for ln in str(root or "").split("\n"):
+        s = ln.strip().lstrip("• ").strip()
+        if s:
+            lines.append(s)
+    if not lines:
+        return "—"
+    keep: list[str] = [lines[0]]
+    for ln in lines[1:]:
+        low = ln.lower()
+        if "yes" in low and ("ho to gsm" in low or "dropped after" in low or "handover complete" in low):
+            # Compress to HO result + drop-after-GSM only
+            if "|" in ln:
+                parts = [p.strip() for p in ln.split("|")]
+                head = parts[0]
+                # Prefer side letter + HO YES
+                if len(head) > 90:
+                    m = re.match(r"^([AB]:\s*YES[^.|]{0,80})", head, re.I)
+                    head = m.group(1).strip() if m else head[:90] + "…"
+                tail = next(
+                    (p for p in parts if "dropped after" in p.lower()),
+                    parts[-1],
+                )
+                if len(tail) > 70:
+                    tail = tail[:67].rstrip() + "…"
+                ln = f"{head} | {tail}"
+            keep.append(ln)
+            break
+    if len(keep) < 2 and len(lines) > 1:
+        keep.append(lines[1])
+    out = []
+    for ln in keep[:max_bullets]:
+        if len(ln) > 140:
+            ln = ln[:137].rstrip() + "…"
+        out.append(f"• {ln}")
+    return "\n".join(out)
+
+
+def _shape_box_inches(shape) -> tuple[float, float, float, float]:
+    """Return (left, top, right, bottom) in inches for a shape."""
+    left = float(shape.left) / 914400.0
+    top = float(shape.top) / 914400.0
+    width = float(shape.width) / 914400.0
+    height = float(shape.height) / 914400.0
+    return left, top, left + width, top + height
+
+
+def _boxes_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float], pad: float = 0.02) -> bool:
+    al, at, ar, ab = a
+    bl, bt, br, bb = b
+    return not (ar <= bl + pad or br <= al + pad or ab <= bt + pad or bb <= at + pad)
+
+
+def _box_contains(outer: tuple[float, float, float, float], inner: tuple[float, float, float, float], tol: float = 0.03) -> bool:
+    ol, ot, orr, ob = outer
+    il, it, ir, ib = inner
+    return ol <= il + tol and ot <= it + tol and orr + tol >= ir and ob + tol >= ib
+
+
+def assert_drop_fail_panel_no_overlap(slide, *, panel_left: float = DROP_PANEL_LEFT - 0.05) -> None:
+    """Fail build if right-panel content bands overlap (Root / Solution / Key L3).
+
+    Shapes fully inside another (e.g. Solution title inside the yellow box) are OK.
+    """
+    boxes: list[tuple[str, tuple[float, float, float, float]]] = []
+    for shape in slide.shapes:
+        try:
+            left, top, right, bottom = _shape_box_inches(shape)
+        except Exception:
+            continue
+        if right < panel_left:
+            continue
+        if bottom < 0.55 or top > 7.15:
+            continue
+        if (right - left) < 0.15 or (bottom - top) < 0.08:
+            continue
+        label = ""
+        if getattr(shape, "has_text_frame", False):
+            label = (shape.text_frame.text or "").strip().split("\n")[0][:40]
+        boxes.append((label or str(getattr(shape, "shape_type", "shape")), (left, top, right, bottom)))
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            a, b = boxes[i][1], boxes[j][1]
+            if _box_contains(a, b) or _box_contains(b, a):
+                continue
+            if _boxes_overlap(a, b):
+                raise SystemExit(
+                    f"Drop/Fail panel overlap: '{boxes[i][0]}' overlaps '{boxes[j][0]}' "
+                    f"({a} vs {b}). Fix layout before publishing."
+                )
+
+
 def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int, page: int, pages: int):
-    """Drop/Fail slide 1 of 2: chart|map + RCA; Drop/fail side under map (left with footer)."""
+    """Drop/Fail slide 1 of 2: chart|map + RCA with hard non-overlapping right panel bands."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     status = str(finding.get("call_status") or "Call")
     accent = ORANGE if status.lower().startswith("drop") else DROP_RED
@@ -1815,57 +1986,90 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
         _text(slide, Inches(0.28), Inches(1.0), Inches(7.0), Inches(0.4), f"Missing plot: {combo}", 14, ORANGE)
 
     side_text = str(finding.get("drop_fail_label") or finding.get("drop_fail_side") or "")
-    # Left-aligned with Bogura drive test footer; no L3 colour legend.
     _box(slide, Inches(0.20), Inches(5.42), Inches(7.35), Inches(1.55), PAPER, LINE)
     _text(slide, Inches(0.28), Inches(5.48), Inches(7.15), Inches(0.22), "Drop / fail side", 12, accent, True)
     side_short = side_text
     if len(side_short) > 320:
         side_short = side_short[:317].rstrip() + "…"
-    _text(slide, Inches(0.28), Inches(5.72), Inches(7.15), Inches(1.15), side_short, 11, INK)
+    _text_tight(slide, 0.28, 5.72, 7.15, 1.15, side_short, 11, INK)
 
-    panel = 7.75
-    panel_w = 5.25
+    panel = DROP_PANEL_LEFT
+    panel_w = DROP_PANEL_W
+    gap = 0.12
     when = str(finding.get("time") or "")
     cat = str(finding.get("primary_category") or "")
-    root = str(finding.get("root_cause") or "")
+    root = _ppt_root_short(str(finding.get("root_cause") or ""))
     evidence = str(finding.get("key_evidence") or "")
     solution = str(finding.get("solution") or "")
 
-    top = 0.64
-    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.18), "When / category", 11, accent, True)
-    _text(slide, Inches(panel), Inches(top + 0.18), Inches(panel_w), Inches(0.40), f"{when}\n{cat}", 11, INK)
-    top += 0.62
+    # --- Hard vertical budget (no floating/overlapping bands) ---
+    y = DROP_PANEL_TOP
+    # 1) When / category (fixed)
+    when_title_h, when_body_h = 0.17, 0.36
+    _text(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(when_title_h), "When / category", 11, accent, True)
+    _text_tight(slide, panel, y + when_title_h, panel_w, when_body_h, f"{when}\n{cat}", 10, INK)
+    y += when_title_h + when_body_h + gap
 
-    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.18), "Root cause", 11, accent, True)
-    root_h = 1.15
-    root_fit, _ = _fit_panel_blocks([("Root cause", root)], panel_w, root_h + 0.18, size=10, min_size=8, gap=0.0)
-    _text(
-        slide, Inches(panel), Inches(top + 0.18), Inches(panel_w), Inches(root_h),
-        root_fit[0][1], 10, INK,
-    )
-    top += root_h + 0.18
-
-    sol_lines = [ln.strip() for ln in solution.replace("•", "\n•").split("\n") if ln.strip()]
+    # 2) Solution — FIXED band; short clipped actions only
+    sol_title_h = 0.17
+    sol_body_h = 0.62
+    solution_h = sol_title_h + sol_body_h + 0.06
+    sol_lines = [ln.strip().lstrip("• ").strip() for ln in solution.replace("•", "\n•").split("\n") if ln.strip()]
     if not sol_lines:
         sol_lines = [solution.strip()] if solution.strip() else ["—"]
-    sol_lines = sol_lines[:4]
-    solution_short = "\n".join(sol_lines)
-    solution_h = 0.26 + 0.20 * len(sol_lines) + 0.08
-    _box(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(solution_h), YELLOW, LINE)
-    _text(slide, Inches(panel + 0.08), Inches(top + 0.03), Inches(panel_w - 0.12), Inches(0.18), "Solution", 11, accent, True)
-    _text(
-        slide, Inches(panel + 0.08), Inches(top + 0.22), Inches(panel_w - 0.12), Inches(solution_h - 0.26),
-        solution_short, 10, INK,
+    short_actions = []
+    for ln in sol_lines[:3]:
+        ln = re.sub(r"^\d+\)\s*", "", ln).strip()
+        if len(ln) > 64:
+            ln = ln[:61].rstrip() + "…"
+        short_actions.append(f"{len(short_actions)+1}) {ln}")
+    solution_short = _clip_lines_to_height(
+        "\n".join(short_actions) if short_actions else "—",
+        panel_w - 0.20,
+        sol_body_h - 0.04,
+        size_pt=9,
     )
-    top += solution_h + 0.10
 
-    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.18), "Key L3 evidence (summary)", 11, accent, True)
-    top += 0.20
-    ev_lines = _pick_l3_summary_lines(evidence, max_lines=12)
-    _draw_colored_l3_lines(
-        slide, ev_lines, panel, top, panel_w, max_bottom=7.05, size=8, line_h=0.19,
+    # 3) Root gets a SMALL fixed band; L3 gets everything left (full story on slide 2/2)
+    space_left = DROP_PANEL_BOTTOM - y - gap - solution_h - gap
+    root_title_h = 0.17
+    l3_title_h = 0.17
+    root_body_h = 0.72  # fixed — never grows with RCA length
+    body_space = max(0.80, space_left - root_title_h - l3_title_h - gap)
+    if root_body_h > body_space * 0.40:
+        root_body_h = max(0.55, body_space * 0.32)
+    l3_body_h = max(0.55, body_space - root_body_h)
+
+    root_clip = _clip_lines_to_height(root, panel_w, root_body_h - 0.06, size_pt=9)
+    _text(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(root_title_h), "Root cause", 11, accent, True)
+    _text_tight(slide, panel, y + root_title_h, panel_w, root_body_h, root_clip, 9, INK)
+    y += root_title_h + root_body_h + gap
+
+    _box(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(solution_h), YELLOW, LINE)
+    _text(
+        slide, Inches(panel + 0.08), Inches(y + 0.02), Inches(panel_w - 0.12), Inches(sol_title_h),
+        "Solution", 11, accent, True,
     )
+    _text_tight(
+        slide, panel + 0.08, y + sol_title_h + 0.02, panel_w - 0.12, sol_body_h - 0.02,
+        solution_short, 9, INK,
+    )
+    y += solution_h + gap
+
+    _text(
+        slide, Inches(panel), Inches(y), Inches(panel_w), Inches(l3_title_h),
+        "Key L3 evidence (summary)", 11, accent, True,
+    )
+    y += l3_title_h + 0.02
+    line_h = 0.175
+    max_l3 = max(3, int((l3_body_h - 0.02) / line_h))
+    ev_lines = _pick_l3_summary_lines(evidence, max_lines=max_l3)
+    _draw_colored_l3_lines(
+        slide, ev_lines, panel, y, panel_w, max_bottom=min(DROP_PANEL_BOTTOM, y + l3_body_h), size=8, line_h=line_h,
+    )
+
     _footer(slide, page, pages)
+    assert_drop_fail_panel_no_overlap(slide)
     return slide
 
 
