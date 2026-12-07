@@ -37,7 +37,7 @@ _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.36"
+EXCEL_VERSION = "2.37"
 # Drop/Fail right panel — When / Solution / Key L3 only (full Root lives under map).
 DROP_PANEL_LEFT = 7.75
 DROP_PANEL_W = 5.25
