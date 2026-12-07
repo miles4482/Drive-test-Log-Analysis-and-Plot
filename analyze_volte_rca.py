@@ -83,6 +83,21 @@ EVENT_TOKENS = (
     "SecurityMode",
 )
 
+# GSM / GERAN measurement evidence (inter-RAT before SRVCC)
+GERAN_ARFCN = re.compile(
+    r"(?:startingARFCN|arfcn|ARFCN_ValueGERAN\s*\[[0-9]+\])\s*:\s*(\d+)",
+    re.I,
+)
+GERAN_BAND = re.compile(r"bandIndicator\s*:\s*(\S+)", re.I)
+GERAN_RSSI = re.compile(r"\brssi\s*:\s*(\d+)", re.I)
+GERAN_B2_T1 = re.compile(r"threshold_RSRP\s*:\s*(\d+)", re.I)
+GERAN_B2_T2 = re.compile(r"b2_Threshold2GERAN\s*:\s*(\d+)", re.I)
+GERAN_TTT = re.compile(r"timeToTrigger\s*:\s*(\S+)", re.I)
+TARGET_RAT = re.compile(r"targetRAT_Type\s*:\s*(\S+)", re.I)
+PCELL_ONLY = re.compile(
+    r"measResultPCell\s*\n\s*rsrpResult\s*:\s*(\d+)\s*\n\s*rsrqResult\s*:\s*(\d+)",
+)
+
 
 @dataclass
 class SideTrace:
@@ -92,6 +107,7 @@ class SideTrace:
     rsrp: list[tuple[str, float]] = field(default_factory=list)
     rsrq: list[tuple[str, float]] = field(default_factory=list)
     events: list[str] = field(default_factory=list)
+    gsm_events: list[str] = field(default_factory=list)
     flags: dict[str, bool] = field(default_factory=dict)
 
 
@@ -137,6 +153,7 @@ class CallRCA:
     drop_fail_clock: str = ""
     drop_fail_label: str = ""
     drop_fail_side_mark: str = ""
+    detailed_l3_evidence: str = ""
     flags: dict[str, bool] = field(default_factory=dict)
 
 
@@ -250,8 +267,20 @@ def find_side_drop_clock(tr: SideTrace, side: str, fallback_clock: str) -> str:
     return hit[0]
 
 
-def build_chrono_evidence(a: SideTrace, b: SideTrace, limit: int = 16) -> str:
-    """Key L3 events from A and B merged in time order (one sequence)."""
+def _gsm_rxlev_dbm(rssi_idx: int) -> int:
+    """Map GERAN measResult rssi (0..63 RXLEV index) to approx dBm."""
+    return -110 + int(rssi_idx)
+
+
+def build_chrono_evidence(
+    a: SideTrace, b: SideTrace, limit: int = 16, *, include_gsm: bool = True
+) -> str:
+    """Key L3 events from A and B merged in time order (one sequence).
+
+    When include_gsm is True, GERAN meas-config / GSM MeasurementReport /
+    MobilityFromEUTRA→GERAN lines are kept in the same timeline (answers:
+    yes, 2G was measured when LTE coverage went poor before SRVCC).
+    """
     keys = (
         "MobilityFromEUTRA",
         "Handover",
@@ -265,28 +294,69 @@ def build_chrono_evidence(a: SideTrace, b: SideTrace, limit: int = 16) -> str:
         "Busy",
         "INVITE",
         "Call re-establishment",
+        # GSM / inter-RAT measurement trail
+        "measObjectGERAN",
+        "eventB2",
+        "GSM-MR",
+        "measResultListGERAN",
+        "targetRAT geran",
+        "targetRAT_Type geran",
     )
     rows: list[tuple[float, str]] = []
     for label, tr in (("A", a), ("B", b)):
-        for e in tr.events:
+        pool = list(tr.events)
+        if include_gsm:
+            pool.extend(tr.gsm_events)
+        for e in pool:
             if any(k in e for k in keys):
                 clock = e.split()[0]
                 rows.append((_t_to_sec(clock), f"[{label}] {e}"))
     rows.sort(key=lambda x: x[0])
+    # Deduplicate identical lines (A/B can mirror the same clock+text)
+    dedup: list[tuple[float, str]] = []
+    seen_line: set[str] = set()
+    for sec, text in rows:
+        if text in seen_line:
+            continue
+        seen_line.add(text)
+        dedup.append((sec, text))
+    rows = dedup
     # Keep a window around the call clear: last `limit` after sort is fine for short calls;
     # for long lists keep first invite + last clears by taking evenly from start/end.
     if len(rows) <= limit:
         picked = [t for _, t in rows]
     else:
-        head = rows[:4]
-        tail = rows[-(limit - 4) :]
+        # Prefer keeping GSM measure + MobilityFromEUTRA lines when trimming
+        priority = [
+            r for r in rows
+            if any(
+                k in r[1]
+                for k in (
+                    "measObjectGERAN",
+                    "eventB2",
+                    "GSM-MR",
+                    "measResultListGERAN",
+                    "MobilityFromEUTRA",
+                    "targetRAT",
+                )
+            )
+        ]
+        head = rows[:3]
+        tail = rows[-(limit - 3) :]
         seen = set()
         picked = []
-        for _, t in head + tail:
+        for _, t in head + priority + tail:
             if t not in seen:
                 seen.add(t)
                 picked.append(t)
+            if len(picked) >= limit:
+                break
     return "\n".join(f"• {p}" for p in picked) if picked else "• See L3 A/B files"
+
+
+def build_detailed_l3_evidence(a: SideTrace, b: SideTrace, limit: int = 36) -> str:
+    """Longer L3 timeline for PPT detail slide / Excel detail block (incl. GSM)."""
+    return build_chrono_evidence(a, b, limit=limit, include_gsm=True)
 
 
 def as_bullets(text: str, split_evidence: bool = False) -> str:
@@ -335,6 +405,49 @@ def _min_metric(series: list[tuple[str, float]]) -> float | None:
     return min(v for _, v in series)
 
 
+def _summarize_geran_mr(block: str, pcell_rsrp: float | None) -> str:
+    """One-line summary of a MeasurementReport that carries GERAN neighbours."""
+    arfcns = GERAN_ARFCN.findall(block)
+    bands = GERAN_BAND.findall(block)
+    rssis = [int(x) for x in GERAN_RSSI.findall(block)]
+    band = bands[0].split("(")[0] if bands else "GERAN"
+    arfcn = arfcns[-1] if arfcns else "?"
+    if rssis:
+        best = max(rssis)
+        rssi_txt = f"GSM RSSI idx {best} (~{_gsm_rxlev_dbm(best)} dBm)"
+    else:
+        rssi_txt = "GSM neighbour reported"
+    pcell = f", LTE PCell RSRP {pcell_rsrp:.0f} dBm" if pcell_rsrp is not None else ""
+    return f"GSM-MR measResultListGERAN ARFCN {arfcn} {band} {rssi_txt}{pcell}"
+
+
+def _summarize_geran_config(block: str) -> str | None:
+    """Detect measObjectGERAN + eventB2 in RRCConnectionReconfiguration."""
+    if "measObjectGERAN" not in block and "measobjectgeran" not in block.lower():
+        return None
+    arfcns = GERAN_ARFCN.findall(block)
+    bands = GERAN_BAND.findall(block)
+    band = bands[0].split("(")[0] if bands else "GERAN"
+    start = arfcns[0] if arfcns else "?"
+    n_arfcn = max(1, len(arfcns))
+    t1 = GERAN_B2_T1.search(block)
+    t2 = GERAN_B2_T2.search(block)
+    ttt = GERAN_TTT.search(block)
+    parts = [f"measObjectGERAN {band} startARFCN {start} (+{n_arfcn - 1} ARFCNs)"]
+    if t1 or t2:
+        t1_dbm = (int(t1.group(1)) - 140) if t1 else None
+        t2_idx = int(t2.group(1)) if t2 else None
+        b2 = "eventB2"
+        if t1_dbm is not None:
+            b2 += f" LTE RSRP thr {t1_dbm} dBm"
+        if t2_idx is not None:
+            b2 += f" / GSM thr idx {t2_idx} (~{_gsm_rxlev_dbm(t2_idx)} dBm)"
+        if ttt:
+            b2 += f" TTT {ttt.group(1)}"
+        parts.append(b2)
+    return " | ".join(parts)
+
+
 def parse_l3(path: Path, side: str) -> SideTrace:
     trace = SideTrace(side=side, path=str(path), matched=path.exists())
     if not path.exists():
@@ -347,13 +460,27 @@ def parse_l3(path: Path, side: str) -> SideTrace:
             continue
         t, direction, layer, name = hm.group(1), hm.group(2), hm.group(3), hm.group(4).strip()
         if "MeasurementReport" in name:
+            pcell_rsrp = None
             m = PCELL_MR.search(block)
             if m:
-                rsrp = int(m.group(1)) - 140
+                pcell_rsrp = float(int(m.group(1)) - 140)
                 rsrq = (int(m.group(2)) - 40) / 2.0
-                trace.rsrp.append((t, float(rsrp)))
+                trace.rsrp.append((t, pcell_rsrp))
                 trace.rsrq.append((t, float(rsrq)))
+            # GSM neighbour MeasurementReport (UE was measuring 2G)
+            if "measResultListGERAN" in block or "measResultListGeran" in block:
+                summary = _summarize_geran_mr(block, pcell_rsrp)
+                line = f"{t} {direction} {layer} {summary}"
+                trace.gsm_events.append(line)
+                trace.events.append(line)
             continue
+        # Network configures GERAN measurement when LTE worsens (pre-SRVCC)
+        if "RRCConnectionReconfiguration" in name and "measObjectGERAN" in block:
+            cfg = _summarize_geran_config(block)
+            if cfg:
+                line = f"{t} {direction} {layer} {cfg}"
+                trace.gsm_events.append(line)
+                trace.events.append(line)
         if not any(tok in name for tok in EVENT_TOKENS):
             continue
         cause = ""
@@ -364,9 +491,18 @@ def parse_l3(path: Path, side: str) -> SideTrace:
             sm = SIP_TEXT.search(block)
             if sm:
                 cause = " :: " + sm.group(1).strip()[:110]
+        if "MobilityFromEUTRA" in name:
+            tr = TARGET_RAT.search(block)
+            if tr:
+                rat = tr.group(1).split("(")[0]
+                cause = (cause + f" :: targetRAT {rat}").strip()
+                if "geran" in rat.lower():
+                    gsm_line = f"{t} {direction} {layer} {name} → SRVCC to GERAN/2G"
+                    trace.gsm_events.append(gsm_line)
         trace.events.append(f"{t} {direction} {layer} {name}{cause}")
 
     joined = "\n".join(trace.events).lower()
+    gsm_joined = "\n".join(trace.gsm_events).lower()
     raw_lower = text.lower()
     compact = raw_lower.replace(" ", "")
     trace.flags = {
@@ -385,6 +521,9 @@ def parse_l3(path: Path, side: str) -> SideTrace:
         "connection_release": "rrcconnectionrelease" in compact,
         "invite_fail": "failure" in joined and "invite" in joined,
         "not_found_404": "not found" in joined or "sip;cause=404" in raw_lower,
+        "gsm_measured": bool(trace.gsm_events)
+        or "measresultlistgeran" in compact
+        or "measobjectgeran" in compact,
     }
     return trace
 
@@ -446,7 +585,8 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
         side = "A (calling) — coverage + IMS"
 
     # Chronological evidence is built in run() via build_chrono_evidence().
-    evidence = build_chrono_evidence(a, b)
+    evidence = build_chrono_evidence(a, b, limit=20, include_gsm=True)
+    gsm_measured = a.flags.get("gsm_measured") or b.flags.get("gsm_measured")
 
     if channel_type and srvcc:
         category = "Handover / SRVCC interworking"
@@ -458,6 +598,8 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
         contrib = []
         if bad_cov:
             contrib.append("Degrading LTE coverage pushed SRVCC")
+        if gsm_measured:
+            contrib.append("2G/GSM was measured (measObjectGERAN + GSM-MR) before SRVCC")
         if bad_q:
             contrib.append("Poor RSRQ/SINR")
         if flags["excel_no_service_b"]:
@@ -526,12 +668,20 @@ def classify(row: dict, a: SideTrace, b: SideTrace):
     elif srvcc and (bad_cov or bad_q or flags["excel_timer"] or flags["excel_silence"]):
         category = "Handover / SRVCC under bad RF"
         root = (
-            "SRVCC/HO while LTE RSRP/RSRQ already poor; Drop/Fail soon after "
-            "MobilityFromEUTRA / GSM release / CC Disconnect (timer, clearing, or silence)."
+            "Poor LTE coverage triggered SRVCC: network configured GERAN measurement "
+            "(eventB2), UE reported GSM neighbours, then MobilityFromEUTRA → 2G. "
+            "Drop/Fail soon after GSM release / CC Disconnect (timer, clearing, or silence)."
+            if gsm_measured
+            else (
+                "SRVCC/HO while LTE RSRP/RSRQ already poor; Drop/Fail soon after "
+                "MobilityFromEUTRA / GSM release / CC Disconnect (timer, clearing, or silence)."
+            )
         )
         contrib = []
         if bad_cov:
             contrib.append("Bad coverage (RSRP < −120 dBm)")
+        if gsm_measured:
+            contrib.append("2G measured before SRVCC (measObjectGERAN / GSM-MR in L3)")
         if bad_q:
             contrib.append("Quality (low RSRQ/SINR)")
         if flags["excel_timer"]:
@@ -1130,6 +1280,7 @@ def run() -> list[dict]:
             root_cause=as_bullets(root),
             contributing=as_bullets(contrib),
             key_evidence=evidence if evidence.startswith("•") else as_bullets(evidence, split_evidence=True),
+            detailed_l3_evidence=build_detailed_l3_evidence(a, b, limit=36),
             solution=as_bullets(solution),
             call_mode_a=str(row.get("Call Mode A") or ""),
             call_mode_b=str(row.get("Call Mode B") or ""),
@@ -1199,6 +1350,10 @@ def run() -> list[dict]:
         d = asdict(call)
         d["events_a_tail"] = a.events[-15:]
         d["events_b_tail"] = b.events[-15:]
+        d["gsm_events_a"] = a.gsm_events
+        d["gsm_events_b"] = b.gsm_events
+        if not d.get("detailed_l3_evidence"):
+            d["detailed_l3_evidence"] = build_detailed_l3_evidence(a, b, limit=36)
         findings.append(d)
 
     JSON_OUT.write_text(json.dumps(findings, indent=2, default=str))

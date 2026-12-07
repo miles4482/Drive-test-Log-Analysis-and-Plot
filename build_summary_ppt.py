@@ -32,12 +32,12 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.26"
+SUMMARY_VERSION = "2.27"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.32"
+EXCEL_VERSION = "2.33"
 VOLTE_FINDINGS = OUTPUT / "volte_rca_findings.json"
 L3_REPORT = OUTPUT / "L3_REPORT_FOR_BOGRA_v8.xlsx"
 FEEDER_JSON = OUTPUT / "feeder_swaps.json"
@@ -1678,7 +1678,7 @@ def _fit_panel_blocks(
 
 
 def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int, page: int, pages: int):
-    """One Dropped/Failed call per slide (chart|map + RCA text). No overlapping text."""
+    """Drop/Fail slide 1 of 2: chart|map + RCA summary (short Key L3)."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     status = str(finding.get("call_status") or "Call")
     accent = ORANGE if status.lower().startswith("drop") else RGBColor(0xC0, 0x39, 0x2B)
@@ -1687,8 +1687,8 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
     sid = finding.get("session_id_a")
     _text(
         slide, Inches(0.28), Inches(0.08), Inches(12.6), Inches(0.40),
-        f"Call Dropped / Failed Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}",
-        18, WHITE, True,
+        f"Call Dropped / Failed Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}    ·    1/2 RCA",
+        17, WHITE, True,
     )
     combo = Path(str(finding.get("combo_path") or ""))
     if not combo.exists():
@@ -1748,9 +1748,9 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
     max_ev_lines = max(3, int(((evidence_h - 0.20) * 72) / (10 * 1.2)))
     ev_lines = [ln for ln in evidence.split("\n") if ln.strip()]
     if len(ev_lines) > max_ev_lines:
-        ev_lines = ev_lines[: max_ev_lines - 1] + ["…"]
+        ev_lines = ev_lines[: max_ev_lines - 1] + ["… (see slide 2/2 for full L3 + GSM)"]
     evidence_short = "\n".join(ev_lines) if ev_lines else "—"
-    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.18), "Key L3 evidence", 11, accent, True)
+    _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.18), "Key L3 evidence (summary)", 11, accent, True)
     _text(
         slide, Inches(panel), Inches(top + 0.18), Inches(panel_w), Inches(evidence_h - 0.18),
         evidence_short, 9, INK,
@@ -1759,6 +1759,90 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
     side_top = 7.08 - side_h
     _text(slide, Inches(panel), Inches(side_top), Inches(panel_w), Inches(0.16), "Drop/fail side", 11, accent, True)
     _text(slide, Inches(panel), Inches(side_top + 0.16), Inches(panel_w), Inches(0.36), side_text, 10, INK)
+    _footer(slide, page, pages)
+    return slide
+
+
+def _drop_fail_l3_detail_slide(
+    prs: Presentation, finding: dict, ordinal: int, total: int, page: int, pages: int
+):
+    """Drop/Fail slide 2 of 2: detailed L3 timeline including GSM measure evidence."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    status = str(finding.get("call_status") or "Call")
+    accent = ORANGE if status.lower().startswith("drop") else RGBColor(0xC0, 0x39, 0x2B)
+    _box(slide, 0, 0, prs.slide_width, Inches(0.56), NAVY)
+    _box(slide, 0, 0, Inches(0.12), Inches(0.56), accent)
+    sid = finding.get("session_id_a")
+    _text(
+        slide, Inches(0.28), Inches(0.08), Inches(12.6), Inches(0.40),
+        f"Detail L3 Message Analysis    ·    {ordinal} of {total}    ·    {status}  ·  Session {sid}    ·    2/2 L3",
+        17, WHITE, True,
+    )
+
+    detail = str(
+        finding.get("detailed_l3_evidence")
+        or finding.get("key_evidence")
+        or ""
+    )
+    gsm_a = finding.get("gsm_events_a") or []
+    gsm_b = finding.get("gsm_events_b") or []
+    gsm_lines = []
+    for side, evs in (("A", gsm_a), ("B", gsm_b)):
+        for e in evs:
+            gsm_lines.append(f"• [{side}] {e}")
+    if not gsm_lines:
+        gsm_note = (
+            "• No GERAN measObject / GSM-MR in this call’s L3 "
+            "(SRVCC may still appear via MobilityFromEUTRA only)."
+        )
+    else:
+        gsm_note = "\n".join(gsm_lines[:14])
+        if len(gsm_lines) > 14:
+            gsm_note += f"\n• … +{len(gsm_lines) - 14} more GSM measure lines"
+
+    # Left: full chronological L3 (incl. GSM). Right: GSM-only highlight + answer.
+    _box(slide, Inches(0.22), Inches(0.68), Inches(8.15), Inches(6.30), WHITE, LINE)
+    _text(
+        slide, Inches(0.35), Inches(0.74), Inches(7.9), Inches(0.28),
+        "Key L3 evidence (time order, incl. GSM measure → SRVCC)",
+        13, accent, True,
+    )
+    det_lines = [ln for ln in detail.split("\n") if ln.strip()]
+    max_det = 28
+    if len(det_lines) > max_det:
+        det_lines = det_lines[: max_det - 1] + ["• …"]
+    _text(
+        slide, Inches(0.35), Inches(1.08), Inches(7.9), Inches(5.75),
+        "\n".join(det_lines) if det_lines else "—",
+        10, INK,
+    )
+
+    _box(slide, Inches(8.55), Inches(0.68), Inches(4.55), Inches(2.55), YELLOW, LINE)
+    _text(
+        slide, Inches(8.68), Inches(0.76), Inches(4.3), Inches(0.28),
+        "Was 2G measured when LTE went poor?",
+        12, accent, True,
+    )
+    answer = (
+        "Yes — L3 shows GERAN measurement config (measObjectGERAN / eventB2) "
+        "and UE GSM MeasurementReports while LTE PCell was already weak, "
+        "then MobilityFromEUTRA → GERAN (SRVCC)."
+        if gsm_a or gsm_b
+        else (
+            "No clear GSM-MR in this L3 file. Check MobilityFromEUTRA / "
+            "Call Mode for SRVCC without a captured GERAN report."
+        )
+    )
+    _text(slide, Inches(8.68), Inches(1.10), Inches(4.3), Inches(1.95), answer, 11, INK)
+
+    _box(slide, Inches(8.55), Inches(3.40), Inches(4.55), Inches(3.58), WHITE, LINE)
+    _text(
+        slide, Inches(8.68), Inches(3.48), Inches(4.3), Inches(0.28),
+        "GSM / GERAN measure L3",
+        12, accent, True,
+    )
+    _text(slide, Inches(8.68), Inches(3.82), Inches(4.3), Inches(3.00), gsm_note, 9, INK)
+
     _footer(slide, page, pages)
     return slide
 
@@ -2116,14 +2200,14 @@ def build() -> Path:
     findings = _load_volte_findings()
     feeder_n = len(_feeder_payload())
     section_dividers = 7  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, Annex
-    # TOC + section cards + Overview(5) + bad-spot examples + feeder + drop/fail + L3 data + L3 volte(3) + annex(7)
+    # TOC + section cards + Overview(5) + bad-spot examples + feeder + drop/fail (2 slides each) + L3 data + L3 volte(3) + annex(7)
     pages = (
         1
         + section_dividers
         + 1 + 1 + 1 + len(kpi_rest)
         + example_count
         + 1 + feeder_n
-        + len(findings)
+        + 2 * len(findings)
         + 1
         + 3
         + 1 + 6
@@ -2168,6 +2252,8 @@ def build() -> Path:
     page += 1
     for ordinal, finding in enumerate(findings, start=1):
         _drop_fail_slide(prs, finding, ordinal, len(findings), page, pages)
+        page += 1
+        _drop_fail_l3_detail_slide(prs, finding, ordinal, len(findings), page, pages)
         page += 1
 
     l3_data_card = _section_divider(prs, "Layer 3 message Analysis for Data", page, pages)
@@ -2219,7 +2305,7 @@ def build() -> Path:
             ),
             (
                 "Call Dropped and Failed Analysis",
-                f"Every Dropped/Failed VoLTE call — one slide each ({len(findings)} calls).",
+                f"Every Dropped/Failed VoLTE call — RCA + detail L3/GSM ({len(findings)} calls, 2 slides each).",
                 drop_card,
             ),
             (

@@ -8,9 +8,9 @@
     "l3_match": "A+B",
     "drop_fail_side": "First drop/fail: B side\nFirst clear: B @ 13:01:19.884\nThen: A @ 13:01:20.108 (+224 ms)\nOrder: B \u2192 A\nRCA focus: B (called) \u2014 SRVCC under bad RF",
     "primary_category": "Handover / SRVCC under bad RF",
-    "root_cause": "\u2022 SRVCC/HO while LTE RSRP/RSRQ already poor\n\u2022 Drop/Fail soon after MobilityFromEUTRA / GSM release / CC Disconnect (timer, clearing, or silence).",
-    "contributing": "\u2022 Bad coverage (RSRP < \u2212120 dBm)\n\u2022 Quality (low RSRQ/SINR)",
-    "key_evidence": "\u2022 [A] 13:00:09.732 U SIP IMS SIP INVITE: Request\n\u2022 [A] 13:00:09.878 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 13:00:11.237 D SIP IMS SIP INVITE: Request\n\u2022 [B] 13:00:11.298 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 13:00:41.712 D LTE-RRC DCCH-MobilityFromEUTRACommand\n\u2022 [B] 13:00:41.735 D RR Handover Command\n\u2022 [B] 13:00:41.846 U RR Handover Complete :: Normal event\n\u2022 [A] 13:00:42.473 D SIP IMS SIP INVITE: Request\n\u2022 [A] 13:00:42.502 U SIP IMS SIP INVITE: OK\n\u2022 [A] 13:01:08.642 D LTE-RRC DCCH-MobilityFromEUTRACommand\n\u2022 [A] 13:01:08.665 D RR Handover Command\n\u2022 [A] 13:01:08.786 U RR Handover Complete :: Normal event\n\u2022 [B] 13:01:19.662 D RR Immediate Assignment :: Call re-establishment; TCH/F was in use, or TCH/H was in use but the network does not set NECI bit to 1\n\u2022 [B] 13:01:19.884 D RR Channel Release :: Normal event\n\u2022 [A] 13:01:20.108 D CC Disconnect\n\u2022 [A] 13:01:20.546 D RR Channel Release :: Normal event",
+    "root_cause": "\u2022 Poor LTE coverage triggered SRVCC: network configured GERAN measurement (eventB2), UE reported GSM neighbours, then MobilityFromEUTRA \u2192 2G.\n\u2022 Drop/Fail soon after GSM release / CC Disconnect (timer, clearing, or silence).",
+    "contributing": "\u2022 Bad coverage (RSRP < \u2212120 dBm)\n\u2022 2G measured before SRVCC (measObjectGERAN / GSM-MR in L3)\n\u2022 Quality (low RSRQ/SINR)",
+    "key_evidence": "\u2022 [A] 13:00:09.732 U SIP IMS SIP INVITE: Request\n\u2022 [A] 13:00:09.878 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 13:00:11.237 D SIP IMS SIP INVITE: Request\n\u2022 [A] 13:00:38.170 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 13:00:40.285 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 13:00:41.151 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1023 dcs1800 GSM RSSI idx 17 (~-93 dBm), LTE PCell RSRP -117 dBm\n\u2022 [B] 13:00:41.631 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1023 dcs1800 GSM RSSI idx 18 (~-92 dBm), LTE PCell RSRP -117 dBm\n\u2022 [B] 13:00:41.712 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 13:00:41.712 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 13:00:41.738 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 13:01:05.867 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 13:01:08.121 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -123 dBm\n\u2022 [A] 13:01:08.601 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -124 dBm\n\u2022 [A] 13:01:08.642 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [A] 13:01:08.642 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [B] 13:00:41.735 D RR Handover Command\n\u2022 [B] 13:00:41.846 U RR Handover Complete :: Normal event\n\u2022 [A] 13:00:42.473 D SIP IMS SIP INVITE: Request\n\u2022 [A] 13:00:42.502 U SIP IMS SIP INVITE: OK\n\u2022 [A] 13:01:08.665 D RR Handover Command",
     "solution": "\u2022 Improve LTE coverage on route cells.\n\u2022 Start SRVCC earlier (threshold/margin) while RF still usable.\n\u2022 Validate 2G target quality after SRVCC.\n\u2022 For silence/timer: check MGW/IMS media anchoring on SRVCC.",
     "call_mode_a": "SRVCC",
     "call_mode_b": "SRVCC",
@@ -40,6 +40,7 @@
     "drop_fail_clock": "13:01:19.884",
     "drop_fail_label": "First Dropped: B @ 13:01:19.884 \u2192 then A @ 13:01:20.108",
     "drop_fail_side_mark": "B",
+    "detailed_l3_evidence": "\u2022 [A] 13:00:09.732 U SIP IMS SIP INVITE: Request\n\u2022 [A] 13:00:09.878 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 13:00:11.237 D SIP IMS SIP INVITE: Request\n\u2022 [B] 13:00:11.298 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 13:00:11.925 D SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 13:00:12.078 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 13:00:12.198 D SIP IMS SIP INVITE: Ringing\n\u2022 [B] 13:00:13.728 U SIP IMS SIP INVITE: OK\n\u2022 [A] 13:00:14.006 D SIP IMS SIP INVITE: OK\n\u2022 [A] 13:00:38.170 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 13:00:40.285 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 13:00:41.151 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1023 dcs1800 GSM RSSI idx 17 (~-93 dBm), LTE PCell RSRP -117 dBm\n\u2022 [B] 13:00:41.631 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1023 dcs1800 GSM RSSI idx 18 (~-92 dBm), LTE PCell RSRP -117 dBm\n\u2022 [B] 13:00:41.712 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 13:00:41.712 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [B] 13:00:41.735 D RR Handover Command\n\u2022 [A] 13:00:41.738 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 13:00:41.846 U RR Handover Complete :: Normal event\n\u2022 [A] 13:00:42.473 D SIP IMS SIP INVITE: Request\n\u2022 [A] 13:00:42.502 U SIP IMS SIP INVITE: OK\n\u2022 [A] 13:01:05.867 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 13:01:08.121 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -123 dBm\n\u2022 [A] 13:01:08.601 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -124 dBm\n\u2022 [A] 13:01:08.642 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [A] 13:01:08.642 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 13:01:08.665 D RR Handover Command\n\u2022 [A] 13:01:08.786 U RR Handover Complete :: Normal event\n\u2022 [B] 13:01:19.662 D RR Immediate Assignment :: Call re-establishment; TCH/F was in use, or TCH/H was in use but the network does not set NECI bit to 1\n\u2022 [B] 13:01:19.884 D RR Channel Release :: Normal event\n\u2022 [A] 13:01:20.108 D CC Disconnect\n\u2022 [A] 13:01:20.546 D RR Channel Release :: Normal event",
     "flags": {
       "a_srvcc_or_mobility": true,
       "a_handover": true,
@@ -56,6 +57,7 @@
       "a_connection_release": false,
       "a_invite_fail": false,
       "a_not_found_404": false,
+      "a_gsm_measured": true,
       "b_srvcc_or_mobility": true,
       "b_handover": true,
       "b_reestablishment": false,
@@ -71,6 +73,7 @@
       "b_connection_release": false,
       "b_invite_fail": false,
       "b_not_found_404": false,
+      "b_gsm_measured": true,
       "excel_silence": false,
       "excel_low_rsrq": false,
       "excel_low_sinr": false,
@@ -78,15 +81,15 @@
       "excel_timer": false
     },
     "events_a_tail": [
-      "13:00:09.733 D LTE-RRC DCCH-SecurityModeCommand",
-      "13:00:09.734 U LTE-RRC DCCH-SecurityModeComplete",
-      "13:00:09.878 D SIP IMS SIP INVITE: Trying",
-      "13:00:11.925 D SIP IMS SIP INVITE: Session Progress",
-      "13:00:12.198 D SIP IMS SIP INVITE: Ringing",
       "13:00:14.006 D SIP IMS SIP INVITE: OK",
+      "13:00:38.170 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "13:00:41.738 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
       "13:00:42.473 D SIP IMS SIP INVITE: Request",
       "13:00:42.502 U SIP IMS SIP INVITE: OK",
-      "13:01:08.642 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "13:01:05.867 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "13:01:08.121 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -123 dBm",
+      "13:01:08.601 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -124 dBm",
+      "13:01:08.642 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "13:01:08.665 D RR Handover Command",
       "13:01:08.786 U RR Handover Complete :: Normal event",
       "13:01:20.108 D CC Disconnect",
@@ -95,13 +98,14 @@
       "13:01:21.356 U LTE-RRC DCCH-SecurityModeComplete"
     ],
     "events_b_tail": [
-      "13:00:11.196 D LTE-RRC DCCH-SecurityModeCommand",
-      "13:00:11.198 U LTE-RRC DCCH-SecurityModeComplete",
       "13:00:11.237 D SIP IMS SIP INVITE: Request",
       "13:00:11.298 U SIP IMS SIP INVITE: Session Progress",
       "13:00:12.078 U SIP IMS SIP INVITE: Ringing",
       "13:00:13.728 U SIP IMS SIP INVITE: OK",
-      "13:00:41.712 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "13:00:40.285 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "13:00:41.151 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1023 dcs1800 GSM RSSI idx 17 (~-93 dBm), LTE PCell RSRP -117 dBm",
+      "13:00:41.631 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1023 dcs1800 GSM RSSI idx 18 (~-92 dBm), LTE PCell RSRP -117 dBm",
+      "13:00:41.712 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "13:00:41.735 D RR Handover Command",
       "13:00:41.846 U RR Handover Complete :: Normal event",
       "13:01:19.593 D RR Immediate Assignment :: Single block packet access; one block period on a PDCH is needed for two phase packet access or other RR signa",
@@ -109,6 +113,20 @@
       "13:01:19.662 D RR Immediate Assignment :: Call re-establishment; TCH/F was in use, or TCH/H was in use but the network does not set NECI bit to 1",
       "13:01:19.884 D RR Channel Release :: Normal event",
       "13:01:20.931 D RR Immediate Assignment :: Location updating and the network sets NECI bit to 1"
+    ],
+    "gsm_events_a": [
+      "13:00:38.170 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "13:00:41.738 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "13:01:05.867 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "13:01:08.121 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -123 dBm",
+      "13:01:08.601 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -124 dBm",
+      "13:01:08.642 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
+    ],
+    "gsm_events_b": [
+      "13:00:40.285 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "13:00:41.151 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1023 dcs1800 GSM RSSI idx 17 (~-93 dBm), LTE PCell RSRP -117 dBm",
+      "13:00:41.631 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1023 dcs1800 GSM RSSI idx 18 (~-92 dBm), LTE PCell RSRP -117 dBm",
+      "13:00:41.712 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
     ]
   },
   {
@@ -121,8 +139,8 @@
     "drop_fail_side": "First drop/fail: A side\nFirst clear: A @ 10:56:48.318\nThen: B @ 10:56:52.375 (+4057 ms)\nOrder: A \u2192 B\nRCA focus: B SRVCC then IMS BYE on A",
     "primary_category": "Handover / SRVCC interworking",
     "root_cause": "\u2022 Call lost during/after SRVCC (MobilityFromEUTRA \u2192 GSM).\n\u2022 IMS cleared with SIP reason 'Channel type not implemented' \u2014 CS/IMS interworking mismatch after SRVCC, often with GSM call re-establishment on B.",
-    "contributing": "\u2022 Degrading LTE coverage pushed SRVCC\n\u2022 Poor RSRQ/SINR\n\u2022 B side No Service / re-establishment",
-    "key_evidence": "\u2022 [A] 10:55:50.599 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:55:50.794 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 10:55:52.956 D SIP IMS SIP INVITE: Request\n\u2022 [A] 10:55:53.940 D SIP IMS SIP INVITE: Ringing\n\u2022 [B] 10:55:55.472 U SIP IMS SIP INVITE: OK\n\u2022 [A] 10:55:55.751 D SIP IMS SIP INVITE: OK\n\u2022 [B] 10:56:43.133 D LTE-RRC DCCH-MobilityFromEUTRACommand\n\u2022 [B] 10:56:43.155 D RR Handover Command\n\u2022 [B] 10:56:43.297 U RR Handover Complete :: Normal event\n\u2022 [A] 10:56:43.725 D SIP IMS SIP INVITE: Request\n\u2022 [A] 10:56:43.763 U SIP IMS SIP INVITE: OK\n\u2022 [A] 10:56:48.318 D SIP IMS SIP BYE: Request :: 66;text=\"Channel type not implemented\"\n\u2022 [A] 10:56:48.347 U SIP IMS SIP BYE: OK\n\u2022 [B] 10:56:51.042 D RR Immediate Assignment :: Call re-establishment; TCH/F was in use, or TCH/H was in use but the network does not set NECI bit to 1\n\u2022 [B] 10:56:52.375 D RR Channel Release :: Normal event",
+    "contributing": "\u2022 Degrading LTE coverage pushed SRVCC\n\u2022 2G/GSM was measured (measObjectGERAN + GSM-MR) before SRVCC\n\u2022 Poor RSRQ/SINR\n\u2022 B side No Service / re-establishment",
+    "key_evidence": "\u2022 [A] 10:55:50.599 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:55:50.794 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 10:55:52.956 D SIP IMS SIP INVITE: Request\n\u2022 [B] 10:56:41.654 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 10:56:42.852 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -121 dBm\n\u2022 [B] 10:56:43.133 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 10:56:43.133 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 10:55:53.692 D SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 10:55:53.847 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 10:55:53.940 D SIP IMS SIP INVITE: Ringing\n\u2022 [B] 10:55:55.472 U SIP IMS SIP INVITE: OK\n\u2022 [A] 10:55:55.751 D SIP IMS SIP INVITE: OK\n\u2022 [B] 10:56:43.155 D RR Handover Command\n\u2022 [B] 10:56:43.297 U RR Handover Complete :: Normal event\n\u2022 [A] 10:56:43.725 D SIP IMS SIP INVITE: Request\n\u2022 [A] 10:56:43.763 U SIP IMS SIP INVITE: OK\n\u2022 [A] 10:56:48.318 D SIP IMS SIP BYE: Request :: 66;text=\"Channel type not implemented\"\n\u2022 [A] 10:56:48.347 U SIP IMS SIP BYE: OK\n\u2022 [B] 10:56:51.042 D RR Immediate Assignment :: Call re-establishment; TCH/F was in use, or TCH/H was in use but the network does not set NECI bit to 1\n\u2022 [B] 10:56:52.375 D RR Channel Release :: Normal event",
     "solution": "\u2022 Audit SRVCC target BSC/MSC channel-type and AMR/codec mapping (Robi Bogura).\n\u2022 Fix IMS\u2194CS interworking so SRVCC does not end with 'Channel type not implemented'.\n\u2022 Retune A2/A5 SRVCC thresholds so HO is not late under RSRP < \u2212120 dBm.\n\u2022 Verify SRVCC success and CS re-establishment on target 2G cells.",
     "call_mode_a": "VoLTE",
     "call_mode_b": "SRVCC",
@@ -152,6 +170,7 @@
     "drop_fail_clock": "10:56:48.318",
     "drop_fail_label": "First Dropped: A @ 10:56:48.318 \u2192 then B @ 10:56:52.375",
     "drop_fail_side_mark": "A",
+    "detailed_l3_evidence": "\u2022 [A] 10:55:50.599 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:55:50.794 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 10:55:52.956 D SIP IMS SIP INVITE: Request\n\u2022 [B] 10:55:53.015 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 10:55:53.692 D SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 10:55:53.847 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 10:55:53.940 D SIP IMS SIP INVITE: Ringing\n\u2022 [B] 10:55:55.472 U SIP IMS SIP INVITE: OK\n\u2022 [A] 10:55:55.751 D SIP IMS SIP INVITE: OK\n\u2022 [B] 10:56:41.654 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 10:56:42.852 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -121 dBm\n\u2022 [B] 10:56:43.133 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 10:56:43.133 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [B] 10:56:43.155 D RR Handover Command\n\u2022 [B] 10:56:43.297 U RR Handover Complete :: Normal event\n\u2022 [A] 10:56:43.725 D SIP IMS SIP INVITE: Request\n\u2022 [A] 10:56:43.763 U SIP IMS SIP INVITE: OK\n\u2022 [A] 10:56:48.318 D SIP IMS SIP BYE: Request :: 66;text=\"Channel type not implemented\"\n\u2022 [A] 10:56:48.347 U SIP IMS SIP BYE: OK\n\u2022 [B] 10:56:51.042 D RR Immediate Assignment :: Call re-establishment; TCH/F was in use, or TCH/H was in use but the network does not set NECI bit to 1\n\u2022 [B] 10:56:52.375 D RR Channel Release :: Normal event",
     "flags": {
       "a_srvcc_or_mobility": false,
       "a_handover": false,
@@ -168,6 +187,7 @@
       "a_connection_release": false,
       "a_invite_fail": false,
       "a_not_found_404": false,
+      "a_gsm_measured": false,
       "b_srvcc_or_mobility": true,
       "b_handover": true,
       "b_reestablishment": false,
@@ -183,6 +203,7 @@
       "b_connection_release": false,
       "b_invite_fail": false,
       "b_not_found_404": false,
+      "b_gsm_measured": true,
       "excel_silence": false,
       "excel_low_rsrq": false,
       "excel_low_sinr": false,
@@ -204,19 +225,26 @@
     ],
     "events_b_tail": [
       "10:55:52.956 D SIP IMS SIP INVITE: Request",
-      "10:55:52.956 D SIP IMS SIP INVITE: Request",
       "10:55:53.015 U SIP IMS SIP INVITE: Session Progress",
       "10:55:53.469 D LTE-RRC DCCH-SecurityModeCommand",
       "10:55:53.469 U LTE-RRC DCCH-SecurityModeComplete",
       "10:55:53.847 U SIP IMS SIP INVITE: Ringing",
       "10:55:55.472 U SIP IMS SIP INVITE: OK",
-      "10:56:43.133 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "10:56:41.654 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "10:56:42.852 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -121 dBm",
+      "10:56:43.133 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "10:56:43.155 D RR Handover Command",
       "10:56:43.297 U RR Handover Complete :: Normal event",
       "10:56:51.042 D RR Immediate Assignment :: Call re-establishment; TCH/F was in use, or TCH/H was in use but the network does not set NECI bit to 1",
       "10:56:52.375 D RR Channel Release :: Normal event",
       "10:56:53.677 D RR Immediate Assignment :: Reserved",
       "10:56:53.746 D RR Immediate Assignment :: Location updating and the network sets NECI bit to 1"
+    ],
+    "gsm_events_a": [],
+    "gsm_events_b": [
+      "10:56:41.654 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "10:56:42.852 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -121 dBm",
+      "10:56:43.133 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
     ]
   },
   {
@@ -228,9 +256,9 @@
     "l3_match": "A+B",
     "drop_fail_side": "First drop/fail: A side\nFirst clear: A @ 11:00:35.931\nThen: B @ 11:00:36.746 (+815 ms)\nOrder: A \u2192 B\nRCA focus: Both sides \u2014 SRVCC under bad RF",
     "primary_category": "Handover / SRVCC under bad RF",
-    "root_cause": "\u2022 SRVCC/HO while LTE RSRP/RSRQ already poor\n\u2022 Drop/Fail soon after MobilityFromEUTRA / GSM release / CC Disconnect (timer, clearing, or silence).",
-    "contributing": "Quality (low RSRQ/SINR)",
-    "key_evidence": "\u2022 [A] 11:00:29.625 U SIP IMS SIP INVITE: Request\n\u2022 [A] 11:00:29.898 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 11:00:31.244 D SIP IMS SIP INVITE: Request\n\u2022 [B] 11:00:31.275 D SIP IMS SIP INVITE: Request\n\u2022 [B] 11:00:33.924 U SIP IMS SIP INVITE: OK\n\u2022 [A] 11:00:34.318 D SIP IMS SIP INVITE: OK\n\u2022 [B] 11:00:35.037 D LTE-RRC DCCH-MobilityFromEUTRACommand\n\u2022 [B] 11:00:35.059 D RR Handover Command\n\u2022 [B] 11:00:35.186 U RR Handover Complete :: Normal event\n\u2022 [A] 11:00:35.633 D LTE-RRC DCCH-MobilityFromEUTRACommand\n\u2022 [A] 11:00:35.654 D RR Handover Command\n\u2022 [A] 11:00:35.788 U RR Handover Complete :: Normal event\n\u2022 [A] 11:00:35.931 U CC Disconnect\n\u2022 [B] 11:00:36.746 D CC Disconnect\n\u2022 [B] 11:00:37.189 D RR Channel Release :: Normal event\n\u2022 [A] 11:00:37.191 D RR Channel Release :: Normal event",
+    "root_cause": "\u2022 Poor LTE coverage triggered SRVCC: network configured GERAN measurement (eventB2), UE reported GSM neighbours, then MobilityFromEUTRA \u2192 2G.\n\u2022 Drop/Fail soon after GSM release / CC Disconnect (timer, clearing, or silence).",
+    "contributing": "\u2022 2G measured before SRVCC (measObjectGERAN / GSM-MR in L3)\n\u2022 Quality (low RSRQ/SINR)",
+    "key_evidence": "\u2022 [A] 11:00:29.625 U SIP IMS SIP INVITE: Request\n\u2022 [A] 11:00:29.898 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 11:00:31.244 D SIP IMS SIP INVITE: Request\n\u2022 [B] 11:00:33.573 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+11 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 11:00:33.884 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 11:00:34.516 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 23 (~-87 dBm), LTE PCell RSRP -119 dBm\n\u2022 [B] 11:00:34.996 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -119 dBm\n\u2022 [B] 11:00:35.037 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 11:00:35.037 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 11:00:35.067 U LTE-RRC GSM-MR measResultListGERAN ARFCN 54 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -119 dBm\n\u2022 [A] 11:00:35.547 U LTE-RRC GSM-MR measResultListGERAN ARFCN 54 dcs1800 GSM RSSI idx 17 (~-93 dBm), LTE PCell RSRP -118 dBm\n\u2022 [A] 11:00:35.633 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [A] 11:00:35.633 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 11:00:34.318 D SIP IMS SIP INVITE: OK\n\u2022 [B] 11:00:35.059 D RR Handover Command\n\u2022 [B] 11:00:35.186 U RR Handover Complete :: Normal event\n\u2022 [A] 11:00:35.654 D RR Handover Command\n\u2022 [A] 11:00:35.788 U RR Handover Complete :: Normal event\n\u2022 [A] 11:00:35.931 U CC Disconnect\n\u2022 [B] 11:00:36.746 D CC Disconnect",
     "solution": "\u2022 Improve LTE coverage on route cells.\n\u2022 Start SRVCC earlier (threshold/margin) while RF still usable.\n\u2022 Validate 2G target quality after SRVCC.\n\u2022 For silence/timer: check MGW/IMS media anchoring on SRVCC.",
     "call_mode_a": "SRVCC",
     "call_mode_b": "SRVCC",
@@ -260,6 +288,7 @@
     "drop_fail_clock": "11:00:35.931",
     "drop_fail_label": "First Dropped: A @ 11:00:35.931 \u2192 then B @ 11:00:36.746",
     "drop_fail_side_mark": "A",
+    "detailed_l3_evidence": "\u2022 [A] 11:00:29.625 U SIP IMS SIP INVITE: Request\n\u2022 [A] 11:00:29.898 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 11:00:31.244 D SIP IMS SIP INVITE: Request\n\u2022 [B] 11:00:31.275 D SIP IMS SIP INVITE: Request\n\u2022 [B] 11:00:31.312 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 11:00:32.001 D SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 11:00:32.268 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 11:00:32.481 D SIP IMS SIP INVITE: Ringing\n\u2022 [B] 11:00:33.573 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+11 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 11:00:33.884 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 11:00:33.924 U SIP IMS SIP INVITE: OK\n\u2022 [A] 11:00:34.318 D SIP IMS SIP INVITE: OK\n\u2022 [B] 11:00:34.516 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 23 (~-87 dBm), LTE PCell RSRP -119 dBm\n\u2022 [B] 11:00:34.996 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -119 dBm\n\u2022 [B] 11:00:35.037 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 11:00:35.037 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [B] 11:00:35.059 D RR Handover Command\n\u2022 [A] 11:00:35.067 U LTE-RRC GSM-MR measResultListGERAN ARFCN 54 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -119 dBm\n\u2022 [B] 11:00:35.186 U RR Handover Complete :: Normal event\n\u2022 [A] 11:00:35.547 U LTE-RRC GSM-MR measResultListGERAN ARFCN 54 dcs1800 GSM RSSI idx 17 (~-93 dBm), LTE PCell RSRP -118 dBm\n\u2022 [A] 11:00:35.633 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [A] 11:00:35.633 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 11:00:35.654 D RR Handover Command\n\u2022 [A] 11:00:35.788 U RR Handover Complete :: Normal event\n\u2022 [A] 11:00:35.931 U CC Disconnect\n\u2022 [B] 11:00:36.746 D CC Disconnect\n\u2022 [B] 11:00:37.189 D RR Channel Release :: Normal event\n\u2022 [A] 11:00:37.191 D RR Channel Release :: Normal event",
     "flags": {
       "a_srvcc_or_mobility": true,
       "a_handover": true,
@@ -276,6 +305,7 @@
       "a_connection_release": false,
       "a_invite_fail": false,
       "a_not_found_404": false,
+      "a_gsm_measured": true,
       "b_srvcc_or_mobility": true,
       "b_handover": true,
       "b_reestablishment": false,
@@ -291,6 +321,7 @@
       "b_connection_release": false,
       "b_invite_fail": false,
       "b_not_found_404": false,
+      "b_gsm_measured": true,
       "excel_silence": false,
       "excel_low_rsrq": false,
       "excel_low_sinr": false,
@@ -302,8 +333,11 @@
       "11:00:29.898 D SIP IMS SIP INVITE: Trying",
       "11:00:32.001 D SIP IMS SIP INVITE: Session Progress",
       "11:00:32.481 D SIP IMS SIP INVITE: Ringing",
+      "11:00:33.884 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
       "11:00:34.318 D SIP IMS SIP INVITE: OK",
-      "11:00:35.633 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "11:00:35.067 U LTE-RRC GSM-MR measResultListGERAN ARFCN 54 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -119 dBm",
+      "11:00:35.547 U LTE-RRC GSM-MR measResultListGERAN ARFCN 54 dcs1800 GSM RSSI idx 17 (~-93 dBm), LTE PCell RSRP -118 dBm",
+      "11:00:35.633 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "11:00:35.654 D RR Handover Command",
       "11:00:35.788 U RR Handover Complete :: Normal event",
       "11:00:35.931 U CC Disconnect",
@@ -312,20 +346,33 @@
       "11:00:38.725 D RR Immediate Assignment :: Location updating and the network sets NECI bit to 1"
     ],
     "events_b_tail": [
-      "11:00:31.205 D LTE-RRC DCCH-SecurityModeCommand",
-      "11:00:31.207 U LTE-RRC DCCH-SecurityModeComplete",
       "11:00:31.244 D SIP IMS SIP INVITE: Request",
       "11:00:31.275 D SIP IMS SIP INVITE: Request",
       "11:00:31.312 U SIP IMS SIP INVITE: Session Progress",
       "11:00:32.268 U SIP IMS SIP INVITE: Ringing",
+      "11:00:33.573 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+11 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
       "11:00:33.924 U SIP IMS SIP INVITE: OK",
-      "11:00:35.037 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "11:00:34.516 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 23 (~-87 dBm), LTE PCell RSRP -119 dBm",
+      "11:00:34.996 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -119 dBm",
+      "11:00:35.037 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "11:00:35.059 D RR Handover Command",
       "11:00:35.186 U RR Handover Complete :: Normal event",
       "11:00:36.746 D CC Disconnect",
       "11:00:37.189 D RR Channel Release :: Normal event",
       "11:00:39.743 D RR Immediate Assignment :: Single block packet access; one block period on a PDCH is needed for two phase packet access or other RR signa",
       "11:00:39.762 D RR Immediate Assignment :: Location updating and the network sets NECI bit to 1"
+    ],
+    "gsm_events_a": [
+      "11:00:33.884 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "11:00:35.067 U LTE-RRC GSM-MR measResultListGERAN ARFCN 54 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -119 dBm",
+      "11:00:35.547 U LTE-RRC GSM-MR measResultListGERAN ARFCN 54 dcs1800 GSM RSSI idx 17 (~-93 dBm), LTE PCell RSRP -118 dBm",
+      "11:00:35.633 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
+    ],
+    "gsm_events_b": [
+      "11:00:33.573 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+11 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "11:00:34.516 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 23 (~-87 dBm), LTE PCell RSRP -119 dBm",
+      "11:00:34.996 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -119 dBm",
+      "11:00:35.037 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
     ]
   },
   {
@@ -337,9 +384,9 @@
     "l3_match": "A+B",
     "drop_fail_side": "First drop/fail: A side\nFirst clear: A @ 13:35:46.909\nThen: B @ 13:35:46.968 (+59 ms)\nOrder: A \u2192 B\nRCA focus: A (calling) \u2014 SRVCC under bad RF",
     "primary_category": "Handover / SRVCC under bad RF",
-    "root_cause": "\u2022 SRVCC/HO while LTE RSRP/RSRQ already poor\n\u2022 Drop/Fail soon after MobilityFromEUTRA / GSM release / CC Disconnect (timer, clearing, or silence).",
-    "contributing": "\u2022 Bad coverage (RSRP < \u2212120 dBm)\n\u2022 Quality (low RSRQ/SINR)\n\u2022 Recovery on timer expiry",
-    "key_evidence": "\u2022 [A] 13:35:34.950 U SIP IMS SIP INVITE: Request\n\u2022 [A] 13:35:35.073 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 13:35:37.543 D SIP IMS SIP INVITE: Request\n\u2022 [B] 13:35:37.545 D SIP IMS SIP INVITE: Request\n\u2022 [B] 13:35:40.547 U SIP IMS SIP INVITE: OK\n\u2022 [A] 13:35:41.454 D SIP IMS SIP INVITE: Ringing\n\u2022 [B] 13:35:41.616 D LTE-RRC DCCH-MobilityFromEUTRACommand\n\u2022 [B] 13:35:41.638 D RR Handover Command\n\u2022 [B] 13:35:41.729 U RR Handover Complete :: Normal event\n\u2022 [A] 13:35:41.994 D LTE-RRC DCCH-MobilityFromEUTRACommand\n\u2022 [A] 13:35:42.015 D RR Handover Command\n\u2022 [A] 13:35:42.109 U RR Handover Complete :: Normal event\n\u2022 [A] 13:35:46.909 D CC Disconnect\n\u2022 [B] 13:35:46.968 D CC Disconnect\n\u2022 [A] 13:35:47.227 D RR Channel Release :: Normal event\n\u2022 [B] 13:35:47.286 D RR Channel Release :: Normal event",
+    "root_cause": "\u2022 Poor LTE coverage triggered SRVCC: network configured GERAN measurement (eventB2), UE reported GSM neighbours, then MobilityFromEUTRA \u2192 2G.\n\u2022 Drop/Fail soon after GSM release / CC Disconnect (timer, clearing, or silence).",
+    "contributing": "\u2022 Bad coverage (RSRP < \u2212120 dBm)\n\u2022 2G measured before SRVCC (measObjectGERAN / GSM-MR in L3)\n\u2022 Quality (low RSRQ/SINR)\n\u2022 Recovery on timer expiry",
+    "key_evidence": "\u2022 [A] 13:35:34.950 U SIP IMS SIP INVITE: Request\n\u2022 [A] 13:35:35.073 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 13:35:37.543 D SIP IMS SIP INVITE: Request\n\u2022 [B] 13:35:38.795 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+8 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 13:35:39.133 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+8 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 13:35:40.091 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 18 (~-92 dBm), LTE PCell RSRP -120 dBm\n\u2022 [A] 13:35:40.512 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 27 (~-83 dBm), LTE PCell RSRP -122 dBm\n\u2022 [B] 13:35:40.600 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm\n\u2022 [A] 13:35:40.993 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 27 (~-83 dBm), LTE PCell RSRP -121 dBm\n\u2022 [B] 13:35:41.080 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm\n\u2022 [A] 13:35:41.473 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -121 dBm\n\u2022 [B] 13:35:41.560 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm\n\u2022 [B] 13:35:41.616 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 13:35:41.616 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 13:35:41.953 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -121 dBm\n\u2022 [A] 13:35:41.994 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [A] 13:35:41.994 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 13:35:41.454 D SIP IMS SIP INVITE: Ringing\n\u2022 [B] 13:35:41.638 D RR Handover Command\n\u2022 [B] 13:35:41.729 U RR Handover Complete :: Normal event",
     "solution": "\u2022 Improve LTE coverage on route cells.\n\u2022 Start SRVCC earlier (threshold/margin) while RF still usable.\n\u2022 Validate 2G target quality after SRVCC.\n\u2022 For silence/timer: check MGW/IMS media anchoring on SRVCC.",
     "call_mode_a": "SRVCC",
     "call_mode_b": "SRVCC",
@@ -369,6 +416,7 @@
     "drop_fail_clock": "13:35:46.909",
     "drop_fail_label": "First Failed: A @ 13:35:46.909 \u2192 then B @ 13:35:46.968",
     "drop_fail_side_mark": "A",
+    "detailed_l3_evidence": "\u2022 [A] 13:35:34.950 U SIP IMS SIP INVITE: Request\n\u2022 [A] 13:35:35.073 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 13:35:37.543 D SIP IMS SIP INVITE: Request\n\u2022 [B] 13:35:37.545 D SIP IMS SIP INVITE: Request\n\u2022 [B] 13:35:37.593 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 13:35:37.647 D SIP IMS SIP INVITE: Request\n\u2022 [B] 13:35:37.651 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 13:35:37.887 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 13:35:38.515 D SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 13:35:38.795 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+8 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 13:35:38.906 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 13:35:39.133 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+8 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 13:35:40.091 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 18 (~-92 dBm), LTE PCell RSRP -120 dBm\n\u2022 [A] 13:35:40.512 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 27 (~-83 dBm), LTE PCell RSRP -122 dBm\n\u2022 [B] 13:35:40.547 U SIP IMS SIP INVITE: OK\n\u2022 [B] 13:35:40.600 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm\n\u2022 [A] 13:35:40.993 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 27 (~-83 dBm), LTE PCell RSRP -121 dBm\n\u2022 [B] 13:35:41.080 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm\n\u2022 [A] 13:35:41.454 D SIP IMS SIP INVITE: Ringing\n\u2022 [A] 13:35:41.473 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -121 dBm\n\u2022 [B] 13:35:41.560 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm\n\u2022 [B] 13:35:41.616 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 13:35:41.616 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [B] 13:35:41.638 D RR Handover Command\n\u2022 [B] 13:35:41.729 U RR Handover Complete :: Normal event\n\u2022 [A] 13:35:41.953 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -121 dBm\n\u2022 [A] 13:35:41.994 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [A] 13:35:41.994 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 13:35:42.015 D RR Handover Command\n\u2022 [A] 13:35:42.109 U RR Handover Complete :: Normal event\n\u2022 [A] 13:35:46.909 D CC Disconnect\n\u2022 [B] 13:35:46.968 D CC Disconnect\n\u2022 [A] 13:35:47.227 D RR Channel Release :: Normal event\n\u2022 [B] 13:35:47.286 D RR Channel Release :: Normal event",
     "flags": {
       "a_srvcc_or_mobility": true,
       "a_handover": true,
@@ -385,6 +433,7 @@
       "a_connection_release": false,
       "a_invite_fail": false,
       "a_not_found_404": false,
+      "a_gsm_measured": true,
       "b_srvcc_or_mobility": true,
       "b_handover": true,
       "b_reestablishment": false,
@@ -400,6 +449,7 @@
       "b_connection_release": false,
       "b_invite_fail": false,
       "b_not_found_404": false,
+      "b_gsm_measured": true,
       "excel_silence": false,
       "excel_low_rsrq": true,
       "excel_low_sinr": false,
@@ -407,13 +457,16 @@
       "excel_timer": true
     },
     "events_a_tail": [
-      "13:35:34.950 U SIP IMS SIP INVITE: Request",
-      "13:35:34.950 D LTE-RRC DCCH-SecurityModeCommand",
       "13:35:34.951 U LTE-RRC DCCH-SecurityModeComplete",
       "13:35:35.073 D SIP IMS SIP INVITE: Trying",
       "13:35:38.515 D SIP IMS SIP INVITE: Session Progress",
+      "13:35:39.133 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+8 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "13:35:40.512 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 27 (~-83 dBm), LTE PCell RSRP -122 dBm",
+      "13:35:40.993 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 27 (~-83 dBm), LTE PCell RSRP -121 dBm",
       "13:35:41.454 D SIP IMS SIP INVITE: Ringing",
-      "13:35:41.994 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "13:35:41.473 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -121 dBm",
+      "13:35:41.953 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -121 dBm",
+      "13:35:41.994 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "13:35:42.015 D RR Handover Command",
       "13:35:42.109 U RR Handover Complete :: Normal event",
       "13:35:46.909 D CC Disconnect",
@@ -421,21 +474,37 @@
       "13:35:48.385 D RR Immediate Assignment :: Location updating and the network sets NECI bit to 1"
     ],
     "events_b_tail": [
-      "13:35:37.543 D SIP IMS SIP INVITE: Request",
-      "13:35:37.545 D SIP IMS SIP INVITE: Request",
-      "13:35:37.593 U SIP IMS SIP INVITE: Session Progress",
-      "13:35:37.647 D SIP IMS SIP INVITE: Request",
-      "13:35:37.651 U SIP IMS SIP INVITE: Session Progress",
       "13:35:37.887 U SIP IMS SIP INVITE: Session Progress",
       "13:35:37.887 U SIP IMS SIP INVITE: Session Progress",
+      "13:35:38.795 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+8 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
       "13:35:38.906 U SIP IMS SIP INVITE: Ringing",
+      "13:35:40.091 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 18 (~-92 dBm), LTE PCell RSRP -120 dBm",
       "13:35:40.547 U SIP IMS SIP INVITE: OK",
-      "13:35:41.616 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "13:35:40.600 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm",
+      "13:35:41.080 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm",
+      "13:35:41.560 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm",
+      "13:35:41.616 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "13:35:41.638 D RR Handover Command",
       "13:35:41.729 U RR Handover Complete :: Normal event",
       "13:35:46.968 D CC Disconnect",
       "13:35:47.286 D RR Channel Release :: Normal event",
       "13:35:48.373 D RR Immediate Assignment :: Location updating and the network sets NECI bit to 1"
+    ],
+    "gsm_events_a": [
+      "13:35:39.133 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+8 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "13:35:40.512 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 27 (~-83 dBm), LTE PCell RSRP -122 dBm",
+      "13:35:40.993 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 27 (~-83 dBm), LTE PCell RSRP -121 dBm",
+      "13:35:41.473 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -121 dBm",
+      "13:35:41.953 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -121 dBm",
+      "13:35:41.994 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
+    ],
+    "gsm_events_b": [
+      "13:35:38.795 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+8 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "13:35:40.091 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 18 (~-92 dBm), LTE PCell RSRP -120 dBm",
+      "13:35:40.600 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm",
+      "13:35:41.080 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm",
+      "13:35:41.560 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm",
+      "13:35:41.616 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
     ]
   },
   {
@@ -447,9 +516,9 @@
     "l3_match": "A+B",
     "drop_fail_side": "First drop/fail: A side\nFirst clear: A @ 21:04:05.517\nThen: B @ 21:04:05.924 (+407 ms)\nOrder: A \u2192 B\nRCA focus: Both sides \u2014 SRVCC under bad RF",
     "primary_category": "Handover / SRVCC under bad RF",
-    "root_cause": "\u2022 SRVCC/HO while LTE RSRP/RSRQ already poor\n\u2022 Drop/Fail soon after MobilityFromEUTRA / GSM release / CC Disconnect (timer, clearing, or silence).",
-    "contributing": "\u2022 Quality (low RSRQ/SINR)\n\u2022 Call dragged across multiple GSM HOs",
-    "key_evidence": "\u2022 [A] 21:03:24.795 U SIP IMS SIP INVITE: Request\n\u2022 [A] 21:03:24.933 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 21:03:26.629 D SIP IMS SIP INVITE: Request\n\u2022 [B] 21:03:26.630 D SIP IMS SIP INVITE: Request\n\u2022 [B] 21:03:31.662 U RR Handover Complete :: Normal event\n\u2022 [A] 21:03:42.148 D RR Handover Command\n\u2022 [A] 21:03:42.301 U RR Handover Complete :: Normal event\n\u2022 [A] 21:03:50.221 D RR Handover Command\n\u2022 [A] 21:03:50.384 U RR Handover Complete :: Normal event\n\u2022 [B] 21:03:57.180 D RR Handover Command\n\u2022 [B] 21:03:57.326 U RR Handover Complete :: Normal event\n\u2022 [A] 21:04:05.517 U CC Disconnect\n\u2022 [B] 21:04:05.924 D CC Disconnect\n\u2022 [B] 21:04:06.243 D RR Channel Release :: Normal event\n\u2022 [A] 21:04:06.265 D RR Channel Release :: Normal event\n\u2022 [A] 21:04:06.955 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)",
+    "root_cause": "\u2022 Poor LTE coverage triggered SRVCC: network configured GERAN measurement (eventB2), UE reported GSM neighbours, then MobilityFromEUTRA \u2192 2G.\n\u2022 Drop/Fail soon after GSM release / CC Disconnect (timer, clearing, or silence).",
+    "contributing": "\u2022 2G measured before SRVCC (measObjectGERAN / GSM-MR in L3)\n\u2022 Quality (low RSRQ/SINR)\n\u2022 Call dragged across multiple GSM HOs",
+    "key_evidence": "\u2022 [A] 21:03:24.795 U SIP IMS SIP INVITE: Request\n\u2022 [A] 21:03:24.933 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 21:03:26.629 D SIP IMS SIP INVITE: Request\n\u2022 [B] 21:03:27.846 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+11 ARFCNs) | eventB2 LTE RSRP thr -114 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 21:03:28.182 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+11 ARFCNs) | eventB2 LTE RSRP thr -114 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 21:03:29.702 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1022 dcs1800 GSM RSSI idx 31 (~-79 dBm), LTE PCell RSRP -120 dBm\n\u2022 [A] 21:03:30.183 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1022 dcs1800 GSM RSSI idx 31 (~-79 dBm), LTE PCell RSRP -120 dBm\n\u2022 [A] 21:03:30.248 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [A] 21:03:30.248 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [B] 21:03:31.004 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 32 (~-78 dBm), LTE PCell RSRP -117 dBm\n\u2022 [B] 21:03:31.485 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 35 (~-75 dBm), LTE PCell RSRP -116 dBm\n\u2022 [B] 21:03:31.510 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 21:03:31.510 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [B] 21:03:31.423 U SIP IMS SIP INVITE: OK\n\u2022 [B] 21:03:31.535 D RR Handover Command\n\u2022 [B] 21:03:31.662 U RR Handover Complete :: Normal event\n\u2022 [A] 21:03:42.148 D RR Handover Command\n\u2022 [A] 21:03:42.301 U RR Handover Complete :: Normal event\n\u2022 [A] 21:03:50.221 D RR Handover Command\n\u2022 [A] 21:03:50.384 U RR Handover Complete :: Normal event",
     "solution": "\u2022 Improve LTE coverage on route cells.\n\u2022 Start SRVCC earlier (threshold/margin) while RF still usable.\n\u2022 Validate 2G target quality after SRVCC.\n\u2022 For silence/timer: check MGW/IMS media anchoring on SRVCC.",
     "call_mode_a": "SRVCC",
     "call_mode_b": "SRVCC",
@@ -479,6 +548,7 @@
     "drop_fail_clock": "21:04:05.517",
     "drop_fail_label": "First Failed: A @ 21:04:05.517 \u2192 then B @ 21:04:05.924",
     "drop_fail_side_mark": "A",
+    "detailed_l3_evidence": "\u2022 [A] 21:03:24.795 U SIP IMS SIP INVITE: Request\n\u2022 [A] 21:03:24.933 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 21:03:26.629 D SIP IMS SIP INVITE: Request\n\u2022 [B] 21:03:27.846 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+11 ARFCNs) | eventB2 LTE RSRP thr -114 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 21:03:28.182 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+11 ARFCNs) | eventB2 LTE RSRP thr -114 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 21:03:29.702 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1022 dcs1800 GSM RSSI idx 31 (~-79 dBm), LTE PCell RSRP -120 dBm\n\u2022 [A] 21:03:30.183 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1022 dcs1800 GSM RSSI idx 31 (~-79 dBm), LTE PCell RSRP -120 dBm\n\u2022 [A] 21:03:30.248 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [A] 21:03:30.248 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [B] 21:03:31.004 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 32 (~-78 dBm), LTE PCell RSRP -117 dBm\n\u2022 [B] 21:03:31.485 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 35 (~-75 dBm), LTE PCell RSRP -116 dBm\n\u2022 [B] 21:03:31.510 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 21:03:31.510 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 21:03:27.570 D SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 21:03:27.975 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 21:03:28.857 D SIP IMS SIP INVITE: Ringing\n\u2022 [B] 21:03:29.628 U SIP IMS SIP INVITE: OK\n\u2022 [A] 21:03:30.272 D RR Handover Command\n\u2022 [A] 21:03:30.365 U RR Handover Complete :: Normal event\n\u2022 [B] 21:03:30.932 D SIP IMS SIP INVITE: Request\n\u2022 [B] 21:03:30.943 U SIP IMS SIP INVITE: OK\n\u2022 [B] 21:03:31.422 D SIP IMS SIP INVITE: Request\n\u2022 [B] 21:03:31.423 U SIP IMS SIP INVITE: OK\n\u2022 [B] 21:03:31.535 D RR Handover Command\n\u2022 [B] 21:03:31.662 U RR Handover Complete :: Normal event\n\u2022 [A] 21:03:42.148 D RR Handover Command\n\u2022 [A] 21:03:42.301 U RR Handover Complete :: Normal event\n\u2022 [A] 21:03:50.221 D RR Handover Command\n\u2022 [A] 21:03:50.384 U RR Handover Complete :: Normal event\n\u2022 [B] 21:03:57.180 D RR Handover Command\n\u2022 [B] 21:03:57.326 U RR Handover Complete :: Normal event\n\u2022 [A] 21:04:05.517 U CC Disconnect\n\u2022 [B] 21:04:05.924 D CC Disconnect\n\u2022 [B] 21:04:06.243 D RR Channel Release :: Normal event\n\u2022 [A] 21:04:06.265 D RR Channel Release :: Normal event\n\u2022 [A] 21:04:06.955 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)",
     "flags": {
       "a_srvcc_or_mobility": true,
       "a_handover": true,
@@ -495,6 +565,7 @@
       "a_connection_release": true,
       "a_invite_fail": false,
       "a_not_found_404": false,
+      "a_gsm_measured": true,
       "b_srvcc_or_mobility": true,
       "b_handover": true,
       "b_reestablishment": false,
@@ -510,6 +581,7 @@
       "b_connection_release": false,
       "b_invite_fail": false,
       "b_not_found_404": false,
+      "b_gsm_measured": true,
       "excel_silence": false,
       "excel_low_rsrq": true,
       "excel_low_sinr": true,
@@ -517,12 +589,12 @@
       "excel_timer": false
     },
     "events_a_tail": [
-      "21:03:24.797 D LTE-RRC DCCH-SecurityModeCommand",
-      "21:03:24.798 U LTE-RRC DCCH-SecurityModeComplete",
-      "21:03:24.933 D SIP IMS SIP INVITE: Trying",
       "21:03:27.570 D SIP IMS SIP INVITE: Session Progress",
+      "21:03:28.182 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+11 ARFCNs) | eventB2 LTE RSRP thr -114 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
       "21:03:28.857 D SIP IMS SIP INVITE: Ringing",
-      "21:03:30.248 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "21:03:29.702 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1022 dcs1800 GSM RSSI idx 31 (~-79 dBm), LTE PCell RSRP -120 dBm",
+      "21:03:30.183 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1022 dcs1800 GSM RSSI idx 31 (~-79 dBm), LTE PCell RSRP -120 dBm",
+      "21:03:30.248 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "21:03:30.272 D RR Handover Command",
       "21:03:30.365 U RR Handover Complete :: Normal event",
       "21:03:42.148 D RR Handover Command",
@@ -534,13 +606,13 @@
       "21:04:06.955 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)"
     ],
     "events_b_tail": [
-      "21:03:27.975 U SIP IMS SIP INVITE: Ringing",
-      "21:03:29.628 U SIP IMS SIP INVITE: OK",
       "21:03:30.932 D SIP IMS SIP INVITE: Request",
       "21:03:30.943 U SIP IMS SIP INVITE: OK",
+      "21:03:31.004 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 32 (~-78 dBm), LTE PCell RSRP -117 dBm",
       "21:03:31.422 D SIP IMS SIP INVITE: Request",
       "21:03:31.423 U SIP IMS SIP INVITE: OK",
-      "21:03:31.510 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "21:03:31.485 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 35 (~-75 dBm), LTE PCell RSRP -116 dBm",
+      "21:03:31.510 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "21:03:31.535 D RR Handover Command",
       "21:03:31.662 U RR Handover Complete :: Normal event",
       "21:03:57.180 D RR Handover Command",
@@ -549,6 +621,18 @@
       "21:04:06.243 D RR Channel Release :: Normal event",
       "21:04:06.787 D LTE-RRC DCCH-SecurityModeCommand",
       "21:04:06.789 U LTE-RRC DCCH-SecurityModeComplete"
+    ],
+    "gsm_events_a": [
+      "21:03:28.182 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+11 ARFCNs) | eventB2 LTE RSRP thr -114 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "21:03:29.702 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1022 dcs1800 GSM RSSI idx 31 (~-79 dBm), LTE PCell RSRP -120 dBm",
+      "21:03:30.183 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1022 dcs1800 GSM RSSI idx 31 (~-79 dBm), LTE PCell RSRP -120 dBm",
+      "21:03:30.248 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
+    ],
+    "gsm_events_b": [
+      "21:03:27.846 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+11 ARFCNs) | eventB2 LTE RSRP thr -114 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "21:03:31.004 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 32 (~-78 dBm), LTE PCell RSRP -117 dBm",
+      "21:03:31.485 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 35 (~-75 dBm), LTE PCell RSRP -116 dBm",
+      "21:03:31.510 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
     ]
   },
   {
@@ -561,8 +645,8 @@
     "drop_fail_side": "First drop/fail: A side\nFirst clear: A @ 10:27:28.506\nThen: B @ 10:27:30.792 (+2286 ms)\nOrder: A \u2192 B\nRCA focus: B SRVCC then IMS BYE on A",
     "primary_category": "Handover / SRVCC interworking",
     "root_cause": "\u2022 Call lost during/after SRVCC (MobilityFromEUTRA \u2192 GSM).\n\u2022 IMS cleared with SIP reason 'Channel type not implemented' \u2014 CS/IMS interworking mismatch after SRVCC, often with GSM call re-establishment on B.",
-    "contributing": "\u2022 Degrading LTE coverage pushed SRVCC\n\u2022 Poor RSRQ/SINR",
-    "key_evidence": "\u2022 [A] 10:27:09.756 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:27:10.130 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:27:10.956 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 10:27:11.873 D SIP IMS SIP INVITE: Request\n\u2022 [B] 10:27:14.990 D RR Handover Command\n\u2022 [B] 10:27:15.117 U RR Handover Complete :: Normal event\n\u2022 [B] 10:27:15.172 U SIP IMS SIP INVITE: OK\n\u2022 [A] 10:27:28.506 U CC Disconnect\n\u2022 [B] 10:27:29.037 D CC Disconnect\n\u2022 [A] 10:27:29.277 D RR Channel Release :: Normal event\n\u2022 [B] 10:27:29.517 D RR Channel Release :: Normal event\n\u2022 [A] 10:27:30.340 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [B] 10:27:30.792 D SIP IMS SIP BYE: Request :: SS280000F155L963 INVITE 2XX after Cancel has been Sent by APP\n\u2022 [B] 10:27:30.806 U SIP IMS SIP BYE: Call/Transaction Does Not Exist\n\u2022 [A] 10:27:30.873 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [A] 10:27:32.275 D SIP IMS SIP INVITE: Not Found :: 66;text=\"Channel type not implemented\",SIP;cause=404",
+    "contributing": "\u2022 Degrading LTE coverage pushed SRVCC\n\u2022 2G/GSM was measured (measObjectGERAN + GSM-MR) before SRVCC\n\u2022 Poor RSRQ/SINR",
+    "key_evidence": "\u2022 [A] 10:27:09.756 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:27:10.130 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:27:10.452 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -43 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640\n\u2022 [B] 10:27:11.590 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640\n\u2022 [A] 10:27:11.711 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -122 dBm\n\u2022 [A] 10:27:12.199 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -118 dBm\n\u2022 [B] 10:27:12.203 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 10:27:12.582 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 10:27:13.271 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -122 dBm\n\u2022 [A] 10:27:13.751 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -123 dBm\n\u2022 [A] 10:27:13.832 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [A] 10:27:13.832 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [B] 10:27:14.391 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 22 (~-88 dBm), LTE PCell RSRP -121 dBm\n\u2022 [B] 10:27:14.871 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -122 dBm\n\u2022 [B] 10:27:14.966 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 10:27:14.966 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 10:27:13.995 U RR Handover Complete :: Normal event\n\u2022 [B] 10:27:14.990 D RR Handover Command\n\u2022 [B] 10:27:15.117 U RR Handover Complete :: Normal event\n\u2022 [B] 10:27:15.172 U SIP IMS SIP INVITE: OK",
     "solution": "\u2022 Audit SRVCC target BSC/MSC channel-type and AMR/codec mapping (Robi Bogura).\n\u2022 Fix IMS\u2194CS interworking so SRVCC does not end with 'Channel type not implemented'.\n\u2022 Retune A2/A5 SRVCC thresholds so HO is not late under RSRP < \u2212120 dBm.\n\u2022 Verify SRVCC success and CS re-establishment on target 2G cells.",
     "call_mode_a": "SRVCC",
     "call_mode_b": "SRVCC",
@@ -592,6 +676,7 @@
     "drop_fail_clock": "10:27:28.506",
     "drop_fail_label": "First Failed: A @ 10:27:28.506 \u2192 then B @ 10:27:30.792",
     "drop_fail_side_mark": "A",
+    "detailed_l3_evidence": "\u2022 [A] 10:27:09.756 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:27:10.130 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:27:10.452 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -43 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640\n\u2022 [A] 10:27:10.956 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 10:27:11.590 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640\n\u2022 [A] 10:27:11.711 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -122 dBm\n\u2022 [B] 10:27:11.873 D SIP IMS SIP INVITE: Request\n\u2022 [B] 10:27:11.944 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 10:27:12.199 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -118 dBm\n\u2022 [B] 10:27:12.203 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 10:27:12.582 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [A] 10:27:12.698 D SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 10:27:13.194 D SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 10:27:13.271 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -122 dBm\n\u2022 [B] 10:27:13.547 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 10:27:13.751 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -123 dBm\n\u2022 [A] 10:27:13.832 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [A] 10:27:13.832 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [A] 10:27:13.853 D RR Handover Command\n\u2022 [A] 10:27:13.995 U RR Handover Complete :: Normal event\n\u2022 [B] 10:27:14.391 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 22 (~-88 dBm), LTE PCell RSRP -121 dBm\n\u2022 [B] 10:27:14.871 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -122 dBm\n\u2022 [B] 10:27:14.966 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran\n\u2022 [B] 10:27:14.966 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G\n\u2022 [B] 10:27:14.990 D RR Handover Command\n\u2022 [B] 10:27:15.117 U RR Handover Complete :: Normal event\n\u2022 [B] 10:27:15.172 U SIP IMS SIP INVITE: OK\n\u2022 [A] 10:27:28.506 U CC Disconnect\n\u2022 [B] 10:27:29.037 D CC Disconnect\n\u2022 [A] 10:27:29.277 D RR Channel Release :: Normal event\n\u2022 [B] 10:27:29.517 D RR Channel Release :: Normal event\n\u2022 [A] 10:27:30.340 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [B] 10:27:30.792 D SIP IMS SIP BYE: Request :: SS280000F155L963 INVITE 2XX after Cancel has been Sent by APP\n\u2022 [B] 10:27:30.806 U SIP IMS SIP BYE: Call/Transaction Does Not Exist\n\u2022 [A] 10:27:30.873 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [A] 10:27:32.275 D SIP IMS SIP INVITE: Not Found :: 66;text=\"Channel type not implemented\",SIP;cause=404",
     "flags": {
       "a_srvcc_or_mobility": true,
       "a_handover": true,
@@ -608,6 +693,7 @@
       "a_connection_release": true,
       "a_invite_fail": false,
       "a_not_found_404": true,
+      "a_gsm_measured": true,
       "b_srvcc_or_mobility": true,
       "b_handover": true,
       "b_reestablishment": false,
@@ -623,6 +709,7 @@
       "b_connection_release": false,
       "b_invite_fail": false,
       "b_not_found_404": false,
+      "b_gsm_measured": true,
       "excel_silence": true,
       "excel_low_rsrq": true,
       "excel_low_sinr": false,
@@ -630,12 +717,12 @@
       "excel_timer": false
     },
     "events_a_tail": [
-      "10:27:09.756 U SIP IMS SIP INVITE: Request",
-      "10:27:10.130 U SIP IMS SIP INVITE: Request",
-      "10:27:10.956 D SIP IMS SIP INVITE: Trying",
+      "10:27:12.582 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
       "10:27:12.698 D SIP IMS SIP INVITE: Session Progress",
       "10:27:13.194 D SIP IMS SIP INVITE: Session Progress",
-      "10:27:13.832 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "10:27:13.271 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -122 dBm",
+      "10:27:13.751 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -123 dBm",
+      "10:27:13.832 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "10:27:13.853 D RR Handover Command",
       "10:27:13.995 U RR Handover Complete :: Normal event",
       "10:27:28.506 U CC Disconnect",
@@ -647,12 +734,12 @@
       "10:27:32.275 D SIP IMS SIP INVITE: Not Found :: 66;text=\"Channel type not implemented\",SIP;cause=404"
     ],
     "events_b_tail": [
-      "10:27:10.872 D LTE-RRC DCCH-SecurityModeCommand",
-      "10:27:10.873 U LTE-RRC DCCH-SecurityModeComplete",
-      "10:27:11.873 D SIP IMS SIP INVITE: Request",
       "10:27:11.944 U SIP IMS SIP INVITE: Session Progress",
+      "10:27:12.203 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
       "10:27:13.547 U SIP IMS SIP INVITE: Ringing",
-      "10:27:14.966 D LTE-RRC DCCH-MobilityFromEUTRACommand",
+      "10:27:14.391 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 22 (~-88 dBm), LTE PCell RSRP -121 dBm",
+      "10:27:14.871 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -122 dBm",
+      "10:27:14.966 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran",
       "10:27:14.990 D RR Handover Command",
       "10:27:15.117 U RR Handover Complete :: Normal event",
       "10:27:15.172 U SIP IMS SIP INVITE: OK",
@@ -662,6 +749,22 @@
       "10:27:30.403 U LTE-RRC DCCH-SecurityModeComplete",
       "10:27:30.792 D SIP IMS SIP BYE: Request :: SS280000F155L963 INVITE 2XX after Cancel has been Sent by APP",
       "10:27:30.806 U SIP IMS SIP BYE: Call/Transaction Does Not Exist"
+    ],
+    "gsm_events_a": [
+      "10:27:10.452 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -43 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640",
+      "10:27:11.711 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -122 dBm",
+      "10:27:12.199 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -118 dBm",
+      "10:27:12.582 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "10:27:13.271 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -122 dBm",
+      "10:27:13.751 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -123 dBm",
+      "10:27:13.832 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
+    ],
+    "gsm_events_b": [
+      "10:27:11.590 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640",
+      "10:27:12.203 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "10:27:14.391 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 22 (~-88 dBm), LTE PCell RSRP -121 dBm",
+      "10:27:14.871 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -122 dBm",
+      "10:27:14.966 D LTE-RRC DCCH-MobilityFromEUTRACommand \u2192 SRVCC to GERAN/2G"
     ]
   },
   {
@@ -675,7 +778,7 @@
     "primary_category": "Radio link failure / no proper HO",
     "root_cause": "\u2022 A-side RRC Reestablishment (otherFailure) rejected\n\u2022 VoLTE then SIP BYE. Handover did not protect the call \u2014 RLF with poor RSRQ (quality).",
     "contributing": "\u2022 Poor RSRQ\n\u2022 possible missing neighbour / late HO\n\u2022 media silence",
-    "key_evidence": "\u2022 [A] 09:59:47.929 U SIP IMS SIP INVITE: Request\n\u2022 [A] 09:59:48.028 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 09:59:48.844 D SIP IMS SIP INVITE: Request\n\u2022 [B] 09:59:48.893 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 09:59:51.666 U SIP IMS SIP INVITE: OK\n\u2022 [A] 09:59:52.261 D SIP IMS SIP INVITE: OK\n\u2022 [B] 09:59:54.298 U LTE-RRC CCCH-RRCConnectionReestablishmentRequest :: otherFailure (2)\n\u2022 [B] 09:59:54.350 D LTE-RRC CCCH-RRCConnectionReestablishment\n\u2022 [B] 09:59:54.356 U LTE-RRC DCCH-RRCConnectionReestablishmentComplete\n\u2022 [B] 09:59:54.385 U SIP IMS SIP INVITE: OK\n\u2022 [A] 09:59:55.932 U LTE-RRC CCCH-RRCConnectionReestablishmentRequest :: otherFailure (2)\n\u2022 [A] 09:59:55.993 D LTE-RRC CCCH-RRCConnectionReestablishmentReject\n\u2022 [A] 10:00:03.640 U SIP IMS SIP BYE: Request\n\u2022 [A] 10:00:05.643 U SIP IMS SIP BYE: Request\n\u2022 [A] 10:00:07.127 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [A] 10:00:09.646 U SIP IMS SIP BYE: Request",
+    "key_evidence": "\u2022 [A] 09:59:47.929 U SIP IMS SIP INVITE: Request\n\u2022 [A] 09:59:48.028 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 09:59:48.844 D SIP IMS SIP INVITE: Request\n\u2022 [B] 09:59:48.893 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 09:59:49.826 D SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 09:59:50.021 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 09:59:50.452 D SIP IMS SIP INVITE: Ringing\n\u2022 [B] 09:59:51.666 U SIP IMS SIP INVITE: OK\n\u2022 [A] 09:59:52.261 D SIP IMS SIP INVITE: OK\n\u2022 [B] 09:59:54.298 U LTE-RRC CCCH-RRCConnectionReestablishmentRequest :: otherFailure (2)\n\u2022 [B] 09:59:54.350 D LTE-RRC CCCH-RRCConnectionReestablishment\n\u2022 [B] 09:59:54.356 U LTE-RRC DCCH-RRCConnectionReestablishmentComplete\n\u2022 [B] 09:59:54.385 U SIP IMS SIP INVITE: OK\n\u2022 [A] 09:59:55.932 U LTE-RRC CCCH-RRCConnectionReestablishmentRequest :: otherFailure (2)\n\u2022 [A] 09:59:55.993 D LTE-RRC CCCH-RRCConnectionReestablishmentReject\n\u2022 [A] 10:00:03.640 U SIP IMS SIP BYE: Request\n\u2022 [A] 10:00:05.643 U SIP IMS SIP BYE: Request\n\u2022 [A] 10:00:07.127 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [A] 10:00:09.646 U SIP IMS SIP BYE: Request",
     "solution": "\u2022 Neighbour list + A3/A5 HO audit on serving PCI/ECI.\n\u2022 Improve dominance / cut interference (RSRQ).\n\u2022 Review T310/N310 and reestablishment configuration.\n\u2022 Confirm VoLTE QCI1 robustness in mobility.",
     "call_mode_a": "VoLTE",
     "call_mode_b": "VoLTE",
@@ -705,6 +808,7 @@
     "drop_fail_clock": "09:59:54.298",
     "drop_fail_label": "First Failed: B @ 09:59:54.298 \u2192 then A @ 10:00:03.640",
     "drop_fail_side_mark": "B",
+    "detailed_l3_evidence": "\u2022 [A] 09:59:47.929 U SIP IMS SIP INVITE: Request\n\u2022 [A] 09:59:48.028 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 09:59:48.844 D SIP IMS SIP INVITE: Request\n\u2022 [B] 09:59:48.893 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 09:59:49.826 D SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 09:59:50.021 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 09:59:50.452 D SIP IMS SIP INVITE: Ringing\n\u2022 [B] 09:59:51.666 U SIP IMS SIP INVITE: OK\n\u2022 [A] 09:59:52.261 D SIP IMS SIP INVITE: OK\n\u2022 [B] 09:59:54.298 U LTE-RRC CCCH-RRCConnectionReestablishmentRequest :: otherFailure (2)\n\u2022 [B] 09:59:54.350 D LTE-RRC CCCH-RRCConnectionReestablishment\n\u2022 [B] 09:59:54.356 U LTE-RRC DCCH-RRCConnectionReestablishmentComplete\n\u2022 [B] 09:59:54.385 U SIP IMS SIP INVITE: OK\n\u2022 [A] 09:59:55.932 U LTE-RRC CCCH-RRCConnectionReestablishmentRequest :: otherFailure (2)\n\u2022 [A] 09:59:55.993 D LTE-RRC CCCH-RRCConnectionReestablishmentReject\n\u2022 [A] 10:00:03.640 U SIP IMS SIP BYE: Request\n\u2022 [A] 10:00:05.643 U SIP IMS SIP BYE: Request\n\u2022 [A] 10:00:07.127 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [A] 10:00:09.646 U SIP IMS SIP BYE: Request",
     "flags": {
       "a_srvcc_or_mobility": false,
       "a_handover": false,
@@ -721,6 +825,7 @@
       "a_connection_release": true,
       "a_invite_fail": true,
       "a_not_found_404": false,
+      "a_gsm_measured": false,
       "b_srvcc_or_mobility": false,
       "b_handover": false,
       "b_reestablishment": true,
@@ -736,6 +841,7 @@
       "b_connection_release": false,
       "b_invite_fail": true,
       "b_not_found_404": false,
+      "b_gsm_measured": false,
       "excel_silence": true,
       "excel_low_rsrq": true,
       "excel_low_sinr": false,
@@ -766,7 +872,9 @@
       "09:59:54.350 D LTE-RRC CCCH-RRCConnectionReestablishment",
       "09:59:54.356 U LTE-RRC DCCH-RRCConnectionReestablishmentComplete",
       "09:59:54.385 U SIP IMS SIP INVITE: OK"
-    ]
+    ],
+    "gsm_events_a": [],
+    "gsm_events_b": []
   },
   {
     "index": 8,
@@ -779,7 +887,7 @@
     "primary_category": "IMS / service + coverage",
     "root_cause": "\u2022 A-side RF much worse than B at start. RRCConnectionRelease then SIP CANCEL / Service Unavailable \u2014 VoLTE never stable on A\n\u2022 B showed Busy/Unavailable.",
     "contributing": "\u2022 Severe A coverage/quality\n\u2022 IMS timeout\n\u2022 B Busy Here",
-    "key_evidence": "\u2022 [A] 10:00:14.150 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:00:14.189 D SIP IMS SIP BYE: Request :: 503;text=\"03100.09073.A.005.408.228.0.0.00016.00000003 Media Bearer Lost\"\n\u2022 [A] 10:00:14.189 D SIP IMS SIP INVITE: OK\n\u2022 [B] 10:00:17.340 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 10:00:17.478 D SIP IMS SIP INVITE: Ringing\n\u2022 [A] 10:00:38.385 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [B] 10:00:38.522 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [B] 10:00:47.433 U SIP IMS SIP INVITE: Busy Here\n\u2022 [A] 10:00:47.731 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 10:00:48.532 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 10:00:49.364 U SIP IMS SIP CANCEL: Request\n\u2022 [B] 10:00:49.429 U SIP IMS SIP INVITE: Busy Here\n\u2022 [A] 10:00:50.194 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 10:00:53.010 U SIP IMS SIP CANCEL: Request\n\u2022 [B] 10:00:53.437 U SIP IMS SIP INVITE: Busy Here",
+    "key_evidence": "\u2022 [A] 10:00:14.150 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:00:14.189 D SIP IMS SIP BYE: Request :: 503;text=\"03100.09073.A.005.408.228.0.0.00016.00000003 Media Bearer Lost\"\n\u2022 [A] 10:00:14.189 D SIP IMS SIP INVITE: OK\n\u2022 [B] 10:00:14.470 U SIP IMS SIP BYE: OK\n\u2022 [B] 10:00:15.078 D SIP IMS SIP INVITE: Request\n\u2022 [B] 10:00:15.117 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 10:00:17.131 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 10:00:17.196 D SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 10:00:17.340 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 10:00:17.478 D SIP IMS SIP INVITE: Ringing\n\u2022 [A] 10:00:38.385 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [B] 10:00:38.522 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [B] 10:00:47.433 U SIP IMS SIP INVITE: Busy Here\n\u2022 [A] 10:00:47.731 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 10:00:48.532 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 10:00:49.364 U SIP IMS SIP CANCEL: Request\n\u2022 [B] 10:00:49.429 U SIP IMS SIP INVITE: Busy Here\n\u2022 [A] 10:00:50.194 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 10:00:53.010 U SIP IMS SIP CANCEL: Request\n\u2022 [B] 10:00:53.437 U SIP IMS SIP INVITE: Busy Here",
     "solution": "\u2022 Fix A-side coverage hole at fail coordinate (site/RET/power).\n\u2022 IMS trace for 503/481 and A registration.\n\u2022 Align SIP INVITE timers with RRC.\n\u2022 Retest after RF+IMS fixes.",
     "call_mode_a": "VoLTE",
     "call_mode_b": "VoLTE",
@@ -809,6 +917,7 @@
     "drop_fail_clock": "10:00:14.189",
     "drop_fail_label": "First Failed: A @ 10:00:14.189 \u2192 then B @ 10:00:14.439",
     "drop_fail_side_mark": "A",
+    "detailed_l3_evidence": "\u2022 [A] 10:00:14.150 U SIP IMS SIP INVITE: Request\n\u2022 [A] 10:00:14.189 D SIP IMS SIP BYE: Request :: 503;text=\"03100.09073.A.005.408.228.0.0.00016.00000003 Media Bearer Lost\"\n\u2022 [A] 10:00:14.189 D SIP IMS SIP INVITE: OK\n\u2022 [A] 10:00:14.214 U SIP IMS SIP BYE: Call/Transaction Does Not Exist\n\u2022 [A] 10:00:14.230 D SIP IMS SIP BYE: Request Terminated\n\u2022 [A] 10:00:14.260 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 10:00:14.439 D SIP IMS SIP BYE: Request :: 503;text=\"03077.09044.A.005.408.228.0.0.00016.00000003 Media Bearer Lost\"\n\u2022 [B] 10:00:14.470 U SIP IMS SIP BYE: OK\n\u2022 [B] 10:00:15.078 D SIP IMS SIP INVITE: Request\n\u2022 [B] 10:00:15.117 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 10:00:17.131 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 10:00:17.196 D SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 10:00:17.340 U SIP IMS SIP INVITE: Ringing\n\u2022 [A] 10:00:17.478 D SIP IMS SIP INVITE: Ringing\n\u2022 [A] 10:00:38.385 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [B] 10:00:38.522 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [B] 10:00:47.433 U SIP IMS SIP INVITE: Busy Here\n\u2022 [A] 10:00:47.731 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 10:00:48.532 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 10:00:49.364 U SIP IMS SIP CANCEL: Request\n\u2022 [B] 10:00:49.429 U SIP IMS SIP INVITE: Busy Here\n\u2022 [A] 10:00:50.194 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 10:00:53.010 U SIP IMS SIP CANCEL: Request\n\u2022 [B] 10:00:53.437 U SIP IMS SIP INVITE: Busy Here",
     "flags": {
       "a_srvcc_or_mobility": false,
       "a_handover": false,
@@ -825,6 +934,7 @@
       "a_connection_release": true,
       "a_invite_fail": false,
       "a_not_found_404": false,
+      "a_gsm_measured": false,
       "b_srvcc_or_mobility": false,
       "b_handover": false,
       "b_reestablishment": false,
@@ -840,6 +950,7 @@
       "b_connection_release": true,
       "b_invite_fail": false,
       "b_not_found_404": false,
+      "b_gsm_measured": false,
       "excel_silence": false,
       "excel_low_rsrq": false,
       "excel_low_sinr": false,
@@ -874,7 +985,9 @@
       "10:00:47.433 U SIP IMS SIP INVITE: Busy Here",
       "10:00:49.429 U SIP IMS SIP INVITE: Busy Here",
       "10:00:53.437 U SIP IMS SIP INVITE: Busy Here"
-    ]
+    ],
+    "gsm_events_a": [],
+    "gsm_events_b": []
   },
   {
     "index": 9,
@@ -887,7 +1000,7 @@
     "primary_category": "Bad coverage",
     "root_cause": "\u2022 Failed under severe LTE coverage/quality (RSRP < \u2212120 dBm, low RSRQ/SINR).\n\u2022 Calling party sent SIP CANCEL before stable VoLTE setup.",
     "contributing": "\u2022 Low RSRP\n\u2022 low RSRQ/SINR\n\u2022 possible missing HO",
-    "key_evidence": "\u2022 [A] 15:52:31.707 U SIP IMS SIP INVITE: Request\n\u2022 [A] 15:52:32.200 U SIP IMS SIP INVITE: Request\n\u2022 [A] 15:52:32.383 D SIP IMS SIP INVITE: Trying\n\u2022 [B] 15:52:34.073 D SIP IMS SIP INVITE: Request\n\u2022 [B] 15:52:35.000 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:37.835 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:37.948 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:40.153 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 15:52:40.873 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 15:52:41.025 D RR Channel Release :: Normal event\n\u2022 [B] 15:52:41.537 D SIP IMS SIP CANCEL: Request :: 31,SIP;text=\"03100.09073.A.005.440.228.0.0.00088.00005481 RAR message timeout\"\n\u2022 [B] 15:52:41.569 U SIP IMS SIP CANCEL: OK\n\u2022 [B] 15:52:41.572 U SIP IMS SIP INVITE: Request Terminated\n\u2022 [A] 15:52:42.518 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 15:52:43.318 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 15:52:58.149 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)",
+    "key_evidence": "\u2022 [A] 15:52:31.707 U SIP IMS SIP INVITE: Request\n\u2022 [A] 15:52:32.200 U SIP IMS SIP INVITE: Request\n\u2022 [A] 15:52:32.383 D SIP IMS SIP INVITE: Trying\n\u2022 [A] 15:52:33.525 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640\n\u2022 [A] 15:52:34.544 U LTE-RRC GSM-MR measResultListGERAN ARFCN 52 dcs1800 GSM RSSI idx 13 (~-97 dBm), LTE PCell RSRP -121 dBm\n\u2022 [B] 15:52:34.734 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640\n\u2022 [B] 15:52:35.134 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 15:53:11.053 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640\n\u2022 [B] 15:52:34.780 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:34.841 D SIP IMS SIP INVITE: Request\n\u2022 [B] 15:52:35.000 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:37.835 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:37.948 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:40.153 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 15:52:40.873 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 15:52:41.025 D RR Channel Release :: Normal event\n\u2022 [B] 15:52:41.537 D SIP IMS SIP CANCEL: Request :: 31,SIP;text=\"03100.09073.A.005.440.228.0.0.00088.00005481 RAR message timeout\"\n\u2022 [B] 15:52:41.569 U SIP IMS SIP CANCEL: OK\n\u2022 [B] 15:52:41.572 U SIP IMS SIP INVITE: Request Terminated\n\u2022 [A] 15:52:42.518 U SIP IMS SIP CANCEL: Request",
     "solution": "\u2022 Coverage fill-in at fail lat/lon.\n\u2022 Ensure HO neighbours toward stronger cells.\n\u2022 Retest VoLTE setup after RF fix.",
     "call_mode_a": "VoLTE",
     "call_mode_b": "VoLTE",
@@ -917,6 +1030,7 @@
     "drop_fail_clock": "15:52:40.873",
     "drop_fail_label": "First Failed: A @ 15:52:40.873 \u2192 then B @ 15:52:41.537",
     "drop_fail_side_mark": "A",
+    "detailed_l3_evidence": "\u2022 [A] 15:52:31.707 U SIP IMS SIP INVITE: Request\n\u2022 [A] 15:52:32.200 U SIP IMS SIP INVITE: Request\n\u2022 [A] 15:52:32.383 D SIP IMS SIP INVITE: Trying\n\u2022 [A] 15:52:33.525 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640\n\u2022 [B] 15:52:34.073 D SIP IMS SIP INVITE: Request\n\u2022 [B] 15:52:34.076 D SIP IMS SIP INVITE: Request\n\u2022 [B] 15:52:34.131 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 15:52:34.544 U LTE-RRC GSM-MR measResultListGERAN ARFCN 52 dcs1800 GSM RSSI idx 13 (~-97 dBm), LTE PCell RSRP -121 dBm\n\u2022 [A] 15:52:34.592 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [B] 15:52:34.734 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640\n\u2022 [B] 15:52:34.780 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:34.841 D SIP IMS SIP INVITE: Request\n\u2022 [B] 15:52:35.000 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:35.134 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640\n\u2022 [B] 15:52:37.835 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:37.948 U SIP IMS SIP INVITE: Session Progress\n\u2022 [B] 15:52:40.153 U SIP IMS SIP INVITE: Session Progress\n\u2022 [A] 15:52:40.873 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 15:52:41.025 D RR Channel Release :: Normal event\n\u2022 [B] 15:52:41.537 D SIP IMS SIP CANCEL: Request :: 31,SIP;text=\"03100.09073.A.005.440.228.0.0.00088.00005481 RAR message timeout\"\n\u2022 [B] 15:52:41.569 U SIP IMS SIP CANCEL: OK\n\u2022 [B] 15:52:41.572 U SIP IMS SIP INVITE: Request Terminated\n\u2022 [A] 15:52:42.518 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 15:52:43.318 U SIP IMS SIP CANCEL: Request\n\u2022 [A] 15:52:58.149 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)\n\u2022 [B] 15:53:11.053 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640",
     "flags": {
       "a_srvcc_or_mobility": false,
       "a_handover": false,
@@ -933,6 +1047,7 @@
       "a_connection_release": true,
       "a_invite_fail": false,
       "a_not_found_404": false,
+      "a_gsm_measured": true,
       "b_srvcc_or_mobility": false,
       "b_handover": false,
       "b_reestablishment": false,
@@ -948,6 +1063,7 @@
       "b_connection_release": false,
       "b_invite_fail": false,
       "b_not_found_404": false,
+      "b_gsm_measured": true,
       "excel_silence": false,
       "excel_low_rsrq": true,
       "excel_low_sinr": true,
@@ -972,20 +1088,30 @@
       "15:52:58.400 U LTE-RRC DCCH-SecurityModeComplete"
     ],
     "events_b_tail": [
-      "15:52:34.010 D LTE-RRC DCCH-SecurityModeCommand",
-      "15:52:34.011 U LTE-RRC DCCH-SecurityModeComplete",
       "15:52:34.073 D SIP IMS SIP INVITE: Request",
       "15:52:34.076 D SIP IMS SIP INVITE: Request",
       "15:52:34.131 U SIP IMS SIP INVITE: Session Progress",
+      "15:52:34.734 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640",
       "15:52:34.780 U SIP IMS SIP INVITE: Session Progress",
       "15:52:34.841 D SIP IMS SIP INVITE: Request",
       "15:52:35.000 U SIP IMS SIP INVITE: Session Progress",
+      "15:52:35.134 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
       "15:52:37.835 U SIP IMS SIP INVITE: Session Progress",
       "15:52:37.948 U SIP IMS SIP INVITE: Session Progress",
       "15:52:40.153 U SIP IMS SIP INVITE: Session Progress",
       "15:52:41.537 D SIP IMS SIP CANCEL: Request :: 31,SIP;text=\"03100.09073.A.005.440.228.0.0.00088.00005481 RAR message timeout\"",
       "15:52:41.569 U SIP IMS SIP CANCEL: OK",
-      "15:52:41.572 U SIP IMS SIP INVITE: Request Terminated"
+      "15:52:41.572 U SIP IMS SIP INVITE: Request Terminated",
+      "15:53:11.053 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640"
+    ],
+    "gsm_events_a": [
+      "15:52:33.525 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640",
+      "15:52:34.544 U LTE-RRC GSM-MR measResultListGERAN ARFCN 52 dcs1800 GSM RSSI idx 13 (~-97 dBm), LTE PCell RSRP -121 dBm"
+    ],
+    "gsm_events_b": [
+      "15:52:34.734 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640",
+      "15:52:35.134 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640",
+      "15:53:11.053 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640"
     ]
   }
 ]
