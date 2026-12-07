@@ -493,10 +493,51 @@ def _web_version(html_text: str) -> str:
     return match.group(1)
 
 
+def write_volte_drops() -> Path:
+    """Drop/Fail cards for the web page: full RCA and A|B L3, same rules as the PPT."""
+    from build_summary_ppt import (
+        _ab_timeline,
+        _drop_mark_window,
+        _finding_l3_lines,
+        _is_call_drop_line,
+        _l3_observation,
+        _ppt_root_full,
+        _solution_lines_full,
+    )
+
+    findings = json.loads((ROOT / "output" / "volte_rca_findings.json").read_text())
+    cards = []
+    for finding in findings:
+        window = _drop_mark_window(finding)
+        rows = []
+        for side, text in _ab_timeline(_finding_l3_lines(finding)):
+            rows.append({
+                "side": side,
+                "text": text,
+                "drop": bool(_is_call_drop_line(text, window)),
+            })
+        cards.append({
+            "session": str(finding.get("session_id_a") or ""),
+            "status": finding.get("call_status") or "",
+            "time": finding.get("time") or "",
+            "category": finding.get("primary_category") or "",
+            "label": finding.get("drop_fail_label") or "",
+            "lat": finding.get("lat"),
+            "lon": finding.get("lon"),
+            "note": _l3_observation(finding),
+            "root": _ppt_root_full(str(finding.get("root_cause") or "")),
+            "solution": "\n".join(_solution_lines_full(str(finding.get("solution") or ""))),
+            "rows": rows,
+        })
+    dest = WEB_DIR / "volte_drops.js"
+    dest.write_text("const VOLTE_DROPS = " + json.dumps(cards, ensure_ascii=False) + ";\n")
+    print(f"Wrote {dest} ({len(cards)} Drop/Fail calls)", flush=True)
+    return dest
+
+
 def package_web() -> Path:
     """One download named with the version in the page title."""
-    from generate_excel_report import OUTPUT_DIR
-
+    OUTPUT_DIR = ROOT / "output"
     html_text = (WEB_DIR / "index.html").read_text()
     version = _web_version(html_text)
     marker = f"v{version}"
@@ -520,6 +561,12 @@ def package_web() -> Path:
             '<script src="feeder_swaps.js"></script>',
             "<script>\n" + feeder.read_text() + "</script>",
         )
+    drops = WEB_DIR / "volte_drops.js"
+    if drops.exists():
+        page = page.replace(
+            '<script src="volte_drops.js"></script>',
+            "<script>\n" + drops.read_text() + "</script>",
+        )
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     dest = OUTPUT_DIR / f"Bogura_DriveTest_Web_v{version}.zip"
     inner = f"Bogura_DriveTest_Web_v{version}.html"
@@ -531,8 +578,12 @@ def package_web() -> Path:
 
 if __name__ == "__main__":
     if "--package" in sys.argv:
+        write_volte_drops()
         add_cell_params()
         add_site_pies()
+        package_web()
+    elif "--drops" in sys.argv:
+        write_volte_drops()
         package_web()
     elif "--active-only" in sys.argv:
         build_active_only()
