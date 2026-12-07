@@ -15,7 +15,7 @@ import zipfile
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
-from xml.etree import ElementTree as ET
+from lxml import etree
 
 from PIL import Image
 from pptx import Presentation
@@ -32,7 +32,8 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.25"
+SUMMARY_VERSION = "2.26"
+_TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
@@ -405,14 +406,118 @@ def _text(slide, left, top, width, height, text: str, size: int, color: RGBColor
 
 def _footer(slide, page: int, pages: int) -> None:
     _text(
-        slide, Inches(0.4), Inches(7.18), Inches(10), Inches(0.24),
+        slide, Inches(0.4), Inches(7.18), Inches(3.2), Inches(0.24),
         "Bogura drive test",
         12, MUTED,
     )
+    # Hyperlink back to Contents on every slide
+    if _TOC_SLIDE is not None:
+        back = _text(
+            slide, Inches(5.4), Inches(7.18), Inches(2.4), Inches(0.24),
+            "◂ Contents",
+            12, LINK, True, align=PP_ALIGN.CENTER,
+        )
+        for paragraph in back.text_frame.paragraphs:
+            for run in paragraph.runs:
+                run.font.underline = True
+        back.click_action.target_slide = _TOC_SLIDE
     _text(
         slide, Inches(11.4), Inches(7.18), Inches(1.5), Inches(0.24),
         f"{page}  /  {pages}", 12, MUTED, align=PP_ALIGN.RIGHT,
     )
+
+
+def _section_backdrop(path: Path) -> Path:
+    """Soft blue/peach swirl backdrop matching the section-divider template."""
+    path = Path(path)
+    if path.exists():
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    w, h = 1920, 1080
+    img = Image.new("RGB", (w, h), (255, 255, 255))
+    from PIL import ImageDraw
+
+    draw = ImageDraw.Draw(img, "RGBA")
+    cx, cy = w // 2, h // 2
+    # Concentric soft arcs — light blue then peach
+    for i, (color, width) in enumerate(
+        (
+            ((180, 210, 235, 70), 18),
+            ((255, 210, 180, 55), 14),
+            ((160, 200, 230, 60), 12),
+            ((255, 200, 170, 45), 10),
+            ((190, 220, 240, 50), 8),
+        )
+    ):
+        for r in range(120 + i * 40, 900, 70):
+            bbox = [cx - r, cy - r - 40, cx + r, cy + r + 40]
+            start = 20 + i * 15
+            end = start + 140
+            draw.arc(bbox, start=start, end=end, fill=color, width=width)
+            draw.arc(bbox, start=start + 180, end=end + 180, fill=color, width=width)
+    img.save(path, optimize=True)
+    return path
+
+
+def _add_push_transition(slide) -> None:
+    """Apply a Push transition (≈1s) like the template divider slide."""
+    sld = slide._element
+    # Remove any existing transition
+    for child in list(sld):
+        if child.tag.endswith("transition"):
+            sld.remove(child)
+    ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
+    tr = etree.Element(f"{{{ns}}}transition")
+    tr.set("spd", "med")
+    tr.set("advClick", "1")
+    push = etree.SubElement(tr, f"{{{ns}}}push")
+    push.set("dir", "l")
+    # Insert after cSld
+    cSld = None
+    for child in sld:
+        if child.tag.endswith("cSld"):
+            cSld = child
+            break
+    if cSld is not None:
+        idx = list(sld).index(cSld) + 1
+        sld.insert(idx, tr)
+    else:
+        sld.append(tr)
+
+
+def _section_divider(prs: Presentation, title: str, page: int, pages: int):
+    """Centered section title card before a new content block."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
+    backdrop = _section_backdrop(PLOTS / "ppt_section_backdrop.png")
+    slide.shapes.add_picture(str(backdrop), 0, 0, prs.slide_width, prs.slide_height)
+
+    # Centered navy rounded title plate
+    box_w, box_h = Inches(7.2), Inches(1.35)
+    left = (prs.slide_width - box_w) // 2
+    top = (prs.slide_height - box_h) // 2 - Inches(0.15)
+    plate = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top, box_w, box_h)
+    plate.fill.solid()
+    plate.fill.fore_color.rgb = NAVY
+    plate.line.fill.background()
+    try:
+        plate.adjustments[0] = 0.12
+    except Exception:
+        pass
+    tf = plate.text_frame
+    tf.word_wrap = True
+    tf.auto_size = None
+    try:
+        tf._txBody.bodyPr.set("anchor", "ctr")
+    except Exception:
+        pass
+    p = tf.paragraphs[0]
+    p.alignment = PP_ALIGN.CENTER
+    _set_run(p.add_run(), title, 32, WHITE, True)
+
+    _footer(slide, page, pages)
+    _add_push_transition(slide)
+    return slide
 
 
 def _drive_stats() -> dict:
@@ -2005,13 +2110,16 @@ def build() -> Path:
     if missing:
         raise SystemExit("Missing example data: " + ", ".join(missing))
 
+    global _TOC_SLIDE
     example_count = sum(len(group["items"]) for group in groups)
     kpi_rest = [spec for spec in KPI_SLIDES if spec["title"] != "RSRP"]
     findings = _load_volte_findings()
     feeder_n = len(_feeder_payload())
-    # TOC + Overview(5) + bad-spot examples + feeder overview+sites + drop/fail + L3 data + L3 volte(3) + annex(7)
+    section_dividers = 7  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, Annex
+    # TOC + section cards + Overview(5) + bad-spot examples + feeder + drop/fail + L3 data + L3 volte(3) + annex(7)
     pages = (
         1
+        + section_dividers
         + 1 + 1 + 1 + len(kpi_rest)
         + example_count
         + 1 + feeder_n
@@ -2026,15 +2134,16 @@ def build() -> Path:
     prs.slide_height = Inches(7.5)
     prs.core_properties.title = f"Bogura Drive Test Summary v{SUMMARY_VERSION}"
     prs.core_properties.subject = (
-        "Contents, Overview, Active bad spots, feeder swap, Call Drop/Fail RCA, L3 Data & VoLTE"
+        "Contents, section cards, Overview, Active bad spots, feeder, Call Drop/Fail, L3 Data & VoLTE"
     )
     page = 1
     toc_slide = _toc_blank(prs, page, pages)
+    _TOC_SLIDE = toc_slide
     page += 1
 
-    overview_first = None
+    overview_card = _section_divider(prs, "Overview", page, pages)
+    page += 1
     _intro(prs, page, pages, stats)
-    overview_first = prs.slides[-1]
     page += 1
     _bad_summary(prs, page, pages, groups)
     page += 1
@@ -2044,28 +2153,34 @@ def build() -> Path:
         _kpi(prs, spec, page, pages)
         page += 1
 
-    badspot_first = None
+    badspot_card = _section_divider(prs, "Bad Spot Analysis", page, pages)
+    page += 1
     for group in groups:
         for ordinal, item in enumerate(group["items"], start=1):
             _example(prs, group, item, rows[(group["mode"], item["n"])], ordinal, page, pages)
-            if badspot_first is None:
-                badspot_first = prs.slides[-1]
             page += 1
 
-    feeder_first, page = _feeder_section(prs, page, pages)
+    feeder_card = _section_divider(prs, "Feeder Swap", page, pages)
+    page += 1
+    _feeder_first, page = _feeder_section(prs, page, pages)
 
-    drop_first = None
+    drop_card = _section_divider(prs, "Call Dropped and Failed Analysis", page, pages)
+    page += 1
     for ordinal, finding in enumerate(findings, start=1):
         _drop_fail_slide(prs, finding, ordinal, len(findings), page, pages)
-        if drop_first is None:
-            drop_first = prs.slides[-1]
         page += 1
 
-    l3_data_slide = _l3_data_slide(prs, page, pages)
+    l3_data_card = _section_divider(prs, "Layer 3 message Analysis for Data", page, pages)
+    page += 1
+    _l3_data_slide(prs, page, pages)
     page += 1
 
-    l3_volte_first, page = _l3_volte_slides(prs, page, pages)
+    l3_volte_card = _section_divider(prs, "Layer 3 message Analysis for Volte Call", page, pages)
+    page += 1
+    _l3_volte_first, page = _l3_volte_slides(prs, page, pages)
 
+    annex_card = _section_divider(prs, "Annex", page, pages)
+    page += 1
     _annex(prs, page, pages)
     page += 1
     _annex_off_angle(prs, page, pages)
@@ -2083,41 +2198,67 @@ def build() -> Path:
     if page - 1 != pages:
         raise SystemExit(f"Page count {page - 1} does not match {pages}")
 
+    # Contents jumps to each section card (divider), not the first content slide.
     _finish_toc(
         toc_slide,
         [
             (
                 "Overview",
-                "Campaign intro, bad-spot summary, executive KPIs, RSRQ and SINR (5 slides).",
-                overview_first,
+                "Campaign intro, bad-spot summary, executive KPIs, RSRQ and SINR.",
+                overview_card,
             ),
             (
                 "Bad Spot analysis",
-                "Active top examples — Azimuth → Tilt → 4th sector → New sites (On site EP Check: see Annex / Excel).",
-                badspot_first,
+                "Active top examples — Azimuth → Tilt → 4th sector → New sites.",
+                badspot_card,
             ),
             (
                 "Feeder swap",
                 f"Overview, then one map per site ({feeder_n} sites).",
-                feeder_first,
+                feeder_card,
             ),
             (
                 "Call Dropped and Failed Analysis",
                 f"Every Dropped/Failed VoLTE call — one slide each ({len(findings)} calls).",
-                drop_first,
+                drop_card,
             ),
             (
                 "Layer 3 message Analysis for Data",
                 "Robi vs GP L3 parameter Summary (Idle / Mobility / Frame / …).",
-                l3_data_slide,
+                l3_data_card,
             ),
             (
                 "Layer 3 message Analysis for Volte Call",
                 "Robi vs Best (BL) CST scorecard, suggestions, and call-flow ladders.",
-                l3_volte_first,
+                l3_volte_card,
             ),
         ],
     )
+    # Re-stamp Contents back-links now that every slide exists (covers early slides
+    # that were built before _TOC_SLIDE was fully wired into click targets).
+    for slide in prs.slides:
+        # Skip re-adding if already present; _footer already linked when _TOC_SLIDE set.
+        # TOC itself needs no back link.
+        if slide is toc_slide:
+            continue
+        has_back = False
+        for shape in slide.shapes:
+            if shape.has_text_frame and "◂ Contents" in (shape.text_frame.text or ""):
+                has_back = True
+                try:
+                    shape.click_action.target_slide = toc_slide
+                except Exception:
+                    pass
+                break
+        if not has_back:
+            back = _text(
+                slide, Inches(5.4), Inches(7.18), Inches(2.4), Inches(0.24),
+                "◂ Contents", 12, LINK, True, align=PP_ALIGN.CENTER,
+            )
+            for paragraph in back.text_frame.paragraphs:
+                for run in paragraph.runs:
+                    run.font.underline = True
+            back.click_action.target_slide = toc_slide
 
     OUTPUT.mkdir(parents=True, exist_ok=True)
     prs.save(DEST)
