@@ -321,17 +321,16 @@ def build_chrono_evidence(
         seen_line.add(text)
         dedup.append((sec, text))
     rows = dedup
-    # Keep a window around the call clear: last `limit` after sort is fine for short calls;
-    # for long lists keep first invite + last clears by taking evenly from start/end.
+    # Trim long lists WITHOUT breaking time order (earliest first).
     if len(rows) <= limit:
         picked = [t for _, t in rows]
     else:
-        # Prefer GSM measure + MobilityFromEUTRA + drop/fail clear lines when trimming
-        priority = [
-            r for r in rows
-            if classify_l3_line(r[1]) in ("gsm", "drop")
+        important = {
+            t
+            for _, t in rows
+            if classify_l3_line(t) in ("gsm", "drop")
             or any(
-                k in r[1]
+                k in t
                 for k in (
                     "MobilityFromEUTRA",
                     "targetRAT",
@@ -340,19 +339,46 @@ def build_chrono_evidence(
                     "Disconnect",
                     "Channel Release",
                     "ConnectionRelease",
+                    "INVITE",
                 )
             )
-        ]
+        }
         head = rows[:3]
         tail = rows[-(limit - 3) :]
-        seen = set()
-        picked = []
-        for _, t in head + priority + tail:
-            if t not in seen:
-                seen.add(t)
-                picked.append(t)
-            if len(picked) >= limit:
-                break
+        mid = [r for r in rows if r[1] in important]
+        seen: set[str] = set()
+        merged: list[tuple[float, str]] = []
+        for sec, t in sorted(head + mid + tail, key=lambda x: x[0]):
+            if t in seen:
+                continue
+            seen.add(t)
+            merged.append((sec, t))
+        if len(merged) > limit:
+            # Keep chronological: first few + all important still in list + last few
+            must = [r for r in merged if r[1] in important]
+            rest = [r for r in merged if r[1] not in important]
+            budget = max(0, limit - len(must))
+            head_n = budget // 2
+            tail_n = budget - head_n
+            selected = rest[:head_n] + must + (rest[-tail_n:] if tail_n else [])
+            selected.sort(key=lambda x: x[0])
+            # If still too many, keep earliest + latest (never drop the end clears)
+            if len(selected) > limit:
+                hn = max(3, limit // 3)
+                tn = limit - hn
+                selected = selected[:hn] + selected[-tn:]
+                # unique, time order
+                seen2: set[str] = set()
+                uniq: list[tuple[float, str]] = []
+                for sec, t in selected:
+                    if t in seen2:
+                        continue
+                    seen2.add(t)
+                    uniq.append((sec, t))
+                uniq.sort(key=lambda x: x[0])
+                selected = uniq[:limit]
+            merged = selected
+        picked = [t for _, t in merged]
     return "\n".join(f"• {p}" for p in picked) if picked else "• See L3 A/B files"
 
 
@@ -365,7 +391,7 @@ def classify_l3_line(line: str) -> str:
     """Classify one Key L3 evidence line for colouring.
 
     Returns:
-      - ``gsm``  — 2G/GERAN measure (box + non-red colour)
+      - ``gsm``  — 2G/GERAN measure (non-red colour; no box)
       - ``drop`` — call drop/fail clear event (red)
       - ``normal`` — other signalling
     """

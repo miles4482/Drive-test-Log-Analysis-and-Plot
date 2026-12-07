@@ -32,14 +32,13 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.28"
+SUMMARY_VERSION = "2.29"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.34"
+EXCEL_VERSION = "2.35"
 DROP_RED = RGBColor(0xC0, 0x39, 0x2B)
-GSM_BOX = RGBColor(0xD5, 0xEF, 0xF7)
 GSM_INK = RGBColor(0x0B, 0x5F, 0x78)
 VOLTE_FINDINGS = OUTPUT / "volte_rca_findings.json"
 L3_REPORT = OUTPUT / "L3_REPORT_FOR_BOGRA_v8.xlsx"
@@ -1697,25 +1696,31 @@ def _l3_line_kind(line: str) -> str:
 
 
 def _pick_l3_summary_lines(evidence: str, max_lines: int = 10) -> list[str]:
-    """Prefer 2G-measure + drop/fail lines for the RCA summary panel.
-
-    Always keep Drop/Fail (red) lines visible — do not let many GSM lines crowd them out.
-    """
+    """Keep Key L3 summary in time order (earliest first). Colour only — never regroup."""
     lines = [ln.strip() for ln in str(evidence or "").split("\n") if ln.strip()]
     if len(lines) <= max_lines:
         return lines
-    gsm = [ln for ln in lines if _l3_line_kind(ln) == "gsm"]
-    drop = [ln for ln in lines if _l3_line_kind(ln) == "drop"]
-    other = [ln for ln in lines if _l3_line_kind(ln) == "normal"]
-    # Reserve slots for every drop line (capped), then fill with GSM, then other.
-    drop_keep = drop[: max(3, min(5, max_lines // 2))]
-    remain = max_lines - 1 - len(drop_keep)
-    gsm_keep = gsm[: max(0, remain - 1)]
-    other_keep = other[: max(0, remain - len(gsm_keep))]
+    # Evidence is already chronological; take a head+tail window still in time order.
+    head_n = max(3, max_lines // 3)
+    tail_n = max_lines - 1 - head_n
+    head = lines[:head_n]
+    tail = lines[-tail_n:] if tail_n > 0 else []
+    seen: set[str] = set()
     picked: list[str] = []
-    for ln in gsm_keep + drop_keep + other_keep:
-        if ln not in picked:
-            picked.append(ln)
+    for ln in head + tail:
+        if ln in seen:
+            continue
+        seen.add(ln)
+        picked.append(ln)
+    # Re-sort by embedded clock so head+tail merge never breaks time order
+    def _clock_key(ln: str) -> float:
+        m = re.search(r"(\d{2}:\d{2}:\d{2}\.\d+)", ln)
+        if not m:
+            return 0.0
+        hh, mm, rest = m.group(1).split(":")
+        return int(hh) * 3600 + int(mm) * 60 + float(rest)
+
+    picked.sort(key=_clock_key)
     if len(lines) > len(picked):
         picked.append("• … (full L3 on slide 2/2)")
     return picked[:max_lines]
@@ -1731,44 +1736,42 @@ def _draw_colored_l3_lines(
     *,
     size: int = 9,
     line_h: float = 0.22,
+    max_chars: int = 92,
 ) -> float:
-    """Draw Key L3 lines: red = drop/fail, teal boxed = 2G measure. Returns next y."""
+    """Draw Key L3 lines in given order: red = drop/fail, teal text = 2G (no boxes)."""
     y = top
     for ln in lines:
         if y + line_h > max_bottom:
             _text(slide, Inches(left), Inches(y), Inches(width), Inches(0.20), "• …", size, MUTED)
             return y + 0.20
         kind = _l3_line_kind(ln)
-        # Truncate very long lines so they stay readable in the panel
-        text = ln if len(ln) <= 118 else (ln[:115].rstrip() + "…")
+        # Hard-truncate so word-wrap cannot spill into the next L3 line
+        text = ln if len(ln) <= max_chars else (ln[: max_chars - 1].rstrip() + "…")
         if kind == "gsm":
-            _box(slide, Inches(left), Inches(y), Inches(width), Inches(line_h - 0.02), GSM_BOX, TEAL)
-            _text(
-                slide, Inches(left + 0.04), Inches(y + 0.01), Inches(width - 0.08), Inches(line_h - 0.04),
-                text, size, GSM_INK, True,
-            )
+            color, bold = GSM_INK, True
         elif kind == "drop":
-            _text(
-                slide, Inches(left), Inches(y), Inches(width), Inches(line_h - 0.02),
-                text, size, DROP_RED, True,
-            )
+            color, bold = DROP_RED, True
         else:
-            _text(
-                slide, Inches(left), Inches(y), Inches(width), Inches(line_h - 0.02),
-                text, size, INK,
-            )
+            color, bold = INK, False
+        shape = _text(
+            slide, Inches(left), Inches(y), Inches(width), Inches(line_h - 0.02),
+            text, size, color, bold,
+        )
+        try:
+            shape.text_frame.word_wrap = False
+        except Exception:
+            pass
         y += line_h
     return y
 
 
 def _l3_color_legend(slide, left: float, top: float, width: float) -> None:
-    """Small legend: red = drop/fail, teal box = 2G measure."""
+    """Legend: red = drop/fail, teal text = 2G measure (no boxes)."""
     _text(slide, Inches(left), Inches(top), Inches(width), Inches(0.18), "L3 colour", 10, MUTED, True)
     _text(slide, Inches(left), Inches(top + 0.18), Inches(width * 0.48), Inches(0.20), "● Drop / Fail (red)", 10, DROP_RED, True)
-    _box(slide, Inches(left + width * 0.48), Inches(top + 0.18), Inches(width * 0.50), Inches(0.20), GSM_BOX, TEAL)
     _text(
-        slide, Inches(left + width * 0.48 + 0.04), Inches(top + 0.18), Inches(width * 0.48), Inches(0.20),
-        "2G measure (box)", 10, GSM_INK, True,
+        slide, Inches(left + width * 0.48), Inches(top + 0.18), Inches(width * 0.50), Inches(0.20),
+        "● 2G measure (teal)", 10, GSM_INK, True,
     )
 
 
@@ -1851,10 +1854,18 @@ def _drop_fail_slide(prs: Presentation, finding: dict, ordinal: int, total: int,
     return slide
 
 
+def _clock_sort_key(ln: str) -> float:
+    m = re.search(r"(\d{2}:\d{2}:\d{2}\.\d+)", ln)
+    if not m:
+        return 0.0
+    hh, mm, rest = m.group(1).split(":")
+    return int(hh) * 3600 + int(mm) * 60 + float(rest)
+
+
 def _drop_fail_l3_detail_slide(
     prs: Presentation, finding: dict, ordinal: int, total: int, page: int, pages: int
 ):
-    """Drop/Fail slide 2 of 2: detailed L3 with red drop/fail + teal boxed 2G measure."""
+    """Drop/Fail slide 2 of 2: detailed L3 in time order; red drop/fail, teal 2G (no boxes)."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     status = str(finding.get("call_status") or "Call")
     accent = ORANGE if status.lower().startswith("drop") else DROP_RED
@@ -1878,6 +1889,7 @@ def _drop_fail_l3_detail_slide(
     for side, evs in (("A", gsm_a), ("B", gsm_b)):
         for e in evs:
             gsm_lines.append(f"• [{side}] {e}")
+    gsm_lines.sort(key=_clock_sort_key)
 
     _box(slide, Inches(0.22), Inches(0.64), Inches(8.15), Inches(6.35), WHITE, LINE)
     _text(
@@ -1887,12 +1899,23 @@ def _drop_fail_l3_detail_slide(
     )
     _l3_color_legend(slide, 5.9, 0.68, 2.35)
     det_lines = [ln for ln in detail.split("\n") if ln.strip()]
+    det_lines.sort(key=_clock_sort_key)  # enforce earliest-first
     max_det = 26
     if len(det_lines) > max_det:
-        # Keep gsm + drop lines preferentially
-        pri = [ln for ln in det_lines if _l3_line_kind(ln) in ("gsm", "drop")]
-        oth = [ln for ln in det_lines if ln not in pri]
-        det_lines = (pri + oth)[: max_det - 1] + ["• …"]
+        # Head + tail only — never regroup by colour (keeps time order)
+        head_n = max_det // 2
+        tail_n = max_det - 1 - head_n
+        head = det_lines[:head_n]
+        tail = det_lines[-tail_n:]
+        seen: set[str] = set()
+        trimmed: list[str] = []
+        for ln in head + tail:
+            if ln in seen:
+                continue
+            seen.add(ln)
+            trimmed.append(ln)
+        trimmed.sort(key=_clock_sort_key)
+        det_lines = trimmed + ["• …"]
     _draw_colored_l3_lines(
         slide, det_lines, 0.35, 1.05, 7.85, max_bottom=6.85, size=9, line_h=0.21,
     )
@@ -1915,7 +1938,7 @@ def _drop_fail_l3_detail_slide(
     _box(slide, Inches(8.55), Inches(3.15), Inches(4.55), Inches(3.84), WHITE, LINE)
     _text(
         slide, Inches(8.68), Inches(3.23), Inches(4.3), Inches(0.24),
-        "GSM / GERAN measure L3 (boxed)",
+        "GSM / GERAN measure L3 (time order)",
         12, accent, True,
     )
     if not gsm_lines:
