@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import queue
 import sys
 import threading
@@ -37,7 +38,53 @@ def main_cli(root: str) -> None:
     run_campaign(Path(root))
 
 
+def _prepare_windows() -> None:
+    """Point Windows at the Tcl/Tk files shipped with the installer."""
+    if sys.platform != "win32":
+        return
+    inst = Path(__file__).resolve().parents[2]
+    pkgs = inst / "pkgs"
+    for folder in (pkgs, inst, inst / "Python"):
+        if not folder.is_dir():
+            continue
+        if hasattr(os, "add_dll_directory"):
+            try:
+                os.add_dll_directory(str(folder))
+            except OSError:
+                pass
+        os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
+    tcl = inst / "lib" / "tcl8.6"
+    tk = inst / "lib" / "tk8.6"
+    if tcl.is_dir():
+        os.environ["TCL_LIBRARY"] = str(tcl)
+    if tk.is_dir():
+        os.environ["TK_LIBRARY"] = str(tk)
+
+
+def _write_crash(exc: BaseException) -> None:
+    text = "".join(traceback.format_exception(exc))
+    targets = [Path.home() / "DriveTestAI-error.log"]
+    try:
+        targets.append(Path(__file__).resolve().parents[2] / "DriveTestAI-error.log")
+    except IndexError:
+        pass
+    for path in targets:
+        try:
+            path.write_text(text, encoding="utf-8")
+        except OSError:
+            continue
+
+
 def main_window() -> None:
+    try:
+        _prepare_windows()
+        _open_window()
+    except Exception as exc:
+        _write_crash(exc)
+        raise
+
+
+def _open_window() -> None:
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 

@@ -1,13 +1,12 @@
 Drive Test AI
 ==============
 
-On Windows, double-click build_exe.bat. It writes dist\DriveTestAI.exe.
-This computer is Linux, so the exe is built on your Windows PC.
+Install DriveTestAI-Setup.exe on Windows. It does not need a separate Python
+install. After setup, open Drive Test AI from the Start menu.
 
-1. Run DriveTestAI.exe.
-2. Choose the folder where you keep the logs. Press "Create folders" if the
+1. Choose the folder where you keep the logs. Press "Create folders" if the
    names are not there yet.
-3. Put the files in these folders:
+2. Put the files in these folders:
 
    idle                  idle-mode log
    active                active-mode log
@@ -17,7 +16,7 @@ This computer is Linux, so the exe is built on your Windows PC.
    Drop and failed call  the drop/fail workbook (.xlsx)
                          columns: Call Status, Session Id A, Session Id B
 
-4. Press Run.
+3. Press Run.
 
 The tool writes, inside that same folder:
 

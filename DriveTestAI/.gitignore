@@ -1,4 +1,7 @@
 build/
 dist/
+pynsist_pkgs/
+lib/
+wheels/
 __pycache__/
 *.spec.bak
