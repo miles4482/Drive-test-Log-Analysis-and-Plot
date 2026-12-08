@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bogura Drive Test Web v2.41</title>
+<title>Bogura Drive Test Web v2.14</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   html, body { margin: 0; height: 100%; font-family: "Segoe UI", Calibri, sans-serif; color: #1a1a1a; }
-  #app { position: relative; display: flex; flex-direction: column; height: 100%; }
+  #app { display: flex; flex-direction: column; height: 100%; }
   header {
     display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
     padding: 4px 10px; background: #1b4f72; color: #fff;
@@ -101,36 +101,12 @@
   .bad-spot-copy { margin-top: 12px; }
   .bad-spot-copy h2, .bad-spot-copy h3 { margin: 10px 0 4px; font-size: 13px; }
   .bad-spot-copy p { margin: 0; white-space: normal; line-height: 1.35; }
-  #drop-panel {
-    position: absolute; z-index: 40; top: 36px; right: 8px; bottom: 8px; width: min(560px, calc(100% - 16px));
-    background: #fff; color: #1a1a1a; border: 1px solid #1b4f72;
-    box-shadow: 0 2px 10px rgba(0,0,0,.28); display: flex; flex-direction: column;
-    font-size: 12px;
-  }
-  #drop-panel[hidden] { display: none; }
-  #drop-panel .drop-head {
-    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
-    background: #1b4f72; color: #fff; font-weight: 650;
-  }
-  #drop-panel .drop-head button {
-    margin-left: auto; background: transparent; color: #fff; border: 0; cursor: pointer; font: inherit;
-  }
-  #drop-panel select { margin: 6px 8px; font: inherit; }
-  #drop-body { overflow: auto; padding: 0 8px 10px; }
-  #drop-body h2 { margin: 8px 0 4px; font-size: 13px; color: #1b4f72; }
-  #drop-body .note { background: #f4d03f; padding: 6px 8px; line-height: 1.35; white-space: pre-wrap; }
-  #drop-body .block { white-space: pre-wrap; line-height: 1.35; margin: 0 0 6px; }
-  #drop-l3 { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid #1b4f72; }
-  #drop-l3 .col-h { background: #1b4f72; color: #fff; padding: 3px 6px; font-weight: 650; }
-  .l3-line { padding: 1px 4px; min-height: 1.15em; border-bottom: 1px solid #eef2f5; font-size: 11px; line-height: 1.25; }
-  .l3-line.drop { background: #fdedec; color: #c0392b; font-weight: 700; outline: 2px solid #c0392b; outline-offset: -2px; }
-  .l3-line.gsm { color: #0b5f78; font-weight: 650; }
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <h1>Bogura coverage v2.41</h1>
+    <h1>Bogura coverage v2.14</h1>
     <label>Windows
       <select id="split">
         <option value="1" selected>1</option>
@@ -141,21 +117,14 @@
     </label>
     <button type="button" id="info">Info</button>
     <button type="button" id="feeder">Feeder</button>
-    <button type="button" id="drops">Drop/Fail</button>
     <span id="status">Click a spot to mark it in every window. Info shows one table.</span>
   </header>
   <div id="stage" class="n1"></div>
-  <aside id="drop-panel" hidden>
-    <div class="drop-head">Call Drop / Fail <button type="button" id="drop-close">Close</button></div>
-    <select id="drop-pick"></select>
-    <div id="drop-body"></div>
-  </aside>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="coverage_data.js"></script>
 <script src="bad_spot_descriptions.js"></script>
 <script src="feeder_swaps.js"></script>
-<script src="volte_drops.js"></script>
 <script>
 const RSRP_COLORS = ["#008000", "#00FF00", "#FFFF00", "#FF6666", "#FF0000"];
 const RSRP_LABELS = ["-95 to 0", "-110 to -95", "-115 to -110", "-120 to -115", "-150 to -120"];
@@ -1442,73 +1411,11 @@ window.addEventListener("resize", function () {
   views.forEach(function (view) { view.map.invalidateSize(); });
 });
 
-function renderDrop(card) {
-  const body = document.getElementById("drop-body");
-  const rows = card.rows || [];
-  let l3 = '<div id="drop-l3"><div class="col-h">A party</div><div class="col-h">B party</div>';
-  rows.forEach(function (row) {
-    const cls = row.drop ? "l3-line drop" : ( /GSM|GERAN|eventB2|RXLEV/i.test(row.text) ? "l3-line gsm" : "l3-line");
-    const cell = '<div class="' + cls + '">' + row.text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</div>";
-    const blank = '<div class="l3-line"></div>';
-    l3 += row.side === "B" ? blank + cell : cell + blank;
-  });
-  l3 += "</div>";
-  function esc(text) {
-    return String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  }
-  body.innerHTML =
-    "<p><b>" + esc(card.status) + "</b> · Session " + esc(card.session) + "<br>" +
-    esc(card.time) + "<br>" + esc(card.category) + "<br>" + esc(card.label) + "</p>" +
-    '<p class="note">' + esc(card.note) + "</p>" +
-    "<h2>Root cause</h2><p class=\"block\">" + esc(card.root) + "</p>" +
-    "<h2>Solution</h2><p class=\"block\">" + esc(card.solution) + "</p>" +
-    "<h2>L3 in time order</h2>" + l3;
-  if (views[0] && Number.isFinite(Number(card.lat)) && Number.isFinite(Number(card.lon))) {
-    views[0].map.setView([Number(card.lat), Number(card.lon)], 16);
-  }
-}
-
-function setupDrops() {
-  const button = document.getElementById("drops");
-  const panel = document.getElementById("drop-panel");
-  const pick = document.getElementById("drop-pick");
-  if (!button || typeof VOLTE_DROPS === "undefined") return;
-  VOLTE_DROPS.forEach(function (card, index) {
-    const option = document.createElement("option");
-    option.value = String(index);
-    option.textContent = (index + 1) + ". " + card.status + " · " + card.session;
-    pick.appendChild(option);
-  });
-  button.addEventListener("click", function () {
-    const open = panel.hasAttribute("hidden");
-    if (open) panel.removeAttribute("hidden");
-    else panel.setAttribute("hidden", "");
-    button.classList.toggle("on", open);
-    if (open) renderDrop(VOLTE_DROPS[Number(pick.value) || 0]);
-  });
-  document.getElementById("drop-close").addEventListener("click", function () {
-    panel.setAttribute("hidden", "");
-    button.classList.remove("on");
-  });
-  pick.addEventListener("change", function () {
-    renderDrop(VOLTE_DROPS[Number(pick.value) || 0]);
-  });
-  if (location.hash === "#drops" || location.hash.indexOf("#drop=") === 0) {
-    const index = location.hash.indexOf("#drop=") === 0 ? Number(location.hash.slice(6)) - 1 : 0;
-    if (index >= 0 && index < VOLTE_DROPS.length) pick.value = String(index);
-    panel.removeAttribute("hidden");
-    button.classList.add("on");
-    renderDrop(VOLTE_DROPS[Number(pick.value) || 0]);
-  }
-}
-
 if (typeof COVERAGE === "undefined") {
   document.getElementById("status").textContent = "Coverage data was not found beside this page";
   setSplit(1);
-  setupDrops();
 } else {
   setSplit(1);
-  setupDrops();
   requestAnimationFrame(function () {
     views[0].map.invalidateSize();
     views[0].draw();
