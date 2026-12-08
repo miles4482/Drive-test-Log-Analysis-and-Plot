@@ -1,8 +1,9 @@
 Drive Test AI
 ==============
 
-Install DriveTestAI-Setup.exe on Windows. It does not need a separate Python
-install. After setup, open Drive Test AI from the Start menu.
+Download DriveTestAI-Setup.zip, unzip it, then double-click DriveTestAI-Setup.exe.
+It does not need a separate Python install. After setup, open Drive Test AI
+from the Start menu.
 
 1. Choose the folder where you keep the logs. Press "Create folders" if the
    names are not there yet.
