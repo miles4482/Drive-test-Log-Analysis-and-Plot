@@ -1,0 +1,8 @@
+build/
+dist/
+DriveTestAI-Setup.exe
+pynsist_pkgs/
+lib/
+wheels/
+__pycache__/
+*.spec.bak
