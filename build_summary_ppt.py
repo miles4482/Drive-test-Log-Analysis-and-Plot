@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.36"
+SUMMARY_VERSION = "2.38"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
@@ -47,6 +47,7 @@ DROP_PANEL_BOTTOM = 7.00  # above footer
 DROP_RED = RGBColor(0xC0, 0x39, 0x2B)
 GSM_INK = RGBColor(0x0B, 0x5F, 0x78)
 VOLTE_FINDINGS = OUTPUT / "volte_rca_findings.json"
+CST_FINDINGS = OUTPUT / "cst_rca" / "findings.json"
 L3_REPORT = OUTPUT / "L3_REPORT_FOR_BOGRA_v8.xlsx"
 FEEDER_JSON = OUTPUT / "feeder_swaps.json"
 FEEDER_DIR = PLOTS / "feeder"
@@ -906,7 +907,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
     _text(slide, Inches(0.50), Inches(1.18), Inches(3.0), Inches(0.70), str(total), 48, WHITE, True)
     _text(
         slide, Inches(0.50), Inches(1.90), Inches(3.0), Inches(0.28),
-        "Poor run + blank", 13, RGBColor(0xD6, 0xE4, 0xEE),
+        "Poor segment + blank", 13, RGBColor(0xD6, 0xE4, 0xEE),
     )
 
     _text(slide, Inches(3.95), Inches(0.78), Inches(8.9), Inches(0.28), "Solution mix", 15, NAVY, True)
@@ -975,7 +976,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
 
     y = top + 0.38 + len(rows) * row_h
     x = left0
-    total_values = ["All bad spots", str(total), "100%", "", "Every poor run is circled; blanks on that road count with the spot."]
+    total_values = ["All bad spots", str(total), "100%", "", "Every poor segment is circled; blanks on that road count with the spot."]
     for col, (value, width) in enumerate(zip(total_values, widths)):
         _box(slide, Inches(x), Inches(y), Inches(width), Inches(0.46), RGBColor(0xE8, 0xF0, 0xF6), LINE)
         if col == 0:
@@ -1226,7 +1227,7 @@ def _annex(prs: Presentation, page: int, pages: int) -> None:
     _text(
         slide, Inches(0.7), Inches(3.3), Inches(11.5), Inches(1.4),
         "The report ends on the previous slide. The slides after this one show what 12° off the red road means, "
-        "the rounding rule, how a solution is chosen, how to read a map, and the check that every red sample inside the circle is included.",
+        "what look-down means, the rounding rule, how a solution is chosen, how to read a map, and the check that every red sample inside the circle is included.",
         20, RGBColor(0xD6, 0xE4, 0xF0),
     )
     _text(slide, Inches(0.7), Inches(6.9), Inches(10), Inches(0.28), "Bogura drive test", 14, RGBColor(0xAE, 0xC6, 0xD6))
@@ -1361,6 +1362,86 @@ def _annex_off_angle(prs: Presentation, page: int, pages: int) -> None:
         _box(slide, Inches(left), Inches(top), Inches(width), Inches(height), PAPER, LINE)
         _text(slide, Inches(left + 0.16), Inches(top + 0.08), Inches(width - 0.32), Inches(0.32), title, 15, NAVY, True)
         _text(slide, Inches(left + 0.16), Inches(top + 0.42), Inches(width - 0.32), Inches(height - 0.52), body, 12, INK)
+    _footer(slide, page, pages)
+
+
+def _lookdown_png() -> BytesIO:
+    """Side view of look-down: height, distance, and the flat-ground angle."""
+    import matplotlib
+
+    matplotlib.use("Agg", force=False)
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Arc
+
+    fig = plt.figure(figsize=(7.7, 6.28), dpi=160, facecolor="#f7f9fb")
+    ax = fig.add_axes([0.06, 0.10, 0.90, 0.82])
+    ax.set_facecolor("#f7f9fb")
+    ax.set_xlim(-0.85, 6.55)
+    ax.set_ylim(-1.15, 2.55)
+    ax.axis("off")
+    ax.plot([0.0, 6.15], [0.0, 0.0], color="#5c6b73", lw=1.6, zorder=2)
+    ax.plot([0.0, 0.0], [0.0, 1.35], color="#1d3557", lw=4.0, solid_capstyle="butt", zorder=4)
+    ax.plot([-0.16, 0.16], [1.35, 1.35], color="#1d3557", lw=3.0, solid_capstyle="butt", zorder=5)
+    ax.scatter([0.0], [1.35], s=28, color="#1d3557", zorder=6)
+    ax.annotate(
+        "", xy=(-0.28, 1.28), xytext=(-0.28, 0.08),
+        arrowprops=dict(arrowstyle="<->", color="#1d3557", lw=1.0), zorder=4,
+    )
+    ax.text(-0.38, 0.68, "28 m", ha="right", va="center", fontsize=11, color="#1d3557", fontweight="bold")
+    ax.annotate(
+        "", xy=(2.35, 1.35), xytext=(0.0, 1.35),
+        arrowprops=dict(arrowstyle="-|>", color="#1f4e79", lw=2.2, mutation_scale=14), zorder=5,
+    )
+    ax.text(2.48, 1.52, "straight ahead", ha="left", va="center", fontsize=11, color="#1f4e79", fontweight="bold")
+    ax.plot([0.0, 5.15], [1.35, 0.0], color="#8a8175", lw=1.5, ls=(0, (5, 3)), zorder=3)
+    ax.add_patch(Arc((0.0, 1.35), 1.15, 1.15, angle=0, theta1=-16, theta2=0, color="#c0392b", lw=2.0, zorder=6))
+    ax.annotate(
+        "0.32°", xy=(0.62, 1.18), xytext=(1.05, 0.72),
+        fontsize=12, color="#c0392b", fontweight="bold", ha="center", va="center",
+        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#c0392b", lw=0.7),
+        arrowprops=dict(arrowstyle="-", color="#c0392b", lw=0.7), zorder=8,
+    )
+    ax.plot([5.15, 5.15], [-0.08, 0.16], color="#c0392b", lw=7, solid_capstyle="round", zorder=5)
+    ax.annotate(
+        "bad spot", xy=(5.15, 0.12), xytext=(5.55, 0.62),
+        fontsize=10, color="#7b1e16", fontweight="bold", ha="left", va="center",
+        arrowprops=dict(arrowstyle="-", color="#c0392b", lw=0.8), zorder=8,
+    )
+    ax.annotate(
+        "", xy=(5.15, -0.42), xytext=(0.0, -0.42),
+        arrowprops=dict(arrowstyle="<->", color="#222", lw=1.1), zorder=4,
+    )
+    ax.text(2.55, -0.58, "about 5 km", ha="center", va="top", fontsize=11, color="#222", fontweight="bold")
+    ax.text(
+        3.05, -0.95, "Side view. The angle is drawn bigger than 0.32° so you can see it.",
+        ha="center", va="top", fontsize=9, color="#5d6d7e",
+    )
+    ax.text(0.02, 2.28, "antenna", ha="left", va="bottom", fontsize=11, color="#1d3557", fontweight="bold")
+    buf = BytesIO()
+    fig.savefig(buf, format="png", dpi=160, facecolor=fig.get_facecolor())
+    plt.close(fig)
+    buf.seek(0)
+    return buf
+
+
+def _annex_lookdown(prs: Presentation, page: int, pages: int) -> None:
+    """One annex slide: look-down, in the same layout as the 12° slide."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, "Annex  ·  look-down")
+    slide.shapes.add_picture(_lookdown_png(), Inches(0.18), Inches(0.72), Inches(7.7), Inches(6.28))
+    left, width = 8.02, 4.98
+    cards = [
+        (0.76, 1.28, "What it means",
+         "Look-down is how much the antenna has to look down to see the bad spot on the road."),
+        (2.14, 1.85, "A person on a roof",
+         "The bad spot is close to the building. The person looks down a lot.\n\nThe bad spot is far down the road. The person looks almost straight ahead."),
+        (4.09, 2.55, "The formula",
+         "look-down = tan⁻¹ (height ÷ distance)\n\nUse metres for both.\n28 m ÷ 5,000 m = 0.0056.\ntan⁻¹ (0.0056) = 0.32°.\nA small number means the spot is far. A bigger number means the spot is close."),
+    ]
+    for top, height, title, body in cards:
+        _box(slide, Inches(left), Inches(top), Inches(width), Inches(height), PAPER, LINE)
+        _text(slide, Inches(left + 0.16), Inches(top + 0.08), Inches(width - 0.32), Inches(0.30), title, 15, NAVY, True)
+        _text(slide, Inches(left + 0.16), Inches(top + 0.40), Inches(width - 0.32), Inches(height - 0.50), body, 13, INK)
     _footer(slide, page, pages)
 
 
@@ -1594,14 +1675,16 @@ def _toc_blank(prs: Presentation, page: int, pages: int):
 
 def _finish_toc(slide, entries: list[tuple[str, str, object]]) -> None:
     """Fill TOC bullets and wire each title shape to its first section slide."""
-    top = 1.25
+    top = 1.18
+    row_h = 0.72 if len(entries) >= 7 else 0.86
+    title_size = 16 if len(entries) >= 7 else 20
     for index, (title, detail, target) in enumerate(entries, start=1):
-        _box(slide, Inches(0.45), Inches(top), Inches(12.4), Inches(0.78), PAPER, LINE)
-        _box(slide, Inches(0.45), Inches(top), Inches(0.10), Inches(0.78), NAVY)
+        _box(slide, Inches(0.45), Inches(top), Inches(12.4), Inches(row_h), PAPER, LINE)
+        _box(slide, Inches(0.45), Inches(top), Inches(0.10), Inches(row_h), NAVY)
         bullet = _text(
-            slide, Inches(0.75), Inches(top + 0.08), Inches(11.8), Inches(0.34),
+            slide, Inches(0.75), Inches(top + 0.04), Inches(11.8), Inches(0.30),
             f"{index}.  {title}",
-            20, LINK, True,
+            title_size, LINK, True,
         )
         for paragraph in bullet.text_frame.paragraphs:
             for run in paragraph.runs:
@@ -1609,11 +1692,11 @@ def _finish_toc(slide, entries: list[tuple[str, str, object]]) -> None:
         if target is not None:
             bullet.click_action.target_slide = target
         _text(
-            slide, Inches(0.95), Inches(top + 0.42), Inches(11.6), Inches(0.30),
+            slide, Inches(0.95), Inches(top + 0.34), Inches(11.6), Inches(0.30),
             detail,
-            13, MUTED,
+            12, MUTED,
         )
-        top += 0.88
+        top += row_h + 0.06
 
 
 def _load_volte_findings() -> list[dict]:
@@ -2888,6 +2971,178 @@ def _render_exec_hists() -> None:
     print(f"Wrote {combined.relative_to(ROOT)}")
 
 
+def _load_cst_findings() -> list[dict]:
+    if not CST_FINDINGS.exists():
+        raise SystemExit(f"Missing {CST_FINDINGS}. Run build_cst_rca.py first.")
+    findings = json.loads(CST_FINDINGS.read_text())
+    chosen = [f for f in findings if f.get("ppt")]
+    if len(chosen) != 15:
+        raise SystemExit(f"Expected 15 High CST slides, found {len(chosen)}")
+    return chosen
+
+
+def _cst_summary_slide(prs: Presentation, page: int, pages: int, chosen: list[dict]) -> None:
+    import publish_cst_analysis as cstmod
+
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, "High CST (>=5s) Analysis")
+    _text(
+        slide, Inches(0.36), Inches(0.62), Inches(12.6), Inches(0.32),
+        "A-party completed calls. VoLTE and SRVCC together. SRVCC starts on VoLTE.",
+        14, MUTED,
+    )
+    summary = cstmod._summary_rows(cstmod._completed_a(cstmod._load()))
+    headers = ["Operator", "Calls", "VoLTE", "SRVCC", "Median", "Average", "≥ 5 s", "Share", "Longest"]
+    col_w = [2.1, 1.15, 1.15, 1.1, 1.15, 1.2, 1.05, 1.0, 1.2]
+    top = 1.05
+    x = 0.40
+    for width, head in zip(col_w, headers):
+        _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.32), NAVY, LINE)
+        _text(slide, Inches(x + 0.04), Inches(top + 0.04), Inches(width - 0.08), Inches(0.24), head, 11, WHITE, True)
+        x += width
+    top += 0.32
+    for item in summary:
+        values = [
+            item["operator"], f"{item['n']:,}", f"{item['volte']:,}", f"{item['srvcc']:,}",
+            f"{item['median']:.3f} s", f"{item['mean']:.3f} s", f"{item['slow']}",
+            f"{item['share'] * 100:.1f}%", f"{item['longest']:.3f} s",
+        ]
+        x = 0.40
+        fill = RGBColor(0xFD, 0xED, 0xEC) if item["operator"] == "Robi" else PAPER
+        for width, value in zip(col_w, values):
+            _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.30), fill, LINE)
+            _text(slide, Inches(x + 0.04), Inches(top + 0.03), Inches(width - 0.08), Inches(0.24), value, 12, INK, item["operator"] == "Robi")
+            x += width
+        top += 0.30
+    counts: dict[str, int] = {}
+    all_findings = json.loads(CST_FINDINGS.read_text())
+    for finding in all_findings:
+        counts[finding["title"]] = counts.get(finding["title"], 0) + 1
+    top += 0.16
+    _text(slide, Inches(0.40), Inches(top), Inches(12.2), Inches(0.28), "All 51 Robi calls of 5 seconds or more", 16, NAVY, True)
+    top += 0.32
+    for title, n in counts.items():
+        _text(slide, Inches(0.50), Inches(top), Inches(10.5), Inches(0.26), title, 13, INK)
+        _text(slide, Inches(11.2), Inches(top), Inches(1.4), Inches(0.26), str(n), 13, NAVY, True)
+        top += 0.28
+    note = (
+        "The next slides are 15 of these calls, mixed on purpose: poor coverage, weak coverage, "
+        "a good-coverage Robi path, a called phone off VoLTE, a move to GSM, and a shared slow point. "
+        "Each call uses as many slides as the evidence needs."
+    )
+    _text(slide, Inches(0.40), Inches(6.35), Inches(12.4), Inches(0.70), note, 13, INK)
+    _footer(slide, page, pages)
+
+
+def _cst_overview_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(slide, 0, 0, prs.slide_width, Inches(0.52), NAVY)
+    _box(slide, 0, 0, Inches(0.12), Inches(0.52), DROP_RED)
+    _text(
+        slide, Inches(0.28), Inches(0.06), Inches(12.6), Inches(0.40),
+        f"High CST (>=5s)    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    1/3",
+        16, WHITE, True,
+    )
+    _box(slide, Inches(0.18), Inches(0.58), Inches(7.40), Inches(0.42), PAPER, LINE)
+    _text(slide, Inches(0.26), Inches(0.60), Inches(7.2), Inches(0.18), "Cause", 11, DROP_RED, True)
+    _text_tight(slide, 0.26, 0.76, 7.2, 0.22, finding["title"], 12, INK)
+    combo = Path(finding["combo"])
+    if combo.exists():
+        slide.shapes.add_picture(_jpeg(combo, width=1500), Inches(0.18), Inches(1.06), Inches(7.40), Inches(3.15))
+    root_top = 4.28
+    root_h = 2.55
+    root_fit, root_rem = _fit_lines_no_ellipsis(finding["reason"], 7.15, root_h - 0.32, size_pt=10)
+    root_show = root_fit if not root_rem.strip() else (
+        root_fit + "\nThe rest of this reason is written in full on the last slide of this call."
+    ).strip()
+    _box(slide, Inches(0.18), Inches(root_top), Inches(7.40), Inches(root_h), PAPER, LINE)
+    _text(slide, Inches(0.26), Inches(root_top + 0.02), Inches(7.2), Inches(0.20), "Reason", 12, DROP_RED, True)
+    _text_tight(slide, 0.26, root_top + 0.24, 7.15, root_h - 0.30, root_show, 10, INK)
+
+    panel, panel_w = DROP_PANEL_LEFT, DROP_PANEL_W
+    y = 0.58
+    _text(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(0.18), "When / call", 11, DROP_RED, True)
+    _text_tight(
+        slide, panel, y + 0.18, panel_w, 0.55,
+        f"{finding['time']}\n{finding['mode']}, called side {finding['bside']}\nSession {finding['session']}",
+        11, INK,
+    )
+    y = 1.40
+    sol_h = 2.15
+    sol_fit, sol_rem = _fit_lines_no_ellipsis(finding["solution"], panel_w - 0.16, sol_h - 0.28, size_pt=11)
+    sol_show = sol_fit if not sol_rem.strip() else (
+        sol_fit + "\nThe rest of this solution is written in full on the last slide of this call."
+    ).strip()
+    _box(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(sol_h), YELLOW, LINE)
+    _text(slide, Inches(panel + 0.08), Inches(y + 0.04), Inches(panel_w - 0.12), Inches(0.20), "Solution", 12, DROP_RED, True)
+    _text_tight(slide, panel + 0.08, y + 0.26, panel_w - 0.16, sol_h - 0.32, sol_show, 11, INK)
+    y = 3.65
+    _text(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(0.20), "Key evidence", 12, DROP_RED, True)
+    evidence = "\n".join(f"• {line}" for line in finding["evidence"])
+    ev_fit, ev_rem = _fit_lines_no_ellipsis(evidence, panel_w - 0.08, 3.05, size_pt=10)
+    ev_show = ev_fit if not ev_rem.strip() else (
+        ev_fit + "\nEvery remaining line is on the last slide of this call."
+    ).strip()
+    _text_tight(slide, panel, y + 0.22, panel_w, 3.05, ev_show, 10, INK)
+    _footer(slide, page, pages)
+    assert_drop_fail_panel_no_overlap(slide)
+
+
+def _cst_flow_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, f"High CST call flow    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    2/3")
+    path = Path(finding["ladder"])
+    if not path.exists():
+        raise SystemExit(f"Missing call flow {path}")
+    with Image.open(path) as im:
+        aspect = im.width / im.height
+    max_w, max_h = 12.6, 6.15
+    width = max_w
+    height = width / aspect
+    if height > max_h:
+        height = max_h
+        width = height * aspect
+    left = (13.333 - width) / 2
+    slide.shapes.add_picture(_jpeg(path, width=1800), Inches(left), Inches(0.70), Inches(width), Inches(height))
+    _footer(slide, page, pages)
+
+
+def _cst_detail_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, f"High CST evidence    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    3/3")
+    _text(
+        slide, Inches(0.36), Inches(0.58), Inches(12.5), Inches(0.36),
+        "A party is on the left and B party is on the right, in one time order. The red row is the A-party alert.",
+        13, MUTED,
+    )
+    top = 1.00
+    _box(slide, Inches(0.30), Inches(top), Inches(6.30), Inches(0.32), NAVY)
+    _box(slide, Inches(6.70), Inches(top), Inches(6.30), Inches(0.32), NAVY)
+    _text(slide, Inches(0.40), Inches(top + 0.02), Inches(6.0), Inches(0.28), "A party", 14, WHITE, True)
+    _text(slide, Inches(6.80), Inches(top + 0.02), Inches(6.0), Inches(0.28), "B party", 14, WHITE, True)
+    top += 0.36
+    for event in finding["events"]:
+        height = 0.52
+        fill = RGBColor(0xFD, 0xED, 0xEC) if event["red"] else PAPER
+        line = DROP_RED if event["red"] else LINE
+        _box(slide, Inches(0.30), Inches(top), Inches(6.30), Inches(height), fill, line)
+        _box(slide, Inches(6.70), Inches(top), Inches(6.30), Inches(height), fill, line)
+        if event.get("a"):
+            _text_tight(slide, 0.40, top + 0.04, 6.05, height - 0.08, event["a"], 11, DROP_RED if event["red"] else INK)
+        if event.get("b"):
+            _text_tight(slide, 6.80, top + 0.04, 6.05, height - 0.08, event["b"], 11, INK)
+        top += height + 0.06
+    _text(slide, Inches(0.36), Inches(top), Inches(12.5), Inches(0.24), "Reason", 14, DROP_RED, True)
+    top += 0.24
+    reason_h = 1.35
+    _text_tight(slide, 0.36, top, 12.5, reason_h, finding["reason"], 12, INK)
+    top += reason_h
+    _text(slide, Inches(0.36), Inches(top), Inches(12.5), Inches(0.24), "Solution", 14, DROP_RED, True)
+    top += 0.24
+    _text_tight(slide, 0.36, top, 12.5, max(0.7, 7.05 - top), finding["solution"], 12, INK)
+    _footer(slide, page, pages)
+
+
 def build() -> Path:
     if not REPORT.exists():
         raise SystemExit(f"Missing {REPORT.name}")
@@ -2931,8 +3186,10 @@ def build() -> Path:
     l3_counts = [_drop_fail_l3_page_count(f) for f in findings]
     drop_slides = sum(1 + n + 1 for n in l3_counts)
     feeder_n = len(_feeder_payload())
-    section_dividers = 7  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, Annex
-    # TOC + section cards + Overview(5) + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + annex(7)
+    cst_chosen = _load_cst_findings()
+    cst_slides = 1 + len(cst_chosen) * 3
+    section_dividers = 8  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, High CST, Annex
+    # TOC + section cards + Overview(5) + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + High CST + annex(8)
     pages = (
         1
         + section_dividers
@@ -2942,7 +3199,8 @@ def build() -> Path:
         + drop_slides
         + 1
         + 3
-        + 1 + 6
+        + cst_slides
+        + 1 + 7
     )
     stats = _drive_stats()
     prs = Presentation()
@@ -3010,11 +3268,25 @@ def build() -> Path:
     page += 1
     _l3_volte_first, page = _l3_volte_slides(prs, page, pages)
 
+    cst_card = _section_divider(prs, "High CST (>=5s) Analysis", page, pages)
+    page += 1
+    _cst_summary_slide(prs, page, pages, cst_chosen)
+    page += 1
+    for ordinal, finding in enumerate(cst_chosen, start=1):
+        _cst_overview_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
+        page += 1
+        _cst_flow_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
+        page += 1
+        _cst_detail_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
+        page += 1
+
     annex_card = _section_divider(prs, "Annex", page, pages)
     page += 1
     _annex(prs, page, pages)
     page += 1
     _annex_off_angle(prs, page, pages)
+    page += 1
+    _annex_lookdown(prs, page, pages)
     page += 1
     _annex_rounding(prs, page, pages)
     page += 1
@@ -3062,6 +3334,11 @@ def build() -> Path:
                 "Layer 3 message Analysis for Volte Call",
                 "Robi vs Best (BL) CST scorecard, suggestions, and call-flow ladders.",
                 l3_volte_card,
+            ),
+            (
+                "High CST (>=5s) Analysis",
+                "Summary against the other operators, then 15 Robi setups of 5 seconds or more.",
+                cst_card,
             ),
         ],
     )
