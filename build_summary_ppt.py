@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.37"
+SUMMARY_VERSION = "2.38"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
@@ -47,6 +47,7 @@ DROP_PANEL_BOTTOM = 7.00  # above footer
 DROP_RED = RGBColor(0xC0, 0x39, 0x2B)
 GSM_INK = RGBColor(0x0B, 0x5F, 0x78)
 VOLTE_FINDINGS = OUTPUT / "volte_rca_findings.json"
+CST_FINDINGS = OUTPUT / "cst_rca" / "findings.json"
 L3_REPORT = OUTPUT / "L3_REPORT_FOR_BOGRA_v8.xlsx"
 FEEDER_JSON = OUTPUT / "feeder_swaps.json"
 FEEDER_DIR = PLOTS / "feeder"
@@ -1674,14 +1675,16 @@ def _toc_blank(prs: Presentation, page: int, pages: int):
 
 def _finish_toc(slide, entries: list[tuple[str, str, object]]) -> None:
     """Fill TOC bullets and wire each title shape to its first section slide."""
-    top = 1.25
+    top = 1.18
+    row_h = 0.72 if len(entries) >= 7 else 0.86
+    title_size = 16 if len(entries) >= 7 else 20
     for index, (title, detail, target) in enumerate(entries, start=1):
-        _box(slide, Inches(0.45), Inches(top), Inches(12.4), Inches(0.78), PAPER, LINE)
-        _box(slide, Inches(0.45), Inches(top), Inches(0.10), Inches(0.78), NAVY)
+        _box(slide, Inches(0.45), Inches(top), Inches(12.4), Inches(row_h), PAPER, LINE)
+        _box(slide, Inches(0.45), Inches(top), Inches(0.10), Inches(row_h), NAVY)
         bullet = _text(
-            slide, Inches(0.75), Inches(top + 0.08), Inches(11.8), Inches(0.34),
+            slide, Inches(0.75), Inches(top + 0.04), Inches(11.8), Inches(0.30),
             f"{index}.  {title}",
-            20, LINK, True,
+            title_size, LINK, True,
         )
         for paragraph in bullet.text_frame.paragraphs:
             for run in paragraph.runs:
@@ -1689,11 +1692,11 @@ def _finish_toc(slide, entries: list[tuple[str, str, object]]) -> None:
         if target is not None:
             bullet.click_action.target_slide = target
         _text(
-            slide, Inches(0.95), Inches(top + 0.42), Inches(11.6), Inches(0.30),
+            slide, Inches(0.95), Inches(top + 0.34), Inches(11.6), Inches(0.30),
             detail,
-            13, MUTED,
+            12, MUTED,
         )
-        top += 0.88
+        top += row_h + 0.06
 
 
 def _load_volte_findings() -> list[dict]:
@@ -2968,6 +2971,178 @@ def _render_exec_hists() -> None:
     print(f"Wrote {combined.relative_to(ROOT)}")
 
 
+def _load_cst_findings() -> list[dict]:
+    if not CST_FINDINGS.exists():
+        raise SystemExit(f"Missing {CST_FINDINGS}. Run build_cst_rca.py first.")
+    findings = json.loads(CST_FINDINGS.read_text())
+    chosen = [f for f in findings if f.get("ppt")]
+    if len(chosen) != 15:
+        raise SystemExit(f"Expected 15 High CST slides, found {len(chosen)}")
+    return chosen
+
+
+def _cst_summary_slide(prs: Presentation, page: int, pages: int, chosen: list[dict]) -> None:
+    import publish_cst_analysis as cstmod
+
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, "High CST (>=5s) Analysis")
+    _text(
+        slide, Inches(0.36), Inches(0.62), Inches(12.6), Inches(0.32),
+        "A-party completed calls. VoLTE and SRVCC together. SRVCC starts on VoLTE.",
+        14, MUTED,
+    )
+    summary = cstmod._summary_rows(cstmod._completed_a(cstmod._load()))
+    headers = ["Operator", "Calls", "VoLTE", "SRVCC", "Median", "Average", "≥ 5 s", "Share", "Longest"]
+    col_w = [2.1, 1.15, 1.15, 1.1, 1.15, 1.2, 1.05, 1.0, 1.2]
+    top = 1.05
+    x = 0.40
+    for width, head in zip(col_w, headers):
+        _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.32), NAVY, LINE)
+        _text(slide, Inches(x + 0.04), Inches(top + 0.04), Inches(width - 0.08), Inches(0.24), head, 11, WHITE, True)
+        x += width
+    top += 0.32
+    for item in summary:
+        values = [
+            item["operator"], f"{item['n']:,}", f"{item['volte']:,}", f"{item['srvcc']:,}",
+            f"{item['median']:.3f} s", f"{item['mean']:.3f} s", f"{item['slow']}",
+            f"{item['share'] * 100:.1f}%", f"{item['longest']:.3f} s",
+        ]
+        x = 0.40
+        fill = RGBColor(0xFD, 0xED, 0xEC) if item["operator"] == "Robi" else PAPER
+        for width, value in zip(col_w, values):
+            _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.30), fill, LINE)
+            _text(slide, Inches(x + 0.04), Inches(top + 0.03), Inches(width - 0.08), Inches(0.24), value, 12, INK, item["operator"] == "Robi")
+            x += width
+        top += 0.30
+    counts: dict[str, int] = {}
+    all_findings = json.loads(CST_FINDINGS.read_text())
+    for finding in all_findings:
+        counts[finding["title"]] = counts.get(finding["title"], 0) + 1
+    top += 0.16
+    _text(slide, Inches(0.40), Inches(top), Inches(12.2), Inches(0.28), "All 51 Robi calls of 5 seconds or more", 16, NAVY, True)
+    top += 0.32
+    for title, n in counts.items():
+        _text(slide, Inches(0.50), Inches(top), Inches(10.5), Inches(0.26), title, 13, INK)
+        _text(slide, Inches(11.2), Inches(top), Inches(1.4), Inches(0.26), str(n), 13, NAVY, True)
+        top += 0.28
+    note = (
+        "The next slides are 15 of these calls, mixed on purpose: poor coverage, weak coverage, "
+        "a good-coverage Robi path, a called phone off VoLTE, a move to GSM, and a shared slow point. "
+        "Each call uses as many slides as the evidence needs."
+    )
+    _text(slide, Inches(0.40), Inches(6.35), Inches(12.4), Inches(0.70), note, 13, INK)
+    _footer(slide, page, pages)
+
+
+def _cst_overview_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(slide, 0, 0, prs.slide_width, Inches(0.52), NAVY)
+    _box(slide, 0, 0, Inches(0.12), Inches(0.52), DROP_RED)
+    _text(
+        slide, Inches(0.28), Inches(0.06), Inches(12.6), Inches(0.40),
+        f"High CST (>=5s)    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    1/3",
+        16, WHITE, True,
+    )
+    _box(slide, Inches(0.18), Inches(0.58), Inches(7.40), Inches(0.42), PAPER, LINE)
+    _text(slide, Inches(0.26), Inches(0.60), Inches(7.2), Inches(0.18), "Cause", 11, DROP_RED, True)
+    _text_tight(slide, 0.26, 0.76, 7.2, 0.22, finding["title"], 12, INK)
+    combo = Path(finding["combo"])
+    if combo.exists():
+        slide.shapes.add_picture(_jpeg(combo, width=1500), Inches(0.18), Inches(1.06), Inches(7.40), Inches(3.15))
+    root_top = 4.28
+    root_h = 2.55
+    root_fit, root_rem = _fit_lines_no_ellipsis(finding["reason"], 7.15, root_h - 0.32, size_pt=10)
+    root_show = root_fit if not root_rem.strip() else (
+        root_fit + "\nThe rest of this reason is written in full on the last slide of this call."
+    ).strip()
+    _box(slide, Inches(0.18), Inches(root_top), Inches(7.40), Inches(root_h), PAPER, LINE)
+    _text(slide, Inches(0.26), Inches(root_top + 0.02), Inches(7.2), Inches(0.20), "Reason", 12, DROP_RED, True)
+    _text_tight(slide, 0.26, root_top + 0.24, 7.15, root_h - 0.30, root_show, 10, INK)
+
+    panel, panel_w = DROP_PANEL_LEFT, DROP_PANEL_W
+    y = 0.58
+    _text(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(0.18), "When / call", 11, DROP_RED, True)
+    _text_tight(
+        slide, panel, y + 0.18, panel_w, 0.55,
+        f"{finding['time']}\n{finding['mode']}, called side {finding['bside']}\nSession {finding['session']}",
+        11, INK,
+    )
+    y = 1.40
+    sol_h = 2.15
+    sol_fit, sol_rem = _fit_lines_no_ellipsis(finding["solution"], panel_w - 0.16, sol_h - 0.28, size_pt=11)
+    sol_show = sol_fit if not sol_rem.strip() else (
+        sol_fit + "\nThe rest of this solution is written in full on the last slide of this call."
+    ).strip()
+    _box(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(sol_h), YELLOW, LINE)
+    _text(slide, Inches(panel + 0.08), Inches(y + 0.04), Inches(panel_w - 0.12), Inches(0.20), "Solution", 12, DROP_RED, True)
+    _text_tight(slide, panel + 0.08, y + 0.26, panel_w - 0.16, sol_h - 0.32, sol_show, 11, INK)
+    y = 3.65
+    _text(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(0.20), "Key evidence", 12, DROP_RED, True)
+    evidence = "\n".join(f"• {line}" for line in finding["evidence"])
+    ev_fit, ev_rem = _fit_lines_no_ellipsis(evidence, panel_w - 0.08, 3.05, size_pt=10)
+    ev_show = ev_fit if not ev_rem.strip() else (
+        ev_fit + "\nEvery remaining line is on the last slide of this call."
+    ).strip()
+    _text_tight(slide, panel, y + 0.22, panel_w, 3.05, ev_show, 10, INK)
+    _footer(slide, page, pages)
+    assert_drop_fail_panel_no_overlap(slide)
+
+
+def _cst_flow_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, f"High CST call flow    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    2/3")
+    path = Path(finding["ladder"])
+    if not path.exists():
+        raise SystemExit(f"Missing call flow {path}")
+    with Image.open(path) as im:
+        aspect = im.width / im.height
+    max_w, max_h = 12.6, 6.15
+    width = max_w
+    height = width / aspect
+    if height > max_h:
+        height = max_h
+        width = height * aspect
+    left = (13.333 - width) / 2
+    slide.shapes.add_picture(_jpeg(path, width=1800), Inches(left), Inches(0.70), Inches(width), Inches(height))
+    _footer(slide, page, pages)
+
+
+def _cst_detail_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, f"High CST evidence    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    3/3")
+    _text(
+        slide, Inches(0.36), Inches(0.58), Inches(12.5), Inches(0.36),
+        "A party is on the left and B party is on the right, in one time order. The red row is the A-party alert.",
+        13, MUTED,
+    )
+    top = 1.00
+    _box(slide, Inches(0.30), Inches(top), Inches(6.30), Inches(0.32), NAVY)
+    _box(slide, Inches(6.70), Inches(top), Inches(6.30), Inches(0.32), NAVY)
+    _text(slide, Inches(0.40), Inches(top + 0.02), Inches(6.0), Inches(0.28), "A party", 14, WHITE, True)
+    _text(slide, Inches(6.80), Inches(top + 0.02), Inches(6.0), Inches(0.28), "B party", 14, WHITE, True)
+    top += 0.36
+    for event in finding["events"]:
+        height = 0.52
+        fill = RGBColor(0xFD, 0xED, 0xEC) if event["red"] else PAPER
+        line = DROP_RED if event["red"] else LINE
+        _box(slide, Inches(0.30), Inches(top), Inches(6.30), Inches(height), fill, line)
+        _box(slide, Inches(6.70), Inches(top), Inches(6.30), Inches(height), fill, line)
+        if event.get("a"):
+            _text_tight(slide, 0.40, top + 0.04, 6.05, height - 0.08, event["a"], 11, DROP_RED if event["red"] else INK)
+        if event.get("b"):
+            _text_tight(slide, 6.80, top + 0.04, 6.05, height - 0.08, event["b"], 11, INK)
+        top += height + 0.06
+    _text(slide, Inches(0.36), Inches(top), Inches(12.5), Inches(0.24), "Reason", 14, DROP_RED, True)
+    top += 0.24
+    reason_h = 1.35
+    _text_tight(slide, 0.36, top, 12.5, reason_h, finding["reason"], 12, INK)
+    top += reason_h
+    _text(slide, Inches(0.36), Inches(top), Inches(12.5), Inches(0.24), "Solution", 14, DROP_RED, True)
+    top += 0.24
+    _text_tight(slide, 0.36, top, 12.5, max(0.7, 7.05 - top), finding["solution"], 12, INK)
+    _footer(slide, page, pages)
+
+
 def build() -> Path:
     if not REPORT.exists():
         raise SystemExit(f"Missing {REPORT.name}")
@@ -3011,8 +3186,10 @@ def build() -> Path:
     l3_counts = [_drop_fail_l3_page_count(f) for f in findings]
     drop_slides = sum(1 + n + 1 for n in l3_counts)
     feeder_n = len(_feeder_payload())
-    section_dividers = 7  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, Annex
-    # TOC + section cards + Overview(5) + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + annex(8)
+    cst_chosen = _load_cst_findings()
+    cst_slides = 1 + len(cst_chosen) * 3
+    section_dividers = 8  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, High CST, Annex
+    # TOC + section cards + Overview(5) + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + High CST + annex(8)
     pages = (
         1
         + section_dividers
@@ -3022,6 +3199,7 @@ def build() -> Path:
         + drop_slides
         + 1
         + 3
+        + cst_slides
         + 1 + 7
     )
     stats = _drive_stats()
@@ -3090,6 +3268,18 @@ def build() -> Path:
     page += 1
     _l3_volte_first, page = _l3_volte_slides(prs, page, pages)
 
+    cst_card = _section_divider(prs, "High CST (>=5s) Analysis", page, pages)
+    page += 1
+    _cst_summary_slide(prs, page, pages, cst_chosen)
+    page += 1
+    for ordinal, finding in enumerate(cst_chosen, start=1):
+        _cst_overview_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
+        page += 1
+        _cst_flow_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
+        page += 1
+        _cst_detail_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
+        page += 1
+
     annex_card = _section_divider(prs, "Annex", page, pages)
     page += 1
     _annex(prs, page, pages)
@@ -3144,6 +3334,11 @@ def build() -> Path:
                 "Layer 3 message Analysis for Volte Call",
                 "Robi vs Best (BL) CST scorecard, suggestions, and call-flow ladders.",
                 l3_volte_card,
+            ),
+            (
+                "High CST (>=5s) Analysis",
+                "Summary against the other operators, then 15 Robi setups of 5 seconds or more.",
+                cst_card,
             ),
         ],
     )
