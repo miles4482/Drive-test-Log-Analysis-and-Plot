@@ -2941,7 +2941,7 @@ def _server_comment(layer: str, dist_km: float, off_deg: float) -> str:
     if off_deg >= 90:
         return "The sample is behind the sector, so only a back lobe reaches it."
     if off_deg >= 35:
-        return "The sample is outside the main beam, so this is a side-lobe server."
+        return "The sample is outside the main beam."
     if dist_km > reach:
         return f"It is past the {reach:.1f} km {layer} reach, so this is overshoot."
     if off_deg <= 12:
@@ -2986,7 +2986,7 @@ def _spot_sections(
 
     poor_m = float(spot.get("length_m") or 0)
     geo = [
-        f"1. Poor run {poor_m:.0f} m."
+        f"1. Poor segment {poor_m:.0f} m."
         + (f" Blank on this map {blank_m:,.0f} m." if blank_m >= 80 else " No driven blank on this map."),
         f"2. Centre {lat:.5f}, {lon:.5f}. WorldPop 2020 {_people(spot_pop)}.",
     ]
@@ -3010,7 +3010,7 @@ def _spot_sections(
     )
     if kind == "new":
         cause = (
-            f"1. This is a coverage hole. The poor run is {poor_m:.0f} m"
+            f"1. This is a coverage hole. The poor segment is {poor_m:.0f} m"
             + (f" and the blank is {blank_m:,.0f} m." if blank_m >= 80 else ".")
             + f" {near_bit} No host inside 3 km can take a 4th sector."
         )
@@ -3021,7 +3021,7 @@ def _spot_sections(
         )
     elif kind == "fourth":
         cause = (
-            f"1. The poor run is {poor_m:.0f} m"
+            f"1. The poor segment is {poor_m:.0f} m"
             + (f" and the blank is {blank_m:,.0f} m." if blank_m >= 80 else ".")
             + f" {near_bit}"
         )
@@ -3035,13 +3035,13 @@ def _spot_sections(
         cause += "\n3. The suggestion is On site EP Check. The proposed azimuth is left blank."
     elif kind == "azimuth":
         cause = (
-            f"1. The poor run is {poor_m:.0f} m. {near_bit}"
+            f"1. The poor segment is {poor_m:.0f} m. {near_bit}"
         )
         cause += "\n2. The existing sector is close enough to retune, and the miss is horizontal."
         cause += "\n3. The azimuth turn below brings the beam onto the red road. Downtilt stays within 2°."
     else:
         cause = (
-            f"1. The poor run is {poor_m:.0f} m. {near_bit}"
+            f"1. The poor segment is {poor_m:.0f} m. {near_bit}"
         )
         cause += "\n2. A far cell is overshooting the red samples. The azimuth already faces the road."
         cause += "\n3. Downtilt is limited to 2°. The beam is pulled back. The azimuth stays as it is."
@@ -4463,7 +4463,7 @@ def consecutive_label(column: str) -> str:
     """Legend / table wording for the consecutive rule actually applied to this KPI."""
     minimum = min_consecutive_m(column)
     if minimum <= 0:
-        return "Poor run (any length)"
+        return "Poor segment (any length)"
     return f"Consecutive \u2265 {minimum:,.0f} m"
 
 
@@ -5415,7 +5415,7 @@ def plot_bad_spot_zoom_grid(
         if kind == "discrete":
             caption = f"Discrete {float(spot['area_km2']):.1f} km²"
         else:
-            word = "Poor run" if min_consecutive_m(column) <= 0 else "Consecutive"
+            word = "Poor segment" if min_consecutive_m(column) <= 0 else "Consecutive"
             caption = f"{word} {float(spot['length_m']):.0f} m"
         ax.set_title(caption, fontsize=8)
     fig.suptitle(title, fontsize=11, fontweight="bold")
@@ -7210,7 +7210,7 @@ def plot_bad_spot_serial_maps(
         if kind == "discrete":
             caption = f"Discrete {float(spot['area_km2']):.1f} km²"
         else:
-            word = "Poor run" if min_consecutive_m(column) <= 0 else "Consecutive"
+            word = "Poor segment" if min_consecutive_m(column) <= 0 else "Consecutive"
             caption = f"{word} {float(spot['length_m']):.0f} m"
         if blank_m >= 80:
             caption = f"{caption}  +  blank {blank_m:,.0f} m"

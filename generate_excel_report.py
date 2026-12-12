@@ -1306,7 +1306,7 @@ def build_cover(
         "Cover \u2014 Active Mode first, then Idle. The bad-spot summary lists Active, then Idle.",
         "RSRP / RSRQ / SINR \u2014 Active Mode Robi UE on the left (combined all-band map with bad spots, then L900 / L1800 / L2100 / L2600). Idle scanner on the right, same layers. No site pies.",
         "Bad Spot RSRP / RSRQ / SINR are Idle. Bad Spot RSRP_Active / RSRQ_Active / SINR_Active apply the same poor-run rules to the Active Robi track. Each bad spot is its own large map, in order. The combined view has no circles.",
-        "Poor is RSRP below -120 dBm (red only; -115 through -120 is light red and is not poor), RSRQ at or below -20 dB (inside red -30 to -17), SINR at or below 0 dB (orange/red); every poor run is circled, however short.",
+        "Poor is RSRP below -120 dBm (red only; -115 through -120 is light red and is not poor), RSRQ at or below -20 dB (inside red -30 to -17), SINR at or below 0 dB (orange/red); every poor segment is circled, however short.",
         "RSRP vs KPIs is Idle. RSRP vs KPIs_Active is the same chart set for the Active Robi UE.",
         "Sample Log \u2014 evenly spaced subset of the Idle samples (full logs: output/Bogura_merged.csv.gz and output/Bogura_active_merged.csv.gz).",
     ]
@@ -1434,7 +1434,7 @@ def _kind_label(kind: object, kpi: object = None) -> str:
 BAD_SPOT_KPI_NOTES = {
     "RSRP": (
         "Poor is RSRP below -120 dBm. Only the red bin is a bad spot. Light red, from -115 through -120, is not a bad spot. "
-        "Every poor run is covered by a circle. Nearby runs join one circle, up to 10 km across, "
+        "Every poor segment is covered by a circle. Nearby segments join one circle, up to 10 km across, "
         "and a longer poor road is split into several circles. "
         "The combined view at the top is the all-band best-server map on satellite imagery, the same basemap as the "
         "RSRP sheet. The legend is on the left with the sample count of each colour, and there are no circles. "
@@ -1442,13 +1442,13 @@ BAD_SPOT_KPI_NOTES = {
     ),
     "RSRQ": (
         "Poor is RSRQ at or below -20 dB. That sits inside the red bin (-30 to -17); red above -20 is not a bad spot. "
-        "Every poor run is covered by a circle. "
+        "Every poor segment is covered by a circle. "
         "Nearby runs join one circle, up to 10 km across, and separate pockets stay separate circles. "
         "The combined view at the top is the all-band best-server map on satellite imagery, the same basemap as the "
         "RSRP sheet. The legend is on the left with the sample count of each colour, and there are no circles."
     ),
     "SINR": (
-        "Poor is SINR at or below 0 dB (orange and red), and every poor run is covered by a circle. "
+        "Poor is SINR at or below 0 dB (orange and red), and every poor segment is covered by a circle. "
         "Nearby runs join one circle, up to 10 km across. Where the poor road is spread out, "
         "several circles sit inside the same 10 km neighbourhood instead of one circle covering the good road between them. "
         "The combined view at the top is the all-band best-server map on satellite imagery, with no circles."
@@ -1530,7 +1530,7 @@ def _detection_summary(kpi: str, spots: pd.DataFrame) -> str:
     if minimum <= 0:
         text = (
             f"The rules find {total_consec:,} poor {kpi} circle(s), each drawn up to 10 km and together "
-            f"covering every poor run, and {total_discrete:,} discrete area(s) of at least 1 km\u00b2."
+            f"covering every poor segment, and {total_discrete:,} discrete area(s) of at least 1 km\u00b2."
         )
     else:
         text = (
@@ -1542,7 +1542,7 @@ def _detection_summary(kpi: str, spots: pd.DataFrame) -> str:
     longest_short = float(spots.attrs.get("longest_short_m", 0.0))
     if minimum > 0 and longest_short >= 50:
         text += (
-            f" The longest poor run that misses the rule is {math.floor(longest_short):,} m, "
+            f" The longest poor segment that misses the rule is {math.floor(longest_short):,} m, "
             "so shorter poor patches on the map are left unmarked."
         )
     return text
@@ -2579,7 +2579,7 @@ def build_report(df: pd.DataFrame, active: pd.DataFrame | None = None, out_path:
     wb.properties.description = (
         "Bogura drive-test report. Active Mode Robi UE on the left of RSRP, RSRQ and SINR. "
         "Idle scanner on the right and on Bad Spot RSRP. Active bad spots are on Bad Spot RSRP_Active. "
-        "Poor runs use the same thresholds in both modes."
+        "Poor segments use the same thresholds in both modes."
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out_path)
@@ -5960,7 +5960,7 @@ def frame_bad_spot_maps(only: set[str] | None = None) -> int:
         draw.rectangle((0, 0, image.width, header_h), fill=navy)
         draw.rectangle((0, 0, 8, header_h), fill=gold)
         geography = record.get("geography") or ""
-        poor = re.search(r"Poor run [\d,]+ m", geography)
+        poor = re.search(r"Poor segment [\d,]+ m", geography)
         blank = re.search(r"Blank inside the circle [\d,]+ m", geography)
         caption = poor.group(0) if poor else "Bad spot"
         if blank:

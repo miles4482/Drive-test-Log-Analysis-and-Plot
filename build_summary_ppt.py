@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.36"
+SUMMARY_VERSION = "2.37"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
@@ -906,7 +906,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
     _text(slide, Inches(0.50), Inches(1.18), Inches(3.0), Inches(0.70), str(total), 48, WHITE, True)
     _text(
         slide, Inches(0.50), Inches(1.90), Inches(3.0), Inches(0.28),
-        "Poor run + blank", 13, RGBColor(0xD6, 0xE4, 0xEE),
+        "Poor segment + blank", 13, RGBColor(0xD6, 0xE4, 0xEE),
     )
 
     _text(slide, Inches(3.95), Inches(0.78), Inches(8.9), Inches(0.28), "Solution mix", 15, NAVY, True)
@@ -975,7 +975,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
 
     y = top + 0.38 + len(rows) * row_h
     x = left0
-    total_values = ["All bad spots", str(total), "100%", "", "Every poor run is circled; blanks on that road count with the spot."]
+    total_values = ["All bad spots", str(total), "100%", "", "Every poor segment is circled; blanks on that road count with the spot."]
     for col, (value, width) in enumerate(zip(total_values, widths)):
         _box(slide, Inches(x), Inches(y), Inches(width), Inches(0.46), RGBColor(0xE8, 0xF0, 0xF6), LINE)
         if col == 0:
@@ -1226,7 +1226,7 @@ def _annex(prs: Presentation, page: int, pages: int) -> None:
     _text(
         slide, Inches(0.7), Inches(3.3), Inches(11.5), Inches(1.4),
         "The report ends on the previous slide. The slides after this one show what 12° off the red road means, "
-        "the rounding rule, how a solution is chosen, how to read a map, and the check that every red sample inside the circle is included.",
+        "what look-down means, the rounding rule, how a solution is chosen, how to read a map, and the check that every red sample inside the circle is included.",
         20, RGBColor(0xD6, 0xE4, 0xF0),
     )
     _text(slide, Inches(0.7), Inches(6.9), Inches(10), Inches(0.28), "Bogura drive test", 14, RGBColor(0xAE, 0xC6, 0xD6))
@@ -1361,6 +1361,86 @@ def _annex_off_angle(prs: Presentation, page: int, pages: int) -> None:
         _box(slide, Inches(left), Inches(top), Inches(width), Inches(height), PAPER, LINE)
         _text(slide, Inches(left + 0.16), Inches(top + 0.08), Inches(width - 0.32), Inches(0.32), title, 15, NAVY, True)
         _text(slide, Inches(left + 0.16), Inches(top + 0.42), Inches(width - 0.32), Inches(height - 0.52), body, 12, INK)
+    _footer(slide, page, pages)
+
+
+def _lookdown_png() -> BytesIO:
+    """Side view of look-down: height, distance, and the flat-ground angle."""
+    import matplotlib
+
+    matplotlib.use("Agg", force=False)
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Arc
+
+    fig = plt.figure(figsize=(7.7, 6.28), dpi=160, facecolor="#f7f9fb")
+    ax = fig.add_axes([0.06, 0.10, 0.90, 0.82])
+    ax.set_facecolor("#f7f9fb")
+    ax.set_xlim(-0.85, 6.55)
+    ax.set_ylim(-1.15, 2.55)
+    ax.axis("off")
+    ax.plot([0.0, 6.15], [0.0, 0.0], color="#5c6b73", lw=1.6, zorder=2)
+    ax.plot([0.0, 0.0], [0.0, 1.35], color="#1d3557", lw=4.0, solid_capstyle="butt", zorder=4)
+    ax.plot([-0.16, 0.16], [1.35, 1.35], color="#1d3557", lw=3.0, solid_capstyle="butt", zorder=5)
+    ax.scatter([0.0], [1.35], s=28, color="#1d3557", zorder=6)
+    ax.annotate(
+        "", xy=(-0.28, 1.28), xytext=(-0.28, 0.08),
+        arrowprops=dict(arrowstyle="<->", color="#1d3557", lw=1.0), zorder=4,
+    )
+    ax.text(-0.38, 0.68, "28 m", ha="right", va="center", fontsize=11, color="#1d3557", fontweight="bold")
+    ax.annotate(
+        "", xy=(2.35, 1.35), xytext=(0.0, 1.35),
+        arrowprops=dict(arrowstyle="-|>", color="#1f4e79", lw=2.2, mutation_scale=14), zorder=5,
+    )
+    ax.text(2.48, 1.52, "straight ahead", ha="left", va="center", fontsize=11, color="#1f4e79", fontweight="bold")
+    ax.plot([0.0, 5.15], [1.35, 0.0], color="#8a8175", lw=1.5, ls=(0, (5, 3)), zorder=3)
+    ax.add_patch(Arc((0.0, 1.35), 1.15, 1.15, angle=0, theta1=-16, theta2=0, color="#c0392b", lw=2.0, zorder=6))
+    ax.annotate(
+        "0.32°", xy=(0.62, 1.18), xytext=(1.05, 0.72),
+        fontsize=12, color="#c0392b", fontweight="bold", ha="center", va="center",
+        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#c0392b", lw=0.7),
+        arrowprops=dict(arrowstyle="-", color="#c0392b", lw=0.7), zorder=8,
+    )
+    ax.plot([5.15, 5.15], [-0.08, 0.16], color="#c0392b", lw=7, solid_capstyle="round", zorder=5)
+    ax.annotate(
+        "bad spot", xy=(5.15, 0.12), xytext=(5.55, 0.62),
+        fontsize=10, color="#7b1e16", fontweight="bold", ha="left", va="center",
+        arrowprops=dict(arrowstyle="-", color="#c0392b", lw=0.8), zorder=8,
+    )
+    ax.annotate(
+        "", xy=(5.15, -0.42), xytext=(0.0, -0.42),
+        arrowprops=dict(arrowstyle="<->", color="#222", lw=1.1), zorder=4,
+    )
+    ax.text(2.55, -0.58, "about 5 km", ha="center", va="top", fontsize=11, color="#222", fontweight="bold")
+    ax.text(
+        3.05, -0.95, "Side view. The angle is drawn bigger than 0.32° so you can see it.",
+        ha="center", va="top", fontsize=9, color="#5d6d7e",
+    )
+    ax.text(0.02, 2.28, "antenna", ha="left", va="bottom", fontsize=11, color="#1d3557", fontweight="bold")
+    buf = BytesIO()
+    fig.savefig(buf, format="png", dpi=160, facecolor=fig.get_facecolor())
+    plt.close(fig)
+    buf.seek(0)
+    return buf
+
+
+def _annex_lookdown(prs: Presentation, page: int, pages: int) -> None:
+    """One annex slide: look-down, in the same layout as the 12° slide."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, "Annex  ·  look-down")
+    slide.shapes.add_picture(_lookdown_png(), Inches(0.18), Inches(0.72), Inches(7.7), Inches(6.28))
+    left, width = 8.02, 4.98
+    cards = [
+        (0.76, 1.28, "What it means",
+         "Look-down is how much the antenna has to look down to see the bad spot on the road."),
+        (2.14, 1.85, "A person on a roof",
+         "The bad spot is close to the building. The person looks down a lot.\n\nThe bad spot is far down the road. The person looks almost straight ahead."),
+        (4.09, 2.55, "The formula",
+         "look-down = tan⁻¹ (height ÷ distance)\n\nUse metres for both.\n28 m ÷ 5,000 m = 0.0056.\ntan⁻¹ (0.0056) = 0.32°.\nA small number means the spot is far. A bigger number means the spot is close."),
+    ]
+    for top, height, title, body in cards:
+        _box(slide, Inches(left), Inches(top), Inches(width), Inches(height), PAPER, LINE)
+        _text(slide, Inches(left + 0.16), Inches(top + 0.08), Inches(width - 0.32), Inches(0.30), title, 15, NAVY, True)
+        _text(slide, Inches(left + 0.16), Inches(top + 0.40), Inches(width - 0.32), Inches(height - 0.50), body, 13, INK)
     _footer(slide, page, pages)
 
 
@@ -2932,7 +3012,7 @@ def build() -> Path:
     drop_slides = sum(1 + n + 1 for n in l3_counts)
     feeder_n = len(_feeder_payload())
     section_dividers = 7  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, Annex
-    # TOC + section cards + Overview(5) + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + annex(7)
+    # TOC + section cards + Overview(5) + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + annex(8)
     pages = (
         1
         + section_dividers
@@ -2942,7 +3022,7 @@ def build() -> Path:
         + drop_slides
         + 1
         + 3
-        + 1 + 6
+        + 1 + 7
     )
     stats = _drive_stats()
     prs = Presentation()
@@ -3015,6 +3095,8 @@ def build() -> Path:
     _annex(prs, page, pages)
     page += 1
     _annex_off_angle(prs, page, pages)
+    page += 1
+    _annex_lookdown(prs, page, pages)
     page += 1
     _annex_rounding(prs, page, pages)
     page += 1
