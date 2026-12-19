@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -179,6 +180,44 @@ def _coverage(samples: pd.DataFrame, start: datetime, alert: datetime) -> dict:
     }
 
 
+def _timing(call: dict) -> dict:
+    """Split the A-party setup into the wait before B starts and the B setup."""
+    row = call["row"]
+    cst_s = float(row["CST (S)"])
+    b = call["b"]
+    session = str(row["Raw Session Id"])
+    l3 = (
+        f"Voice Layer 3 for session {session} at this call time is not in the uploaded files. "
+        "The uploaded voice Layer 3 matches other Robi calls, and none of those windows contain this session. "
+        "The SIP step that waited cannot be named from the files in the repo."
+    )
+    if b is None:
+        sentence = (
+            f"A party setup is {cst_s:.3f} s. No Robi B-party row starts between this dial and "
+            "4 seconds after the alert, so the wait cannot be split into an A side and a B side."
+        )
+        return {
+            "a_to_b": None,
+            "b_cst": None,
+            "sentence": sentence,
+            "l3": l3,
+        }
+    delay = (pd.Timestamp(b["Time"]) - pd.Timestamp(row["Time"])).total_seconds()
+    b_cst = float(b["CST (S)"])
+    sentence = (
+        f"A party setup is {cst_s:.3f} s. B party starts {delay:.3f} s after the dial, "
+        f"and the B party then sets up in {b_cst:.3f} s. "
+        f"The long part is the {delay:.3f} s before the B party starts. "
+        f"Once the B party starts, its own setup is the normal short time."
+    )
+    return {
+        "a_to_b": round(delay, 3),
+        "b_cst": round(b_cst, 3),
+        "sentence": sentence,
+        "l3": l3,
+    }
+
+
 def _texts(call: dict, cov: dict) -> tuple[str, str, str, str, list[str]]:
     """Return cause key, title, reason, solution, key evidence lines."""
     base = call["cause"]
@@ -198,32 +237,49 @@ def _texts(call: dict, cov: dict) -> tuple[str, str, str, str, list[str]]:
         "no_pair": "Other phones not in the file",
     }
     title = titles[cause]
-    timing = cst._reason(call["row"], call["gp"], call["bl"], call["b"], base)
-    reason = f"{cov['sentence']} {timing}"
+    timing = _timing(call)
+    mode_bit = cst._reason(call["row"], call["gp"], call["bl"], call["b"], base)
+    reason = f"{timing['sentence']} {cov['sentence']} {mode_bit} {timing['l3']}"
+    wait = (
+        f"B party starts {timing['a_to_b']:.3f} s after the dial."
+        if timing["a_to_b"] is not None
+        else "No B-party row is in this setup window."
+    )
     if cause == "poor_coverage":
         solution = (
             "Treat this point as a coverage problem first. Check the Robi serving cell at this location "
-            f"for a sample below −120 dBm, and check tilt, azimuth, and a missing neighbour before an IMS change. "
+            "for a sample below −120 dBm, and check tilt, azimuth, and a missing neighbour. "
+            + wait
+            + " "
             + cst._solution(call["row"], call["gp"], call["bl"], base)
+            + " "
+            + timing["l3"]
         )
     elif cause == "weak_coverage":
         solution = (
             "Coverage is weak through this setup, so check the serving cell and the voice bearer together. "
+            + wait
+            + " "
             + cst._solution(call["row"], call["gp"], call["bl"], base)
+            + " "
+            + timing["l3"]
         )
     else:
-        solution = cst._solution(call["row"], call["gp"], call["bl"], base)
+        solution = wait + " " + cst._solution(call["row"], call["gp"], call["bl"], base)
         if cov["klass"] == "good":
             solution = (
                 "Coverage is good through this setup, so a new site is not the first action. " + solution
             )
+        solution = solution + " " + timing["l3"]
     gp = call["gp"]
     bl = call["bl"]
     evidence = [
+        timing["sentence"],
         cov["sentence"],
         cst._party_sentence("Grameenphone", call["gp"]),
         cst._party_sentence("Banglalink", call["bl"]),
         cst._b_sentence(call["b"]),
+        timing["l3"],
     ]
     if gp is not None and bl is not None and float(gp["CST (S)"]) < 5 and float(bl["CST (S)"]) < 5 and cov["klass"] == "good":
         evidence.append(
@@ -289,7 +345,7 @@ def _ladder(call: dict, cov: dict, title: str, out: Path) -> None:
 
     import textwrap
 
-    note = "\n".join(textwrap.wrap(cov["sentence"], 150))
+    note = "\n".join(textwrap.wrap(_timing(call)["sentence"] + " " + cov["sentence"], 150))
     fig.text(0.04, 0.012, note, fontsize=8, color="#1A1A1A")
     fig.tight_layout(rect=(0, 0.07, 1, 0.90))
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -341,48 +397,38 @@ def _map(call: dict, samples: pd.DataFrame, out: Path) -> None:
     plot_volte_rsrp_map(stub, samples if samples is not None else pd.DataFrame(), out)
 
 
+PPT_SEED = 20261219
+
+
 def _select_ppt(findings: list[dict]) -> None:
-    buckets = {
-        "poor_coverage": [],
-        "weak_coverage": [],
-        "robi_path": [],
-        "called_not_volte": [],
-        "move_to_gsm": [],
-        "shared_slow": [],
-        "no_pair": [],
-    }
+    """Top 10 by setup time, then 10 random calls from the rest of the >5 s set."""
+    ordered = sorted(findings, key=lambda f: (-f["cst"], f["time"]))
+    top = ordered[:10]
+    rest = ordered[10:]
+    rng = random.Random(PPT_SEED)
+    picked_random = rng.sample(rest, 10)
+    picked_random = sorted(picked_random, key=lambda f: (-f["cst"], f["time"]))
     for finding in findings:
-        buckets[finding["cause"]].append(finding)
-    plan = [
-        ("poor_coverage", 4),
-        ("weak_coverage", 2),
-        ("robi_path", 3),
-        ("called_not_volte", 3),
-        ("move_to_gsm", 2),
-        ("shared_slow", 1),
-    ]
-    picked: list[dict] = []
-    used = set()
-    for key, n in plan:
-        for finding in buckets[key]:
-            if len([p for p in picked if p["cause"] == key]) >= n:
-                break
-            picked.append(finding)
-            used.add(finding["n"])
-    if len(picked) < 15:
-        for finding in findings:
-            if finding["n"] in used:
-                continue
-            picked.append(finding)
-            used.add(finding["n"])
-            if len(picked) >= 15:
-                break
-    # Keep a mix, then show the chosen calls longest-first inside the deck.
-    picked = sorted(picked[:15], key=lambda f: -f["cst"])
-    chosen = {f["n"] for f in picked}
-    for finding in findings:
-        finding["ppt"] = finding["n"] in chosen
-    print("PPT mix", {k: sum(1 for f in picked if f["cause"] == k) for k in buckets}, flush=True)
+        finding["ppt"] = False
+        finding["ppt_group"] = ""
+        finding["ppt_order"] = 0
+    for order, finding in enumerate(top, start=1):
+        finding["ppt"] = True
+        finding["ppt_group"] = "top"
+        finding["ppt_order"] = order
+    for order, finding in enumerate(picked_random, start=11):
+        finding["ppt"] = True
+        finding["ppt_group"] = "random"
+        finding["ppt_order"] = order
+    print(
+        "PPT top",
+        [(f["n"], f["cst"]) for f in top],
+        "random",
+        [(f["n"], f["cst"]) for f in picked_random],
+        "seed",
+        PPT_SEED,
+        flush=True,
+    )
 
 
 def build() -> list[dict]:
@@ -399,6 +445,7 @@ def build() -> list[dict]:
         sample = samples.get(i, pd.DataFrame())
         cov = _coverage(sample, start, alert)
         cause, title, reason, solution, evidence = _texts(call, cov)
+        timing = _timing(call)
         n = i + 1
         folder = OUT / f"call_{n:02d}"
         folder.mkdir(parents=True, exist_ok=True)
@@ -444,6 +491,7 @@ def build() -> list[dict]:
                 "solution": solution,
                 "evidence": evidence,
                 "coverage": cov,
+                "timing": timing,
                 "events": events,
                 "ladder": str(ladder),
                 "chart": str(chart),
@@ -481,6 +529,7 @@ def refresh_views() -> None:
                 "solution": solution,
                 "evidence": evidence,
                 "coverage": cov,
+                "timing": _timing(call),
             }
         )
         folder = OUT / f"call_{i + 1:02d}"
@@ -491,6 +540,33 @@ def refresh_views() -> None:
     _select_ppt(findings)
     (OUT / "findings.json").write_text(json.dumps(findings, indent=2))
     print("refreshed views", flush=True)
+
+
+def rewrite_texts() -> None:
+    """Rewrite cause, timing, and ladders. Keep the coverage charts and maps."""
+    findings = json.loads((OUT / "findings.json").read_text())
+    calls = cst._calls(cst._load())
+    if len(findings) != len(calls):
+        raise SystemExit("findings and calls differ")
+    for i, call in enumerate(calls):
+        finding = findings[i]
+        cause, title, reason, solution, evidence = _texts(call, finding["coverage"])
+        finding.update(
+            {
+                "base_cause": call["cause"],
+                "cause": cause,
+                "title": title,
+                "reason": reason,
+                "solution": solution,
+                "evidence": evidence,
+                "timing": _timing(call),
+            }
+        )
+        _ladder(call, finding["coverage"], title, OUT / f"call_{i + 1:02d}" / "ladder.png")
+        print(f"  rewrote {i + 1:02d} {cause}", flush=True)
+    _select_ppt(findings)
+    (OUT / "findings.json").write_text(json.dumps(findings, indent=2))
+    print("rewrote texts", flush=True)
 
 
 def redraw_ladders() -> None:
@@ -509,5 +585,7 @@ if __name__ == "__main__":
         refresh_views()
     elif len(sys.argv) > 1 and sys.argv[1] == "ladders":
         redraw_ladders()
+    elif len(sys.argv) > 1 and sys.argv[1] == "rewrite":
+        rewrite_texts()
     else:
         build()
