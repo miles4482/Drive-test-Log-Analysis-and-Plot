@@ -32,12 +32,12 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.38"
+SUMMARY_VERSION = "2.48"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.41"
+EXCEL_VERSION = "2.47"
 # Drop/Fail right panel — When / Solution / Key L3 only (full Root lives under map).
 # Never ellipsis-truncate Solution/Root; add a 3rd full-text slide per call when needed.
 DROP_PANEL_LEFT = 7.75
@@ -877,6 +877,122 @@ def _group_count(groups: list[dict], mode: str, solution: str) -> tuple[int, int
     return 0, 0
 
 
+def _overview_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -> object:
+    """Overview summary: highlighted coverage finding, root cause, and notes."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
+    _heading(slide, "Overview Summary")
+    _text(
+        slide, Inches(8.6), Inches(0.12), Inches(4.4), Inches(0.38),
+        "Active Mode coverage", 14, WHITE, align=PP_ALIGN.RIGHT,
+    )
+
+    azimuth = _group_count(groups, "Active", "Azimuth")[0]
+    tilt = _group_count(groups, "Active", "Tilt")[0]
+    fourth = _group_count(groups, "Active", "4th sector, L900")[0]
+    new = _group_count(groups, "Active", "New 3-sector site")[0]
+    spots = azimuth + tilt + fourth + new + _group_count(groups, "Active", "On site EP Check")[0]
+    tune = azimuth + tilt
+
+    _box(slide, Inches(0.36), Inches(0.78), Inches(3.35), Inches(1.42), NAVY)
+    _text(slide, Inches(0.50), Inches(0.88), Inches(3.05), Inches(0.26), "Bad spots", 14, RGBColor(0xAE, 0xC6, 0xD6), True)
+    _text(slide, Inches(0.50), Inches(1.14), Inches(3.05), Inches(0.58), str(spots), 40, WHITE, True)
+    _text(slide, Inches(0.50), Inches(1.76), Inches(3.05), Inches(0.28), "RSRP below −120 dBm", 13, RGBColor(0xD6, 0xE4, 0xEE))
+
+    _box(slide, Inches(3.90), Inches(0.78), Inches(9.05), Inches(1.42), RGBColor(0xFF, 0xF4, 0xCC), LINE)
+    _text(slide, Inches(4.08), Inches(0.86), Inches(8.7), Inches(0.26), "Highlighted finding", 14, NAVY, True)
+    _text(
+        slide, Inches(4.08), Inches(1.16), Inches(8.7), Inches(0.90),
+        "Active median RSRP is −98.4 dBm, and 47.0% of samples sit between −110 and −95 dBm. "
+        "The coverage problem is the 1,062 samples below −120 dBm. Those stretches are the bad spots.",
+        14, INK,
+    )
+
+    headers = ["Finding", "Reading", "Root cause"]
+    widths = [2.70, 2.15, 7.75]
+    left0 = 0.36
+    top = 2.36
+    row_h = 0.58
+    x = left0
+    for header, width in zip(headers, widths):
+        _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.36), NAVY)
+        _text(slide, Inches(x + 0.08), Inches(top + 0.05), Inches(width - 0.12), Inches(0.26), header, 13, WHITE, True)
+        x += width
+
+    rows = [
+        (
+            "Coverage holes",
+            f"{spots} bad spots",
+            "A bad spot is a 50 m median RSRP below −120 dBm. The 1,062 samples below −120 dBm are these holes.",
+            DROP_RED,
+        ),
+        (
+            "Retune sector",
+            f"{tune} spots",
+            f"{azimuth} spots need the existing sector turned toward the hole. {tilt} spots need a tilt, with the azimuth left unchanged.",
+            GOLD,
+        ),
+        (
+            "Add 4th L900",
+            f"{fourth} spots",
+            "A host within about 3 km can cover the hole after a new L900 sector is added.",
+            ORANGE,
+        ),
+        (
+            "New site",
+            f"{new} spots",
+            "No nearby host can cover the hole, so a new 3-sector site is required.",
+            PURPLE,
+        ),
+        (
+            "Route quality",
+            "RSRQ and SINR",
+            "RSRQ median is −9.7 dB, and 0.2% of samples are at or below −20 dB. SINR median is 8.1 dB, and 13.1% are at or below 0 dB.",
+            TEAL,
+        ),
+    ]
+    for row_index, (finding, reading, cause, color) in enumerate(rows):
+        y = top + 0.36 + row_index * row_h
+        fill = PAPER if row_index % 2 == 0 else WHITE
+        values = [finding, reading, cause]
+        x = left0
+        for col, (value, width) in enumerate(zip(values, widths)):
+            _box(slide, Inches(x), Inches(y), Inches(width), Inches(row_h), fill, LINE)
+            if col == 0:
+                _box(slide, Inches(x), Inches(y), Inches(0.10), Inches(row_h), color)
+            _text(
+                slide,
+                Inches(x + (0.18 if col == 0 else 0.08)),
+                Inches(y + 0.06),
+                Inches(width - 0.16),
+                Inches(row_h - 0.08),
+                value,
+                12,
+                INK,
+                col == 0,
+            )
+            x += width
+
+    note_top = top + 0.36 + len(rows) * row_h + 0.10
+    _text(
+        slide, Inches(0.36), Inches(note_top), Inches(12.6), Inches(0.72),
+        f"Root cause note: the overview action follows the bad-spot cause. "
+        f"{tune} spots are corrected on the existing sector, {fourth} spots need a 4th L900 sector, "
+        f"and {new} spots need a new site. RSRQ is mostly clear of −20 dB. "
+        "SINR at or below 0 dB is the quality note on the same Active route.",
+        13, INK,
+    )
+    link = _text(
+        slide, Inches(0.36), Inches(6.78), Inches(6.4), Inches(0.28),
+        "Open Overview analysis", 14, LINK, True,
+    )
+    for paragraph in link.text_frame.paragraphs:
+        for run in paragraph.runs:
+            run.font.underline = True
+    _footer(slide, page, pages)
+    return slide
+
+
 def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -> None:
     """Slide 2: bad-spot summary — counts, share, and short reading notes."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
@@ -1009,6 +1125,13 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
         "Degrees on example slides are nearest whole degree (0.5 rounds up).",
         13, INK,
     )
+    link = _text(
+        slide, Inches(0.36), Inches(6.78), Inches(6.4), Inches(0.28),
+        "Open Bad Spot analysis", 14, LINK, True,
+    )
+    for paragraph in link.text_frame.paragraphs:
+        for run in paragraph.runs:
+            run.font.underline = True
     _footer(slide, page, pages)
 
 
@@ -2976,8 +3099,9 @@ def _load_cst_findings() -> list[dict]:
         raise SystemExit(f"Missing {CST_FINDINGS}. Run build_cst_rca.py first.")
     findings = json.loads(CST_FINDINGS.read_text())
     chosen = [f for f in findings if f.get("ppt")]
+    chosen.sort(key=lambda f: f.get("ppt_order", 0))
     if len(chosen) != 15:
-        raise SystemExit(f"Expected 15 High CST slides, found {len(chosen)}")
+        raise SystemExit(f"Expected 15 Poor CST slides, found {len(chosen)}")
     return chosen
 
 
@@ -2985,7 +3109,7 @@ def _cst_summary_slide(prs: Presentation, page: int, pages: int, chosen: list[di
     import publish_cst_analysis as cstmod
 
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, "High CST (>=5s) Analysis")
+    _heading(slide, "Poor CST Analysis")
     _text(
         slide, Inches(0.36), Inches(0.62), Inches(12.6), Inches(0.32),
         "A-party completed calls. VoLTE and SRVCC together. SRVCC starts on VoLTE.",
@@ -3025,12 +3149,21 @@ def _cst_summary_slide(prs: Presentation, page: int, pages: int, chosen: list[di
         _text(slide, Inches(0.50), Inches(top), Inches(10.5), Inches(0.26), title, 13, INK)
         _text(slide, Inches(11.2), Inches(top), Inches(1.4), Inches(0.26), str(n), 13, NAVY, True)
         top += 0.28
+    delays = [f["timing"]["a_to_b"] for f in all_findings if f.get("timing", {}).get("a_to_b") is not None]
+    b_csts = [f["timing"]["b_cst"] for f in all_findings if f.get("timing", {}).get("b_cst") is not None]
+    delays_sorted = sorted(delays)
+    b_sorted = sorted(b_csts)
     note = (
-        "The next slides are 15 of these calls, mixed on purpose: poor coverage, weak coverage, "
-        "a good-coverage Robi path, a called phone off VoLTE, a move to GSM, and a shared slow point. "
-        "Each call uses as many slides as the evidence needs."
+        f"On {len(delays)} paired calls, the median wait from A start to B start is "
+        f"{delays_sorted[len(delays_sorted)//2]:.3f} s, and the median B setup after it starts is "
+        f"{b_sorted[len(b_sorted)//2]:.3f} s. "
+        "Layer 3 details are not available for the A party and B party analysis. "
+        "They will be added later, after the Layer 3 details are received. "
+        "The next slides show 15 calls from the shortest setup to the longest: "
+        "the 5 longest setups from 5 s to 10 s, all 5 setups from 10 s to 15 s, "
+        "and the 5 longest setups of 15 s and above."
     )
-    _text(slide, Inches(0.40), Inches(6.35), Inches(12.4), Inches(0.70), note, 13, INK)
+    _text(slide, Inches(0.40), Inches(6.15), Inches(12.4), Inches(0.95), note, 13, INK)
     _footer(slide, page, pages)
 
 
@@ -3040,7 +3173,7 @@ def _cst_overview_slide(prs, finding: dict, ordinal: int, total: int, page: int,
     _box(slide, 0, 0, Inches(0.12), Inches(0.52), DROP_RED)
     _text(
         slide, Inches(0.28), Inches(0.06), Inches(12.6), Inches(0.40),
-        f"High CST (>=5s)    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    1/3",
+        f"Poor CST Analysis    ·    {finding.get('ppt_group', '')}    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    1/4",
         16, WHITE, True,
     )
     _box(slide, Inches(0.18), Inches(0.58), Inches(7.40), Inches(0.42), PAPER, LINE)
@@ -3051,9 +3184,13 @@ def _cst_overview_slide(prs, finding: dict, ordinal: int, total: int, page: int,
         slide.shapes.add_picture(_jpeg(combo, width=1500), Inches(0.18), Inches(1.06), Inches(7.40), Inches(3.15))
     root_top = 4.28
     root_h = 2.55
-    root_fit, root_rem = _fit_lines_no_ellipsis(finding["reason"], 7.15, root_h - 0.32, size_pt=10)
+    timing = finding.get("timing", {})
+    short_reason = " ".join(
+        part for part in (timing.get("sentence", ""), finding["coverage"]["sentence"]) if part
+    )
+    root_fit, root_rem = _fit_lines_no_ellipsis(short_reason, 7.15, root_h - 0.32, size_pt=10)
     root_show = root_fit if not root_rem.strip() else (
-        root_fit + "\nThe rest of this reason is written in full on the last slide of this call."
+        root_fit + "\nThe full reason is written on the last slide of this call."
     ).strip()
     _box(slide, Inches(0.18), Inches(root_top), Inches(7.40), Inches(root_h), PAPER, LINE)
     _text(slide, Inches(0.26), Inches(root_top + 0.02), Inches(7.2), Inches(0.20), "Reason", 12, DROP_RED, True)
@@ -3069,19 +3206,19 @@ def _cst_overview_slide(prs, finding: dict, ordinal: int, total: int, page: int,
     )
     y = 1.40
     sol_h = 2.15
-    sol_fit, sol_rem = _fit_lines_no_ellipsis(finding["solution"], panel_w - 0.16, sol_h - 0.28, size_pt=11)
-    sol_show = sol_fit if not sol_rem.strip() else (
-        sol_fit + "\nThe rest of this solution is written in full on the last slide of this call."
-    ).strip()
+    short_solution = finding["solution"].split(". ")[0].rstrip(".") + "."
+    sol_fit, sol_rem = _fit_lines_no_ellipsis(short_solution, panel_w - 0.16, sol_h - 0.28, size_pt=11)
+    sol_show = (sol_fit + "\nThe full solution is written on the last slide of this call.").strip()
     _box(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(sol_h), YELLOW, LINE)
     _text(slide, Inches(panel + 0.08), Inches(y + 0.04), Inches(panel_w - 0.12), Inches(0.20), "Solution", 12, DROP_RED, True)
     _text_tight(slide, panel + 0.08, y + 0.26, panel_w - 0.16, sol_h - 0.32, sol_show, 11, INK)
     y = 3.65
     _text(slide, Inches(panel), Inches(y), Inches(panel_w), Inches(0.20), "Key evidence", 12, DROP_RED, True)
-    evidence = "\n".join(f"• {line}" for line in finding["evidence"])
-    ev_fit, ev_rem = _fit_lines_no_ellipsis(evidence, panel_w - 0.08, 3.05, size_pt=10)
+    evidence_lines = finding["evidence"][:3]
+    evidence = "\n".join(f"• {line}" for line in evidence_lines)
+    ev_fit, ev_rem = _fit_lines_no_ellipsis(evidence, panel_w - 0.08, 2.70, size_pt=10)
     ev_show = ev_fit if not ev_rem.strip() else (
-        ev_fit + "\nEvery remaining line is on the last slide of this call."
+        ev_fit + "\nThe full evidence is on the last slide of this call."
     ).strip()
     _text_tight(slide, panel, y + 0.22, panel_w, 3.05, ev_show, 10, INK)
     _footer(slide, page, pages)
@@ -3090,7 +3227,7 @@ def _cst_overview_slide(prs, finding: dict, ordinal: int, total: int, page: int,
 
 def _cst_flow_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, f"High CST call flow    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    2/3")
+    _heading(slide, f"Poor CST call flow    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    2/4")
     path = Path(finding["ladder"])
     if not path.exists():
         raise SystemExit(f"Missing call flow {path}")
@@ -3109,7 +3246,7 @@ def _cst_flow_slide(prs, finding: dict, ordinal: int, total: int, page: int, pag
 
 def _cst_detail_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, f"High CST evidence    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    3/3")
+    _heading(slide, f"Poor CST evidence    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    3/4")
     _text(
         slide, Inches(0.36), Inches(0.58), Inches(12.5), Inches(0.36),
         "A party is on the left and B party is on the right, in one time order. The red row is the A-party alert.",
@@ -3132,15 +3269,67 @@ def _cst_detail_slide(prs, finding: dict, ordinal: int, total: int, page: int, p
         if event.get("b"):
             _text_tight(slide, 6.80, top + 0.04, 6.05, height - 0.08, event["b"], 11, INK)
         top += height + 0.06
-    _text(slide, Inches(0.36), Inches(top), Inches(12.5), Inches(0.24), "Reason", 14, DROP_RED, True)
-    top += 0.24
-    reason_h = 1.35
-    _text_tight(slide, 0.36, top, 12.5, reason_h, finding["reason"], 12, INK)
-    top += reason_h
-    _text(slide, Inches(0.36), Inches(top), Inches(12.5), Inches(0.24), "Solution", 14, DROP_RED, True)
-    top += 0.24
-    _text_tight(slide, 0.36, top, 12.5, max(0.7, 7.05 - top), finding["solution"], 12, INK)
+    timing = finding.get("timing", {}).get("sentence", "")
+    _text_tight(slide, 0.36, top, 12.5, 0.70, timing, 12, INK)
     _footer(slide, page, pages)
+
+
+def _cst_close_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, f"Poor CST reason    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    4/4")
+    _text(slide, Inches(0.36), Inches(0.58), Inches(12.5), Inches(0.22), "Reason", 13, DROP_RED, True)
+    _text_tight(slide, 0.36, 0.80, 12.5, 2.15, finding["reason"], 11, INK)
+    _text(slide, Inches(0.36), Inches(3.00), Inches(12.5), Inches(0.22), "Solution", 13, DROP_RED, True)
+    _text_tight(slide, 0.36, 3.22, 12.5, 1.55, finding["solution"], 11, INK)
+    _text(slide, Inches(0.36), Inches(4.82), Inches(12.5), Inches(0.22), "Key evidence", 13, DROP_RED, True)
+    evidence = "\n".join(finding["evidence"])
+    _text_tight(slide, 0.36, 5.04, 12.5, 1.95, evidence, 10, INK)
+    _footer(slide, page, pages)
+
+
+def _link_label(slide, text: str, top: float = 6.72) -> None:
+    link = _text(slide, Inches(0.40), Inches(top), Inches(8.5), Inches(0.30), text, 15, LINK, True)
+    for paragraph in link.text_frame.paragraphs:
+        for run in paragraph.runs:
+            run.font.underline = True
+
+
+def _content_summary(
+    prs: Presentation,
+    page: int,
+    pages: int,
+    title: str,
+    hero: str,
+    hero_note: str,
+    rows: list[tuple[str, str]],
+    note: str,
+    link_text: str,
+) -> object:
+    """One summary slide in the same place as the bad-spot summary, with a jump link."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
+    _heading(slide, title)
+    _box(slide, Inches(0.36), Inches(0.78), Inches(3.35), Inches(1.55), NAVY)
+    _text(slide, Inches(0.50), Inches(0.92), Inches(3.05), Inches(0.28), hero_note, 14, RGBColor(0xAE, 0xC6, 0xD6), True)
+    _text(slide, Inches(0.50), Inches(1.22), Inches(3.05), Inches(0.70), hero, 36, WHITE, True)
+    top = 0.78
+    for label, value in rows:
+        _box(slide, Inches(3.95), Inches(top), Inches(8.95), Inches(0.46), PAPER, LINE)
+        _text(slide, Inches(4.10), Inches(top + 0.08), Inches(3.3), Inches(0.30), label, 14, NAVY, True)
+        _text(slide, Inches(7.40), Inches(top + 0.08), Inches(5.3), Inches(0.30), value, 14, INK)
+        top += 0.52
+    _text(slide, Inches(0.40), Inches(4.55), Inches(12.5), Inches(1.90), note, 15, INK)
+    _link_label(slide, link_text)
+    _footer(slide, page, pages)
+    return slide
+
+
+def _wire_link(slide, label: str, target) -> None:
+    for shape in slide.shapes:
+        if shape.has_text_frame and label in (shape.text_frame.text or ""):
+            shape.click_action.target_slide = target
+            return
+    raise SystemExit(f"Missing link {label}")
 
 
 def build() -> Path:
@@ -3187,13 +3376,15 @@ def build() -> Path:
     drop_slides = sum(1 + n + 1 for n in l3_counts)
     feeder_n = len(_feeder_payload())
     cst_chosen = _load_cst_findings()
-    cst_slides = 1 + len(cst_chosen) * 3
+    cst_slides = 1 + len(cst_chosen) * 4
     section_dividers = 8  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, High CST, Annex
-    # TOC + section cards + Overview(5) + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + High CST + annex(8)
+    summary_slides = 6  # Overview, Feeder, Drop/Fail, L3 Data, L3 VoLTE, Poor CST, placed after the bad-spot summary
+    # TOC + section cards + Overview + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + Poor CST + annex
     pages = (
         1
         + section_dividers
         + 1 + 1 + 1 + len(kpi_rest)
+        + summary_slides
         + example_count
         + 1 + feeder_n
         + drop_slides
@@ -3220,6 +3411,88 @@ def build() -> Path:
     _intro(prs, page, pages, stats)
     page += 1
     _bad_summary(prs, page, pages, groups)
+    bad_summary_slide = prs.slides[-1]
+    page += 1
+    findings_for_summary = findings
+    dropped_n = sum(1 for item in findings_for_summary if str(item.get("call_status", "")).lower().startswith("drop"))
+    failed_n = len(findings_for_summary) - dropped_n
+    cst_all = json.loads(CST_FINDINGS.read_text())
+    cst_bands = {"5 to 10 s": 0, "10 to 15 s": 0, "15 s and above": 0}
+    for item in cst_all:
+        cst = float(item["cst"])
+        if cst < 10:
+            cst_bands["5 to 10 s"] += 1
+        elif cst < 15:
+            cst_bands["10 to 15 s"] += 1
+        else:
+            cst_bands["15 s and above"] += 1
+    overview_summary = _overview_summary(prs, page, pages, groups)
+    page += 1
+    feeder_pairs = sum(1 for item in _feeder_payload() if item.get("kind") != "cycle")
+    feeder_cycles = feeder_n - feeder_pairs
+    feeder_summary = _content_summary(
+        prs, page, pages, "Feeder Swap Summary",
+        str(feeder_n), "Sites",
+        [
+            ("Two-sector swaps", str(feeder_pairs)),
+            ("Three-sector rotations", str(feeder_cycles)),
+            ("Mode", "Idle"),
+        ],
+        "A two-sector swap is counted when each sector is heard in the other sector's area. "
+        "A three-sector rotation is counted when that hearing goes around the site.",
+        "Open Feeder Swap analysis",
+    )
+    page += 1
+    drop_summary = _content_summary(
+        prs, page, pages, "Call Drop and Fail Summary",
+        str(len(findings_for_summary)), "Calls",
+        [
+            ("Dropped", str(dropped_n)),
+            ("Failed", str(failed_n)),
+            ("Slides per call", "Overview, Layer 3, and full text"),
+        ],
+        "Each call has the drop or fail side, the coverage chart and map, the full root cause, "
+        "the solution, and the A party and B party Layer 3 messages in one time order.",
+        "Open Call Drop and Fail analysis",
+    )
+    page += 1
+    l3_data_summary = _content_summary(
+        prs, page, pages, "Layer 3 Data Summary",
+        "Robi / GP", "Comparison",
+        [
+            ("Scope", "Idle, mobility, frame, and related parameters"),
+            ("Parties", "Robi against Grameenphone"),
+        ],
+        "The data Layer 3 summary compares the Robi and Grameenphone parameter sets used on this drive.",
+        "Open Layer 3 Data analysis",
+    )
+    page += 1
+    l3_volte_summary = _content_summary(
+        prs, page, pages, "Layer 3 VoLTE Summary",
+        "CST", "Call setup",
+        [
+            ("Comparison", "Robi against Banglalink"),
+            ("Slides", "Scorecard, suggestions, and call-flow ladders"),
+        ],
+        "The VoLTE Layer 3 section compares Robi call setup with Banglalink and shows the call-flow ladders.",
+        "Open Layer 3 VoLTE analysis",
+    )
+    page += 1
+    cst_front_summary = _content_summary(
+        prs, page, pages, "Poor CST Summary",
+        str(len(cst_all)), "Calls of 5 s or more",
+        [
+            ("5 s to 10 s", str(cst_bands["5 to 10 s"])),
+            ("10 s to 15 s", str(cst_bands["10 to 15 s"])),
+            ("15 s and above", str(cst_bands["15 s and above"])),
+            ("Shown in the deck", "15 calls, shortest setup to longest"),
+        ],
+        "Layer 3 details are not available for the A party and B party analysis. "
+        "They will be added later, after the Layer 3 details are received. "
+        "The deck shows the 5 longest setups from 5 s to 10 s, all 5 setups from 10 s to 15 s, "
+        "and the 5 longest setups of 15 s and above, in order from the shortest setup to the longest.",
+        "Open Poor CST analysis",
+    )
     page += 1
     _report(prs, page, pages)
     page += 1
@@ -3268,7 +3541,7 @@ def build() -> Path:
     page += 1
     _l3_volte_first, page = _l3_volte_slides(prs, page, pages)
 
-    cst_card = _section_divider(prs, "High CST (>=5s) Analysis", page, pages)
+    cst_card = _section_divider(prs, "Poor CST Analysis", page, pages)
     page += 1
     _cst_summary_slide(prs, page, pages, cst_chosen)
     page += 1
@@ -3278,6 +3551,8 @@ def build() -> Path:
         _cst_flow_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
         page += 1
         _cst_detail_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
+        page += 1
+        _cst_close_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
         page += 1
 
     annex_card = _section_divider(prs, "Annex", page, pages)
@@ -3336,12 +3611,19 @@ def build() -> Path:
                 l3_volte_card,
             ),
             (
-                "High CST (>=5s) Analysis",
-                "Summary against the other operators, then 15 Robi setups of 5 seconds or more.",
+                "Poor CST Analysis",
+                "Summary against the other operators, then 15 Robi setups from 5 seconds upward.",
                 cst_card,
             ),
         ],
     )
+    _wire_link(bad_summary_slide, "Open Bad Spot analysis", badspot_card)
+    _wire_link(overview_summary, "Open Overview analysis", overview_card)
+    _wire_link(feeder_summary, "Open Feeder Swap analysis", feeder_card)
+    _wire_link(drop_summary, "Open Call Drop and Fail analysis", drop_card)
+    _wire_link(l3_data_summary, "Open Layer 3 Data analysis", l3_data_card)
+    _wire_link(l3_volte_summary, "Open Layer 3 VoLTE analysis", l3_volte_card)
+    _wire_link(cst_front_summary, "Open Poor CST analysis", cst_card)
     # Re-stamp Contents back-links now that every slide exists (covers early slides
     # that were built before _TOC_SLIDE was fully wired into click targets).
     for slide in prs.slides:
