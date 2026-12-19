@@ -1391,7 +1391,168 @@ def _call_start_drop_points(
     return start_pt, drop_pt
 
 
-def plot_volte_rsrp_map(call: CallRCA, samples: pd.DataFrame, out: Path) -> Path:
+def _add_lower_right_scale(ax) -> None:
+    """Scale bar in the lower right, clear of the RSRP legend and the sector names."""
+    import merge_and_analyze as maa
+
+    xlim = ax.get_xlim()
+    ylim = ax.get_ylim()
+    if xlim[1] <= xlim[0] or ylim[1] <= ylim[0]:
+        return
+    lat_mid = (ylim[0] + ylim[1]) / 2.0
+    span_km = (xlim[1] - xlim[0]) * maa._km_per_deg_lon(lat_mid)
+    raw = span_km / 5.0
+    km = 0.2
+    for choice in (0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 40.0):
+        if choice <= raw * 1.35:
+            km = choice
+    lat = ylim[0] + 0.08 * (ylim[1] - ylim[0])
+    width = km / maa._km_per_deg_lon(lat)
+    lon1 = xlim[1] - 0.045 * (xlim[1] - xlim[0])
+    lon0 = lon1 - width
+    tick = 0.012 * (ylim[1] - ylim[0])
+    ax.plot([lon0, lon1], [lat, lat], color="white", lw=5.5, solid_capstyle="butt", zorder=40, clip_on=True)
+    ax.plot([lon0, lon1], [lat, lat], color="#1B1B1B", lw=2.2, solid_capstyle="butt", zorder=41, clip_on=True)
+    ax.plot([lon0, lon0], [lat - tick, lat + tick], color="#1B1B1B", lw=1.3, zorder=41, clip_on=True)
+    ax.plot([lon1, lon1], [lat - tick, lat + tick], color="#1B1B1B", lw=1.3, zorder=41, clip_on=True)
+    label = f"{km:g} km" if km >= 1 else f"{int(round(km * 1000))} m"
+    ax.text(
+        (lon0 + lon1) / 2.0,
+        lat + tick,
+        label,
+        ha="center",
+        va="bottom",
+        fontsize=8,
+        color="#F7FEFF",
+        fontweight="bold",
+        zorder=42,
+        clip_on=True,
+        path_effects=maa._LABEL_STROKE,
+    )
+
+
+def _serving_cells_on_samples(samples: pd.DataFrame) -> list[dict]:
+    """One entry per serving sector in these samples, with the sample nearest the route."""
+    import merge_and_analyze as maa
+
+    if samples is None or samples.empty or "Cell Id" not in samples.columns:
+        return []
+    work = samples.dropna(subset=["Longitude", "Latitude", "Cell Id"]).copy()
+    if work.empty:
+        return []
+    grouped: dict[tuple, dict] = {}
+    cells = pd.to_numeric(work["Cell Id"], errors="coerce")
+    ears = (
+        pd.to_numeric(work["DL EARFCN"], errors="coerce")
+        if "DL EARFCN" in work.columns
+        else pd.Series(np.nan, index=work.index)
+    )
+    for idx, eci in cells.items():
+        if pd.isna(eci):
+            continue
+        ear = ears.loc[idx]
+        cell = maa._resolve_serving_cell(int(eci), None if pd.isna(ear) else int(ear))
+        if cell is None:
+            continue
+        key = (
+            str(cell.get("sector") or "").strip(),
+            cell.get("layer"),
+            round(float(cell["lat"]), 4),
+            round(float(cell["lon"]), 4),
+        )
+        row = work.loc[idx]
+        item = grouped.get(key)
+        point = {
+            "lat": float(row["Latitude"]),
+            "lon": float(row["Longitude"]),
+        }
+        if item is None:
+            grouped[key] = {"cell": cell, "points": [point]}
+        else:
+            item["points"].append(point)
+    return list(grouped.values())
+
+
+def _draw_serving_distances(ax, samples: pd.DataFrame, near_lat: float, near_lon: float, avoid: list[tuple[float, float]]) -> None:
+    """Yellow dash from each serving sector arm to its samples, with the length on the line.
+
+    Same placement as the bad-spot serving lines: metres, written beside the dash.
+    """
+    import merge_and_analyze as maa
+    from matplotlib.collections import LineCollection
+
+    segments = []
+    labeled = []
+    for item in _serving_cells_on_samples(samples):
+        cell = item["cell"]
+        points = item["points"]
+        end = min(points, key=lambda p: _km(near_lat, near_lon, p["lat"], p["lon"]))
+        site_lat = float(cell["lat"])
+        site_lon = float(cell["lon"])
+        if float(maa._equirect_km(site_lat, site_lon, end["lat"], end["lon"])) < 0.03:
+            continue
+        arm = maa._view_arm_deg(ax, site_lat)
+        lat0, lon0 = site_lat, site_lon
+        az = cell.get("azimuth")
+        if az is not None and not (isinstance(az, float) and math.isnan(az)):
+            rad = math.radians(float(az) % 360.0)
+            lon0 = site_lon + arm * math.sin(rad)
+            lat0 = site_lat + arm * math.cos(rad)
+        dist_m = float(maa._equirect_km(lat0, lon0, end["lat"], end["lon"])) * 1000.0
+        segments.append([(lon0, lat0), (end["lon"], end["lat"])])
+        labeled.append(
+            {
+                "lon0": lon0,
+                "lat0": lat0,
+                "lon1": end["lon"],
+                "lat1": end["lat"],
+                "dist_m": dist_m,
+                "sector": str(cell.get("sector") or "").strip(),
+                "site_lat": site_lat,
+                "site_lon": site_lon,
+            }
+        )
+    if segments:
+        ax.add_collection(
+            LineCollection(
+                segments,
+                colors="#F5C400",
+                linewidths=1.15,
+                linestyles=(0, (6, 3.5)),
+                capstyle="butt",
+                zorder=23,
+                alpha=0.95,
+            )
+        )
+        placed = list(avoid)
+        placed.extend((item["site_lon"], item["site_lat"]) for item in labeled)
+    for item in labeled:
+        if item["dist_m"] < 80:
+            continue
+        mx, my = maa._label_on_segment(
+            ax,
+            item["lon1"],
+            item["lat1"],
+            item["lon0"],
+            item["lat0"],
+            fracs=(0.38, 0.50, 0.28, 0.62),
+            pixels=36,
+            avoid=placed,
+        )
+        text = f"{item['dist_m']:,.0f} m"
+        sector = item["sector"]
+        if sector and sector.lower() != "nan" and not maa._inside_axes(ax, item["site_lon"], item["site_lat"], margin=0.0):
+            text = f"{sector}\n{text}"
+        maa._ink(ax, mx, my, text, 8, "#F7FEFF")
+        placed.append((mx, my))
+
+
+def plot_volte_rsrp_map(
+    call: CallRCA,
+    samples: pd.DataFrame,
+    out: Path,
+    serving_distances: bool = False,
+) -> Path:
     """Bad-spot-style RSRP map: route samples, nearest sites, serving-cell distances."""
     import merge_and_analyze as maa
 
@@ -1425,6 +1586,25 @@ def plot_volte_rsrp_map(call: CallRCA, samples: pd.DataFrame, out: Path) -> Path
     dlat = span_km / 111.32
     dlon = span_km / (111.32 * max(0.2, math.cos(math.radians(mid_lat))))
     extent = (mid_lon - dlon, mid_lon + dlon, mid_lat - dlat, mid_lat + dlat)
+    if serving_distances:
+        # Keep each serving site in the frame so its dash and metre label can be read.
+        for item in _serving_cells_on_samples(geo):
+            cell = item["cell"]
+            site_lat = float(cell["lat"])
+            site_lon = float(cell["lon"])
+            if _km(lat0, lon0, site_lat, site_lon) > 5.0:
+                continue
+            pad_lat = 0.95 / 111.32
+            pad_lon = 0.95 / (111.32 * max(0.2, math.cos(math.radians(site_lat))))
+            extent = (
+                min(extent[0], site_lon - pad_lon),
+                max(extent[1], site_lon + pad_lon),
+                min(extent[2], site_lat - pad_lat),
+                max(extent[3], site_lat + pad_lat),
+            )
+        # Leave the lower band clear for the legend and the scale bar.
+        height = extent[3] - extent[2]
+        extent = (extent[0], extent[1], extent[2] - 0.16 * height, extent[3] + 0.08 * height)
     local = geo[
         geo["Longitude"].between(extent[0], extent[1])
         & geo["Latitude"].between(extent[2], extent[3])
@@ -1465,9 +1645,20 @@ def plot_volte_rsrp_map(call: CallRCA, samples: pd.DataFrame, out: Path) -> Path
         }
     )
     try:
-        maa.draw_bad_spot_sector_pies(ax, spot, local, "RSRP", serving=True)
+        # CST maps draw their own serving dashes, including cells that are not poor.
+        maa.draw_bad_spot_sector_pies(ax, spot, local, "RSRP", serving=not serving_distances)
     except Exception as exc:
         print(f"  sector pies skipped for {call.session_id_a}: {exc}", flush=True)
+    if serving_distances:
+        try:
+            avoid = []
+            for plat, plon in (start_pt, drop_pt):
+                for dlat in (-0.0012, 0.0, 0.0012):
+                    for dlon in (-0.0012, 0.0, 0.0012):
+                        avoid.append((plon + dlon, plat + dlat))
+            _draw_serving_distances(ax, local, lat0, lon0, avoid)
+        except Exception as exc:
+            print(f"  serving distances skipped for {call.session_id_a}: {exc}", flush=True)
 
     # Separate Call Start vs Call Dropped/Failed markers (snap: not one point)
     ax.scatter(
@@ -1539,6 +1730,10 @@ def plot_volte_rsrp_map(call: CallRCA, samples: pd.DataFrame, out: Path) -> Path
             for _, site in near.iterrows():
                 if float(site["dist_km"]) > 8:
                     continue
+                # CST maps draw the dash from the serving sector, with metres on that line.
+                # Sector names are already on the arms, so the site box is left off those maps.
+                if serving_distances:
+                    continue
                 ax.plot(
                     [lon0, site["lon"]],
                     [lat0, site["lat"]],
@@ -1561,7 +1756,10 @@ def plot_volte_rsrp_map(call: CallRCA, samples: pd.DataFrame, out: Path) -> Path
     except Exception as exc:
         print(f"  nearest-site labels skipped: {exc}", flush=True)
 
-    maa.add_map_scale_bar(ax, boxed=False)
+    if serving_distances:
+        _add_lower_right_scale(ax)
+    else:
+        maa.add_map_scale_bar(ax, boxed=False)
     maa.hide_map_axes(ax)
     ax.set_title(title, fontsize=10, fontweight="bold")
     # Compact RSRP legend

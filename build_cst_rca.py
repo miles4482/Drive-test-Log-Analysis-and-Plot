@@ -394,7 +394,12 @@ def _map(call: dict, samples: pd.DataFrame, out: Path) -> None:
     stub.time = cst._fmt_time(row["Time"])
     alert = pd.Timestamp(row["Time"]) + pd.Timedelta(seconds=float(row["CST (S)"]))
     stub.drop_fail_clock = alert.strftime("%H:%M:%S.%f")
-    plot_volte_rsrp_map(stub, samples if samples is not None else pd.DataFrame(), out)
+    plot_volte_rsrp_map(
+        stub,
+        samples if samples is not None else pd.DataFrame(),
+        out,
+        serving_distances=True,
+    )
 
 
 PPT_SEED = 20261219
@@ -569,6 +574,22 @@ def rewrite_texts() -> None:
     print("rewrote texts", flush=True)
 
 
+def redraw_maps() -> None:
+    """Redraw CST maps and chart-map combos. Keep the written findings."""
+    findings = json.loads((OUT / "findings.json").read_text())
+    calls = cst._calls(cst._load())
+    if len(findings) != len(calls):
+        raise SystemExit("findings and calls differ")
+    samples = _extract(calls)
+    for i, call in enumerate(calls):
+        folder = OUT / f"call_{i + 1:02d}"
+        folder.mkdir(parents=True, exist_ok=True)
+        _map(call, samples.get(i, pd.DataFrame()), folder / "map.png")
+        compose_chart_map(folder / "rsrp.png", folder / "map.png", folder / "combo.png", height=520)
+        print(f"  redrew map {i + 1:02d}", flush=True)
+    print("redrew maps", flush=True)
+
+
 def redraw_ladders() -> None:
     findings = json.loads((OUT / "findings.json").read_text())
     calls = cst._calls(cst._load())
@@ -587,5 +608,7 @@ if __name__ == "__main__":
         redraw_ladders()
     elif len(sys.argv) > 1 and sys.argv[1] == "rewrite":
         rewrite_texts()
+    elif len(sys.argv) > 1 and sys.argv[1] == "maps":
+        redraw_maps()
     else:
         build()
