@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.47"
+SUMMARY_VERSION = "2.48"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
@@ -875,6 +875,122 @@ def _group_count(groups: list[dict], mode: str, solution: str) -> tuple[int, int
         if group["mode"] == mode and group["solution"] == solution:
             return int(group["spots"]), len(group["items"])
     return 0, 0
+
+
+def _overview_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -> object:
+    """Overview summary: highlighted coverage finding, root cause, and notes."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
+    _heading(slide, "Overview Summary")
+    _text(
+        slide, Inches(8.6), Inches(0.12), Inches(4.4), Inches(0.38),
+        "Active Mode coverage", 14, WHITE, align=PP_ALIGN.RIGHT,
+    )
+
+    azimuth = _group_count(groups, "Active", "Azimuth")[0]
+    tilt = _group_count(groups, "Active", "Tilt")[0]
+    fourth = _group_count(groups, "Active", "4th sector, L900")[0]
+    new = _group_count(groups, "Active", "New 3-sector site")[0]
+    spots = azimuth + tilt + fourth + new + _group_count(groups, "Active", "On site EP Check")[0]
+    tune = azimuth + tilt
+
+    _box(slide, Inches(0.36), Inches(0.78), Inches(3.35), Inches(1.42), NAVY)
+    _text(slide, Inches(0.50), Inches(0.88), Inches(3.05), Inches(0.26), "Bad spots", 14, RGBColor(0xAE, 0xC6, 0xD6), True)
+    _text(slide, Inches(0.50), Inches(1.14), Inches(3.05), Inches(0.58), str(spots), 40, WHITE, True)
+    _text(slide, Inches(0.50), Inches(1.76), Inches(3.05), Inches(0.28), "RSRP below −120 dBm", 13, RGBColor(0xD6, 0xE4, 0xEE))
+
+    _box(slide, Inches(3.90), Inches(0.78), Inches(9.05), Inches(1.42), RGBColor(0xFF, 0xF4, 0xCC), LINE)
+    _text(slide, Inches(4.08), Inches(0.86), Inches(8.7), Inches(0.26), "Highlighted finding", 14, NAVY, True)
+    _text(
+        slide, Inches(4.08), Inches(1.16), Inches(8.7), Inches(0.90),
+        "Active median RSRP is −98.4 dBm, and 47.0% of samples sit between −110 and −95 dBm. "
+        "The coverage problem is the 1,062 samples below −120 dBm. Those stretches are the bad spots.",
+        14, INK,
+    )
+
+    headers = ["Finding", "Reading", "Root cause"]
+    widths = [2.70, 2.15, 7.75]
+    left0 = 0.36
+    top = 2.36
+    row_h = 0.58
+    x = left0
+    for header, width in zip(headers, widths):
+        _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.36), NAVY)
+        _text(slide, Inches(x + 0.08), Inches(top + 0.05), Inches(width - 0.12), Inches(0.26), header, 13, WHITE, True)
+        x += width
+
+    rows = [
+        (
+            "Coverage holes",
+            f"{spots} bad spots",
+            "A bad spot is a 50 m median RSRP below −120 dBm. The 1,062 samples below −120 dBm are these holes.",
+            DROP_RED,
+        ),
+        (
+            "Retune sector",
+            f"{tune} spots",
+            f"{azimuth} spots need the existing sector turned toward the hole. {tilt} spots need a tilt, with the azimuth left unchanged.",
+            GOLD,
+        ),
+        (
+            "Add 4th L900",
+            f"{fourth} spots",
+            "A host within about 3 km can cover the hole after a new L900 sector is added.",
+            ORANGE,
+        ),
+        (
+            "New site",
+            f"{new} spots",
+            "No nearby host can cover the hole, so a new 3-sector site is required.",
+            PURPLE,
+        ),
+        (
+            "Route quality",
+            "RSRQ and SINR",
+            "RSRQ median is −9.7 dB, and 0.2% of samples are at or below −20 dB. SINR median is 8.1 dB, and 13.1% are at or below 0 dB.",
+            TEAL,
+        ),
+    ]
+    for row_index, (finding, reading, cause, color) in enumerate(rows):
+        y = top + 0.36 + row_index * row_h
+        fill = PAPER if row_index % 2 == 0 else WHITE
+        values = [finding, reading, cause]
+        x = left0
+        for col, (value, width) in enumerate(zip(values, widths)):
+            _box(slide, Inches(x), Inches(y), Inches(width), Inches(row_h), fill, LINE)
+            if col == 0:
+                _box(slide, Inches(x), Inches(y), Inches(0.10), Inches(row_h), color)
+            _text(
+                slide,
+                Inches(x + (0.18 if col == 0 else 0.08)),
+                Inches(y + 0.06),
+                Inches(width - 0.16),
+                Inches(row_h - 0.08),
+                value,
+                12,
+                INK,
+                col == 0,
+            )
+            x += width
+
+    note_top = top + 0.36 + len(rows) * row_h + 0.10
+    _text(
+        slide, Inches(0.36), Inches(note_top), Inches(12.6), Inches(0.72),
+        f"Root cause note: the overview action follows the bad-spot cause. "
+        f"{tune} spots are corrected on the existing sector, {fourth} spots need a 4th L900 sector, "
+        f"and {new} spots need a new site. RSRQ is mostly clear of −20 dB. "
+        "SINR at or below 0 dB is the quality note on the same Active route.",
+        13, INK,
+    )
+    link = _text(
+        slide, Inches(0.36), Inches(6.78), Inches(6.4), Inches(0.28),
+        "Open Overview analysis", 14, LINK, True,
+    )
+    for paragraph in link.text_frame.paragraphs:
+        for run in paragraph.runs:
+            run.font.underline = True
+    _footer(slide, page, pages)
+    return slide
 
 
 def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -> None:
@@ -3310,19 +3426,7 @@ def build() -> Path:
             cst_bands["10 to 15 s"] += 1
         else:
             cst_bands["15 s and above"] += 1
-    overview_summary = _content_summary(
-        prs, page, pages, "Overview Summary",
-        f"{stats['route_km']:.0f}", "Route km",
-        [
-            ("Mode", str(stats["mode"])),
-            ("Operator", str(stats["operator"])),
-            ("Samples", f"{int(stats['samples']):,}"),
-            ("Duration", f"{float(stats['hours']):.1f} hours"),
-            ("Cells", f"{int(stats['cells']):,}"),
-        ],
-        "The overview covers the campaign, the Active bad-spot count, and the RSRP, RSRQ, and SINR readings.",
-        "Open Overview analysis",
-    )
+    overview_summary = _overview_summary(prs, page, pages, groups)
     page += 1
     feeder_pairs = sum(1 for item in _feeder_payload() if item.get("kind") != "cycle")
     feeder_cycles = feeder_n - feeder_pairs
