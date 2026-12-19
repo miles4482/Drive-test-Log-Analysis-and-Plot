@@ -406,32 +406,40 @@ PPT_SEED = 20261219
 
 
 def _select_ppt(findings: list[dict]) -> None:
-    """Top 10 by setup time, then 10 random calls from the rest of the >5 s set."""
-    ordered = sorted(findings, key=lambda f: (-f["cst"], f["time"]))
-    top = ordered[:10]
-    rest = ordered[10:]
-    rng = random.Random(PPT_SEED)
-    picked_random = rng.sample(rest, 10)
-    picked_random = sorted(picked_random, key=lambda f: (-f["cst"], f["time"]))
+    """15 calls: 5 longest from 5–10 s, all 5 from 10–15 s, 5 longest from 15 s up.
+
+    The deck then shows those 15 from the shortest setup to the longest.
+    """
+    def band(finding: dict) -> str:
+        cst = float(finding["cst"])
+        if cst < 10:
+            return "5 to 10 s"
+        if cst < 15:
+            return "10 to 15 s"
+        return "15 s and above"
+
+    picked: list[dict] = []
+    for name, limit in (("5 to 10 s", 5), ("10 to 15 s", 5), ("15 s and above", 5)):
+        rows = [f for f in findings if band(f) == name]
+        rows.sort(key=lambda f: (-f["cst"], f["time"]))
+        if name == "10 to 15 s":
+            chosen = rows
+        else:
+            chosen = rows[:limit]
+        if len(chosen) != limit:
+            raise SystemExit(f"Need {limit} calls in {name}, found {len(chosen)}")
+        picked.extend(chosen)
+    picked.sort(key=lambda f: (f["cst"], f["time"]))
+    chosen_ids = {id(f) for f in picked}
     for finding in findings:
-        finding["ppt"] = False
-        finding["ppt_group"] = ""
+        finding["ppt"] = id(finding) in chosen_ids
+        finding["ppt_group"] = band(finding) if finding["ppt"] else ""
         finding["ppt_order"] = 0
-    for order, finding in enumerate(top, start=1):
-        finding["ppt"] = True
-        finding["ppt_group"] = "top"
-        finding["ppt_order"] = order
-    for order, finding in enumerate(picked_random, start=11):
-        finding["ppt"] = True
-        finding["ppt_group"] = "random"
+    for order, finding in enumerate(picked, start=1):
         finding["ppt_order"] = order
     print(
-        "PPT top",
-        [(f["n"], f["cst"]) for f in top],
-        "random",
-        [(f["n"], f["cst"]) for f in picked_random],
-        "seed",
-        PPT_SEED,
+        "PPT ascending",
+        [(f["n"], f["cst"], f["ppt_group"]) for f in picked],
         flush=True,
     )
 
@@ -610,5 +618,10 @@ if __name__ == "__main__":
         rewrite_texts()
     elif len(sys.argv) > 1 and sys.argv[1] == "maps":
         redraw_maps()
+    elif len(sys.argv) > 1 and sys.argv[1] == "select":
+        findings = json.loads((OUT / "findings.json").read_text())
+        _select_ppt(findings)
+        (OUT / "findings.json").write_text(json.dumps(findings, indent=2))
+        print("updated PPT selection", flush=True)
     else:
         build()

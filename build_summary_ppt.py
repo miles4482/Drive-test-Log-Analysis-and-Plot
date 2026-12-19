@@ -32,12 +32,12 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.46"
+SUMMARY_VERSION = "2.47"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.41"
+EXCEL_VERSION = "2.47"
 # Drop/Fail right panel — When / Solution / Key L3 only (full Root lives under map).
 # Never ellipsis-truncate Solution/Root; add a 3rd full-text slide per call when needed.
 DROP_PANEL_LEFT = 7.75
@@ -1009,6 +1009,13 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
         "Degrees on example slides are nearest whole degree (0.5 rounds up).",
         13, INK,
     )
+    link = _text(
+        slide, Inches(0.36), Inches(6.78), Inches(6.4), Inches(0.28),
+        "Open Bad Spot analysis", 14, LINK, True,
+    )
+    for paragraph in link.text_frame.paragraphs:
+        for run in paragraph.runs:
+            run.font.underline = True
     _footer(slide, page, pages)
 
 
@@ -2977,8 +2984,8 @@ def _load_cst_findings() -> list[dict]:
     findings = json.loads(CST_FINDINGS.read_text())
     chosen = [f for f in findings if f.get("ppt")]
     chosen.sort(key=lambda f: f.get("ppt_order", 0))
-    if len(chosen) != 20:
-        raise SystemExit(f"Expected 20 Poor CST slides, found {len(chosen)}")
+    if len(chosen) != 15:
+        raise SystemExit(f"Expected 15 Poor CST slides, found {len(chosen)}")
     return chosen
 
 
@@ -3034,10 +3041,13 @@ def _cst_summary_slide(prs: Presentation, page: int, pages: int, chosen: list[di
         f"On {len(delays)} paired calls, the median wait from A start to B start is "
         f"{delays_sorted[len(delays_sorted)//2]:.3f} s, and the median B setup after it starts is "
         f"{b_sorted[len(b_sorted)//2]:.3f} s. "
-        "Voice Layer 3 for these 51 sessions at the call time is not in the uploaded files. "
-        "The next slides are the top 10 calls by setup time, then 10 random calls from the rest of the calls above 5 seconds."
+        "Layer 3 details are not available for the A party and B party analysis. "
+        "They will be added later, after the Layer 3 details are received. "
+        "The next slides show 15 calls from the shortest setup to the longest: "
+        "the 5 longest setups from 5 s to 10 s, all 5 setups from 10 s to 15 s, "
+        "and the 5 longest setups of 15 s and above."
     )
-    _text(slide, Inches(0.40), Inches(6.35), Inches(12.4), Inches(0.70), note, 13, INK)
+    _text(slide, Inches(0.40), Inches(6.15), Inches(12.4), Inches(0.95), note, 13, INK)
     _footer(slide, page, pages)
 
 
@@ -3161,6 +3171,51 @@ def _cst_close_slide(prs, finding: dict, ordinal: int, total: int, page: int, pa
     _footer(slide, page, pages)
 
 
+def _link_label(slide, text: str, top: float = 6.72) -> None:
+    link = _text(slide, Inches(0.40), Inches(top), Inches(8.5), Inches(0.30), text, 15, LINK, True)
+    for paragraph in link.text_frame.paragraphs:
+        for run in paragraph.runs:
+            run.font.underline = True
+
+
+def _content_summary(
+    prs: Presentation,
+    page: int,
+    pages: int,
+    title: str,
+    hero: str,
+    hero_note: str,
+    rows: list[tuple[str, str]],
+    note: str,
+    link_text: str,
+) -> object:
+    """One summary slide in the same place as the bad-spot summary, with a jump link."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
+    _heading(slide, title)
+    _box(slide, Inches(0.36), Inches(0.78), Inches(3.35), Inches(1.55), NAVY)
+    _text(slide, Inches(0.50), Inches(0.92), Inches(3.05), Inches(0.28), hero_note, 14, RGBColor(0xAE, 0xC6, 0xD6), True)
+    _text(slide, Inches(0.50), Inches(1.22), Inches(3.05), Inches(0.70), hero, 36, WHITE, True)
+    top = 0.78
+    for label, value in rows:
+        _box(slide, Inches(3.95), Inches(top), Inches(8.95), Inches(0.46), PAPER, LINE)
+        _text(slide, Inches(4.10), Inches(top + 0.08), Inches(3.3), Inches(0.30), label, 14, NAVY, True)
+        _text(slide, Inches(7.40), Inches(top + 0.08), Inches(5.3), Inches(0.30), value, 14, INK)
+        top += 0.52
+    _text(slide, Inches(0.40), Inches(4.55), Inches(12.5), Inches(1.90), note, 15, INK)
+    _link_label(slide, link_text)
+    _footer(slide, page, pages)
+    return slide
+
+
+def _wire_link(slide, label: str, target) -> None:
+    for shape in slide.shapes:
+        if shape.has_text_frame and label in (shape.text_frame.text or ""):
+            shape.click_action.target_slide = target
+            return
+    raise SystemExit(f"Missing link {label}")
+
+
 def build() -> Path:
     if not REPORT.exists():
         raise SystemExit(f"Missing {REPORT.name}")
@@ -3207,11 +3262,13 @@ def build() -> Path:
     cst_chosen = _load_cst_findings()
     cst_slides = 1 + len(cst_chosen) * 4
     section_dividers = 8  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, High CST, Annex
-    # TOC + section cards + Overview(5) + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + High CST + annex(8)
+    summary_slides = 6  # Overview, Feeder, Drop/Fail, L3 Data, L3 VoLTE, Poor CST, placed after the bad-spot summary
+    # TOC + section cards + Overview + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + Poor CST + annex
     pages = (
         1
         + section_dividers
         + 1 + 1 + 1 + len(kpi_rest)
+        + summary_slides
         + example_count
         + 1 + feeder_n
         + drop_slides
@@ -3238,6 +3295,100 @@ def build() -> Path:
     _intro(prs, page, pages, stats)
     page += 1
     _bad_summary(prs, page, pages, groups)
+    bad_summary_slide = prs.slides[-1]
+    page += 1
+    findings_for_summary = findings
+    dropped_n = sum(1 for item in findings_for_summary if str(item.get("call_status", "")).lower().startswith("drop"))
+    failed_n = len(findings_for_summary) - dropped_n
+    cst_all = json.loads(CST_FINDINGS.read_text())
+    cst_bands = {"5 to 10 s": 0, "10 to 15 s": 0, "15 s and above": 0}
+    for item in cst_all:
+        cst = float(item["cst"])
+        if cst < 10:
+            cst_bands["5 to 10 s"] += 1
+        elif cst < 15:
+            cst_bands["10 to 15 s"] += 1
+        else:
+            cst_bands["15 s and above"] += 1
+    overview_summary = _content_summary(
+        prs, page, pages, "Overview Summary",
+        f"{stats['route_km']:.0f}", "Route km",
+        [
+            ("Mode", str(stats["mode"])),
+            ("Operator", str(stats["operator"])),
+            ("Samples", f"{int(stats['samples']):,}"),
+            ("Duration", f"{float(stats['hours']):.1f} hours"),
+            ("Cells", f"{int(stats['cells']):,}"),
+        ],
+        "The overview covers the campaign, the Active bad-spot count, and the RSRP, RSRQ, and SINR readings.",
+        "Open Overview analysis",
+    )
+    page += 1
+    feeder_pairs = sum(1 for item in _feeder_payload() if item.get("kind") != "cycle")
+    feeder_cycles = feeder_n - feeder_pairs
+    feeder_summary = _content_summary(
+        prs, page, pages, "Feeder Swap Summary",
+        str(feeder_n), "Sites",
+        [
+            ("Two-sector swaps", str(feeder_pairs)),
+            ("Three-sector rotations", str(feeder_cycles)),
+            ("Mode", "Idle"),
+        ],
+        "A two-sector swap is counted when each sector is heard in the other sector's area. "
+        "A three-sector rotation is counted when that hearing goes around the site.",
+        "Open Feeder Swap analysis",
+    )
+    page += 1
+    drop_summary = _content_summary(
+        prs, page, pages, "Call Drop and Fail Summary",
+        str(len(findings_for_summary)), "Calls",
+        [
+            ("Dropped", str(dropped_n)),
+            ("Failed", str(failed_n)),
+            ("Slides per call", "Overview, Layer 3, and full text"),
+        ],
+        "Each call has the drop or fail side, the coverage chart and map, the full root cause, "
+        "the solution, and the A party and B party Layer 3 messages in one time order.",
+        "Open Call Drop and Fail analysis",
+    )
+    page += 1
+    l3_data_summary = _content_summary(
+        prs, page, pages, "Layer 3 Data Summary",
+        "Robi / GP", "Comparison",
+        [
+            ("Scope", "Idle, mobility, frame, and related parameters"),
+            ("Parties", "Robi against Grameenphone"),
+        ],
+        "The data Layer 3 summary compares the Robi and Grameenphone parameter sets used on this drive.",
+        "Open Layer 3 Data analysis",
+    )
+    page += 1
+    l3_volte_summary = _content_summary(
+        prs, page, pages, "Layer 3 VoLTE Summary",
+        "CST", "Call setup",
+        [
+            ("Comparison", "Robi against Banglalink"),
+            ("Slides", "Scorecard, suggestions, and call-flow ladders"),
+        ],
+        "The VoLTE Layer 3 section compares Robi call setup with Banglalink and shows the call-flow ladders.",
+        "Open Layer 3 VoLTE analysis",
+    )
+    page += 1
+    cst_front_summary = _content_summary(
+        prs, page, pages, "Poor CST Summary",
+        str(len(cst_all)), "Calls of 5 s or more",
+        [
+            ("5 s to 10 s", str(cst_bands["5 to 10 s"])),
+            ("10 s to 15 s", str(cst_bands["10 to 15 s"])),
+            ("15 s and above", str(cst_bands["15 s and above"])),
+            ("Shown in the deck", "15 calls, shortest setup to longest"),
+        ],
+        "Layer 3 details are not available for the A party and B party analysis. "
+        "They will be added later, after the Layer 3 details are received. "
+        "The deck shows the 5 longest setups from 5 s to 10 s, all 5 setups from 10 s to 15 s, "
+        "and the 5 longest setups of 15 s and above, in order from the shortest setup to the longest.",
+        "Open Poor CST analysis",
+    )
     page += 1
     _report(prs, page, pages)
     page += 1
@@ -3357,11 +3508,18 @@ def build() -> Path:
             ),
             (
                 "Poor CST Analysis",
-                "Summary against the other operators, then the top 10 and 10 random Robi setups above 5 seconds.",
+                "Summary against the other operators, then 15 Robi setups from 5 seconds upward.",
                 cst_card,
             ),
         ],
     )
+    _wire_link(bad_summary_slide, "Open Bad Spot analysis", badspot_card)
+    _wire_link(overview_summary, "Open Overview analysis", overview_card)
+    _wire_link(feeder_summary, "Open Feeder Swap analysis", feeder_card)
+    _wire_link(drop_summary, "Open Call Drop and Fail analysis", drop_card)
+    _wire_link(l3_data_summary, "Open Layer 3 Data analysis", l3_data_card)
+    _wire_link(l3_volte_summary, "Open Layer 3 VoLTE analysis", l3_volte_card)
+    _wire_link(cst_front_summary, "Open Poor CST analysis", cst_card)
     # Re-stamp Contents back-links now that every slide exists (covers early slides
     # that were built before _TOC_SLIDE was fully wired into click targets).
     for slide in prs.slides:
