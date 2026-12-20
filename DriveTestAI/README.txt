@@ -1,7 +1,7 @@
 Drive Test AI
 ==============
 
-Download DriveTestAI-Setup_v2.49.rar, extract it, then double-click
+Download DriveTestAI-Setup_v2.49.zip, unzip it, then double-click
 DriveTestAI-Setup_v2.49.exe. It does not need a separate Python install.
 After setup, open Drive Test AI from the Start menu.
 
