@@ -1230,6 +1230,30 @@ def _km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return math.hypot((lat1 - lat2) * 111.32, (lon1 - lon2) * 111.32 * math.cos(math.radians(lat1)))
 
 
+def _active_sheets(path: Path):
+    """Yield each Active sheet as rows of cell values. Reads .xlsb and .xlsx."""
+    suffix = path.suffix.lower()
+    if suffix == ".xlsb":
+        import pyxlsb
+
+        with pyxlsb.open_workbook(str(path)) as wb:
+            for sheet_name in wb.sheets:
+                with wb.get_sheet(sheet_name) as sheet:
+                    yield ([c.v for c in row] for row in sheet.rows())
+        return
+    if suffix not in {".xlsx", ".xls"}:
+        raise SystemExit(f"Active log must be .xlsb or .xlsx: {path.name}")
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        for sheet_name in wb.sheetnames:
+            ws = wb[sheet_name]
+            yield (list(row) for row in ws.iter_rows(values_only=True))
+    finally:
+        wb.close()
+
+
 def extract_active_near_calls(calls: list[CallRCA], radius_km: float = 3.5) -> pd.DataFrame:
     """One pass over Active xlsb: Robi M-PCell samples near each call, before start→after drop."""
     if not ACTIVE_XLSB.exists():
@@ -1258,47 +1282,49 @@ def extract_active_near_calls(calls: list[CallRCA], radius_km: float = 3.5) -> p
             print(f"Using cached active samples {ACTIVE_CACHE}", flush=True)
             return cached
 
-    import pyxlsb
-
-    print(f"Extracting Active Robi M-PCell near {len(windows)} VoLTE calls from xlsb…", flush=True)
+    print(f"Extracting Active Robi M-PCell near {len(windows)} VoLTE calls from {ACTIVE_XLSB.name}…", flush=True)
     rows: list[dict] = []
-    with pyxlsb.open_workbook(str(ACTIVE_XLSB)) as wb:
-        for sheet_name in wb.sheets:
-            with wb.get_sheet(sheet_name) as sheet:
-                idx = None
-                for i, row in enumerate(sheet.rows()):
-                    vals = [c.v for c in row]
-                    if i == 0:
-                        idx = {h: j for j, h in enumerate(vals)}
-                        continue
-                    if vals[idx["Operator"]] != "Robi" or vals[idx["Type"]] != "M-PCell":
-                        continue
-                    lat, lon = vals[idx["Latitude"]], vals[idx["Longitude"]]
-                    if lat is None or lon is None:
-                        continue
-                    dt = _excel_serial_to_dt(vals[idx["Time"]])
-                    if dt is None:
-                        continue
-                    for w in windows:
-                        if not (w["t0"] <= dt <= w["t1"]):
-                            continue
-                        if _km(w["lat"], w["lon"], float(lat), float(lon)) > radius_km:
-                            continue
-                        rows.append(
-                            {
-                                "call_index": w["call_index"],
-                                "Time": dt,
-                                "RSRP": vals[idx["RSRP"]],
-                                "RSRQ": vals[idx["RSRQ"]],
-                                "SINR": vals[idx.get("SINR")],
-                                "Latitude": float(lat),
-                                "Longitude": float(lon),
-                                "Cell Id": vals[idx["Cell Id"]],
-                                "DL EARFCN": vals[idx.get("DL EARFCN")],
-                                "Operator": "Robi",
-                                "Type": "M-PCell",
-                            }
-                        )
+    for sheet_rows in _active_sheets(ACTIVE_XLSB):
+        idx = None
+        for i, vals in enumerate(sheet_rows):
+            if i == 0:
+                idx = {str(h).strip(): j for j, h in enumerate(vals) if h is not None}
+                width = len(vals)
+                continue
+            if idx is None:
+                continue
+            if len(vals) < width:
+                vals = list(vals) + [None] * (width - len(vals))
+            if vals[idx["Operator"]] != "Robi" or vals[idx["Type"]] != "M-PCell":
+                continue
+            lat, lon = vals[idx["Latitude"]], vals[idx["Longitude"]]
+            if lat is None or lon is None:
+                continue
+            dt = _excel_serial_to_dt(vals[idx["Time"]])
+            if dt is None:
+                continue
+            for w in windows:
+                if not (w["t0"] <= dt <= w["t1"]):
+                    continue
+                if _km(w["lat"], w["lon"], float(lat), float(lon)) > radius_km:
+                    continue
+                sinr_at = idx.get("SINR")
+                earfcn_at = idx.get("DL EARFCN")
+                rows.append(
+                    {
+                        "call_index": w["call_index"],
+                        "Time": dt,
+                        "RSRP": vals[idx["RSRP"]],
+                        "RSRQ": vals[idx["RSRQ"]],
+                        "SINR": vals[sinr_at] if sinr_at is not None else None,
+                        "Latitude": float(lat),
+                        "Longitude": float(lon),
+                        "Cell Id": vals[idx["Cell Id"]],
+                        "DL EARFCN": vals[earfcn_at] if earfcn_at is not None else None,
+                        "Operator": "Robi",
+                        "Type": "M-PCell",
+                    }
+                )
     df = pd.DataFrame(rows)
     ACTIVE_CACHE.parent.mkdir(parents=True, exist_ok=True)
     if not df.empty:

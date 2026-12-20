@@ -1,8 +1,8 @@
 Drive Test AI
 ==============
 
-Download DriveTestAI-Setup_v2.50.zip, unzip it, then double-click
-DriveTestAI-Setup_v2.50.exe. It does not need a separate Python install.
+Download DriveTestAI-Setup_v2.51.zip, unzip it, then double-click
+DriveTestAI-Setup_v2.51.exe. It does not need a separate Python install.
 After setup, open Drive Test AI from the Start menu.
 
 1. Select one folder named DriveTestReport. Press Refresh file lists if the
@@ -11,7 +11,7 @@ After setup, open Drive Test AI from the Start menu.
 2. Put the files in these folders:
 
    Idle Mode Log File     idle .sqz log, or the Excel export of that log
-   Active Mode Log File   active .sqz log, or the Excel export of that log
+   Active Mode Log File   active .sqz log, the Excel export, or a .rar / .zip / .7z of that export
    Layer 3\Layer 3_Data   data Layer 3 messages
    Layer 3\Layer 3_voice  voice Layer 3 for calls, call failed, and CST
                           named {session}_A.txt and {session}_B.txt
@@ -23,7 +23,9 @@ After setup, open Drive Test AI from the Start menu.
    System Dump            the cell system dump (System DUMP.xlsb or Excel)
 
    A .sqz log is listed. The samples are read from the Excel export in the
-   same folder.
+   same folder. A .rar, .zip, or .7z in Active Mode Log File is opened, and
+   the Excel log inside it is read. The same archive open is used for the
+   other workbook folders.
 
    A folder you add later is shown as Later task. The tool keeps that folder
    and reads the files in it.

@@ -8,7 +8,9 @@ and RF evidence in those files. Nothing is limited to one campaign name.
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import subprocess
 import sys
 import traceback
 import zipfile
@@ -35,7 +37,7 @@ TASKS = (
         "label": "Active Mode Log File",
         "folder": "Active Mode Log File",
         "aliases": ("active mode log file", "active", "active mode", "active log"),
-        "hint": "Active .sqz log, or the Excel export of that log",
+        "hint": "Active .sqz log, the Excel export, or a .rar / .zip / .7z of that export",
     },
     {
         "key": "data_l3",
@@ -100,7 +102,8 @@ TASKS = (
 
 LAYOUT = {task["key"]: (task["folder"],) for task in TASKS}
 
-LOG_SUFFIXES = {".xlsb", ".xlsx", ".xls", ".csv", ".txt", ".xml", ".zip", ".7z", ".sqz"}
+LOG_SUFFIXES = {".xlsb", ".xlsx", ".xls", ".csv", ".txt", ".xml", ".zip", ".7z", ".rar", ".sqz"}
+ARCHIVE_SUFFIXES = {".zip", ".rar", ".7z"}
 SKIP_FOLDERS = {"output", "ai_config.json"}
 
 
@@ -129,13 +132,38 @@ def find_child(root: Path, candidates: tuple[str, ...]) -> Path | None:
     return None
 
 
+def _sniff_archive(path: Path) -> str:
+    """Return .rar, .zip, or .7z when the file header says so."""
+    try:
+        with path.open("rb") as handle:
+            head = handle.read(8)
+    except OSError:
+        return ""
+    if head.startswith(b"Rar!\x1a\x07"):
+        return ".rar"
+    if head.startswith(b"PK"):
+        return ".zip"
+    if head.startswith(b"7z\xbc\xaf\x27\x1c"):
+        return ".7z"
+    return ""
+
+
+def _archive_suffix(path: Path) -> str:
+    suffix = path.suffix.lower()
+    if suffix in ARCHIVE_SUFFIXES:
+        return suffix
+    return _sniff_archive(path)
+
+
 def list_logs(folder: Path | None) -> list[Path]:
     if folder is None or not folder.exists():
         return []
-    files = [
-        p for p in folder.rglob("*")
-        if p.is_file() and p.suffix.lower() in LOG_SUFFIXES and not p.name.startswith(".")
-    ]
+    files = []
+    for path in folder.rglob("*"):
+        if not path.is_file() or path.name.startswith("."):
+            continue
+        if path.suffix.lower() in LOG_SUFFIXES or _sniff_archive(path):
+            files.append(path)
     return sorted(files, key=lambda p: p.name.lower())
 
 
@@ -247,6 +275,118 @@ def discover(root: Path) -> dict:
     return found
 
 
+def _tool_dirs() -> list[Path]:
+    here = Path(__file__).resolve().parent
+    dirs = [
+        here,
+        here / "vendor",
+        here.parent,
+        here.parent / "vendor",
+        here.parent.parent,
+        here.parent.parent / "vendor",
+    ]
+    if getattr(sys, "frozen", False):
+        dirs.append(Path(sys.executable).resolve().parent)
+    return dirs
+
+
+def _find_program(names: tuple[str, ...]) -> str | None:
+    usable = names if sys.platform == "win32" else tuple(
+        name for name in names if not name.lower().endswith(".exe")
+    )
+    for folder in _tool_dirs():
+        for name in usable:
+            candidate = folder / name
+            if candidate.is_file():
+                return str(candidate)
+    for name in usable:
+        found = shutil.which(name)
+        if found:
+            return found
+    if sys.platform == "win32":
+        extras = [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "WinRAR" / "UnRAR.exe",
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "WinRAR" / "Rar.exe",
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "7-Zip" / "7z.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "WinRAR" / "UnRAR.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "7-Zip" / "7z.exe",
+        ]
+        for candidate in extras:
+            if candidate.is_file() and candidate.name.lower() in {name.lower() for name in names}:
+                return str(candidate)
+    return None
+
+
+def _run_extractor(cmd: list[str]) -> None:
+    kwargs: dict = {"check": True, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    subprocess.run(cmd, **kwargs)
+
+
+def _extract_archive(archive: Path, dest: Path) -> None:
+    """Extract zip, rar, or 7z into dest."""
+    dest.mkdir(parents=True, exist_ok=True)
+    suffix = _archive_suffix(archive)
+    errors: list[str] = []
+    if suffix == ".zip":
+        try:
+            with zipfile.ZipFile(archive) as zf:
+                zf.extractall(dest)
+            return
+        except zipfile.BadZipFile as exc:
+            errors.append(str(exc))
+    if suffix == ".rar":
+        unrar = _find_program(("UnRAR.exe", "unrar.exe", "unrar", "rar"))
+        if unrar:
+            quiet = ["-idq"] if "unrar" in Path(unrar).name.lower() else []
+            try:
+                _run_extractor([unrar, "x", "-o+", "-y", *quiet, str(archive), str(dest) + os.sep])
+                return
+            except (subprocess.CalledProcessError, OSError) as exc:
+                detail = getattr(exc, "stderr", b"") or b""
+                errors.append(detail.decode("utf-8", "replace").strip() or str(exc))
+    seven = _find_program(("7z.exe", "7z", "7za"))
+    if seven and suffix in ARCHIVE_SUFFIXES:
+        try:
+            _run_extractor([seven, "x", "-y", f"-o{dest}", str(archive)])
+            return
+        except (subprocess.CalledProcessError, OSError) as exc:
+            errors.append(str(exc))
+    detail = f" ({errors[-1]})" if errors else ""
+    raise SystemExit(f"Cannot open {archive.name}. The tool could not unpack this archive.{detail}")
+
+
+def resolve_log_workbook(
+    files: list[Path],
+    dest: Path,
+    log=None,
+    suffixes: tuple[str, ...] = (".xlsb", ".xlsx", ".xls", ".csv"),
+) -> Path | None:
+    """Return the Excel log, opening a rar, zip, or 7z when that is what the folder holds."""
+    direct = _pick(files, suffixes)
+    if direct is not None:
+        return direct
+    archives = [path for path in files if _archive_suffix(path)]
+    if not archives:
+        return None
+    archive = max(archives, key=lambda path: path.stat().st_size)
+    if dest.exists():
+        shutil.rmtree(dest)
+    _log(log, f"Opening archive {archive.name}")
+    _extract_archive(archive, dest)
+    extracted = [
+        path for path in dest.rglob("*")
+        if path.is_file() and path.suffix.lower() in set(suffixes)
+    ]
+    picked = _pick(extracted, suffixes)
+    if picked is None:
+        _log(log, f"{archive.name} has no Excel log inside.")
+        return None
+    _log(log, f"Log inside {archive.name}: {picked.name}")
+    return picked
+
+
 def _pick(files: list[Path], suffixes: tuple[str, ...]) -> Path | None:
     for suffix in suffixes:
         hits = [p for p in files if p.suffix.lower() == suffix]
@@ -275,16 +415,15 @@ def _flatten_voice(files: list[Path], dest: Path) -> Path:
     for old in dest.glob("*.txt"):
         old.unlink()
     for src in files:
-        suffix = src.suffix.lower()
-        if suffix == ".zip":
-            with zipfile.ZipFile(src) as zf:
-                for name in zf.namelist():
-                    if not name.lower().endswith(".txt") or name.endswith("/"):
-                        continue
-                    target = dest / Path(name).name
-                    if target.exists():
-                        continue
-                    target.write_bytes(zf.read(name))
+        suffix = _archive_suffix(src) or src.suffix.lower()
+        if suffix in ARCHIVE_SUFFIXES:
+            unpacked = dest / f"_{src.stem}"
+            _extract_archive(src, unpacked)
+            for text in unpacked.rglob("*.txt"):
+                target = dest / text.name
+                if target.exists():
+                    continue
+                shutil.copy2(text, target)
             continue
         if suffix != ".txt":
             continue
@@ -330,8 +469,11 @@ def _inventory_lines(found: dict) -> list[str]:
         lines.append(f"{task['label']}: {folder if folder else 'folder not found'}")
         sqz = [p for p in item["files"] if p.suffix.lower() == ".sqz"]
         exports = [p for p in item["files"] if p.suffix.lower() in {".xlsb", ".xlsx", ".xls", ".csv"}]
-        if sqz and not exports and task["key"] in {"idle", "active"}:
+        archives = [p for p in item["files"] if _archive_suffix(p)]
+        if sqz and not exports and not archives and task["key"] in {"idle", "active"}:
             lines.append("  .sqz log found. Put the Excel export in this same folder so the tool can read the samples.")
+        if archives and not exports and task["key"] in {"idle", "active", "drops", "cst", "dump"}:
+            lines.append("  Archive found. The tool opens it and reads the Excel log inside.")
         shown = item["files"][:40]
         for path in shown:
             lines.append(f"  {path.name} ({path.stat().st_size} bytes)")
@@ -869,9 +1011,9 @@ def run_campaign(
     drops = found["drops"]["files"]
     voice = found["voice_l3"]["files"]
     data_files = found["data_l3"]["files"]
-    excel = _pick(drops, (".xlsx", ".xls"))
-    voice_txt = [p for p in voice if p.suffix.lower() in {".txt", ".zip"}]
-    data_txt = [p for p in data_files if p.suffix.lower() in {".txt", ".zip"}]
+    excel = resolve_log_workbook(drops, out / "_drops_extract", log, (".xlsx", ".xls"))
+    voice_txt = [p for p in voice if p.suffix.lower() == ".txt" or _archive_suffix(p)]
+    data_txt = [p for p in data_files if p.suffix.lower() == ".txt" or _archive_suffix(p)]
     _log(log, "Checking Layer 3_Data and Layer 3_voice for every activity…")
     data_l3 = scan_layer3(data_txt, "data") if data_txt else None
     voice_l3 = scan_layer3(voice_txt, "voice") if voice_txt else None
@@ -887,10 +1029,13 @@ def run_campaign(
     if excel is not None and voice_txt:
         _check_call_list(excel)
         voice_dir = _flatten_voice(voice_txt, out / "_voice_l3")
-        active = _pick(found["active"]["files"], (".xlsb", ".xlsx", ".csv"))
+        active = resolve_log_workbook(found["active"]["files"], out / "_active_extract", log)
         _log(log, f"Call list: {excel.name}")
         _log(log, f"Voice L3 files: {len(voice_txt)}")
-        _log(log, f"Active log: {active.name if active else 'not provided — maps will have no route samples'}")
+        if active is None:
+            _log(log, "Active log: not provided — maps will have no route samples")
+        else:
+            _log(log, f"Active log: {active.name}")
         rca = _configure_rca(excel, voice_dir, active, out)
         _log(log, "Reading calls and Layer 3, then writing the root cause from the evidence…")
         findings = rca.run()
@@ -914,7 +1059,7 @@ def run_campaign(
         if not voice_txt:
             _log(log, "Layer 3_voice has no {session}_A.txt files yet. Drop and fail analysis waits for those files.")
 
-    cst_file = _pick(found["cst"]["files"], (".xlsx", ".xls"))
+    cst_file = resolve_log_workbook(found["cst"]["files"], out / "_cst_extract", log, (".xlsx", ".xls"))
     cst = None
     if cst_file is not None:
         cst = cst_summary(cst_file)
@@ -936,7 +1081,9 @@ def run_campaign(
         for row in cst_l3["rows"][:8]:
             _log(log, f"  CST {row['cst']:.3f} s · session {row['session']} · {row['note']}")
 
-    dump_file = _pick(found["dump"]["files"], (".xlsb", ".xlsx", ".xls", ".csv"))
+    dump_file = resolve_log_workbook(
+        found["dump"]["files"], out / "_dump_extract", log, (".xlsb", ".xlsx", ".xls", ".csv")
+    )
     dump = None
     if dump_file is not None:
         _log(log, f"Reading system dump {dump_file.name}…")
