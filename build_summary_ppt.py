@@ -32,7 +32,7 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.48"
+SUMMARY_VERSION = "2.49"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
@@ -1092,7 +1092,7 @@ def _bad_summary(prs: Presentation, page: int, pages: int, groups: list[dict]) -
 
     y = top + 0.38 + len(rows) * row_h
     x = left0
-    total_values = ["All bad spots", str(total), "100%", "", "Every poor segment is circled; blanks on that road count with the spot."]
+    total_values = ["All bad spots", str(total), "100%", "", "Circled poor segments, including blanks."]
     for col, (value, width) in enumerate(zip(total_values, widths)):
         _box(slide, Inches(x), Inches(y), Inches(width), Inches(0.46), RGBColor(0xE8, 0xF0, 0xF6), LINE)
         if col == 0:
@@ -3294,34 +3294,350 @@ def _link_label(slide, text: str, top: float = 6.72) -> None:
             run.font.underline = True
 
 
-def _content_summary(
+def _highlight_summary(
     prs: Presentation,
     page: int,
     pages: int,
+    *,
     title: str,
-    hero: str,
+    corner: str,
+    hero_label: str,
+    hero_value: str,
     hero_note: str,
-    rows: list[tuple[str, str]],
+    mix_title: str,
+    mix: list[tuple[str, int, RGBColor]],
+    legend: list[str] | None = None,
+    headers: list[str],
+    widths: list[float],
+    rows: list[tuple[list[str], RGBColor]],
+    total_row: list[str] | None,
     note: str,
     link_text: str,
 ) -> object:
-    """One summary slide in the same place as the bad-spot summary, with a jump link."""
+    """One highlighted summary slide, in the same layout as Bad Spot Summary."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _box(slide, 0, 0, prs.slide_width, prs.slide_height, WHITE)
     _heading(slide, title)
-    _box(slide, Inches(0.36), Inches(0.78), Inches(3.35), Inches(1.55), NAVY)
-    _text(slide, Inches(0.50), Inches(0.92), Inches(3.05), Inches(0.28), hero_note, 14, RGBColor(0xAE, 0xC6, 0xD6), True)
-    _text(slide, Inches(0.50), Inches(1.22), Inches(3.05), Inches(0.70), hero, 36, WHITE, True)
-    top = 0.78
-    for label, value in rows:
-        _box(slide, Inches(3.95), Inches(top), Inches(8.95), Inches(0.46), PAPER, LINE)
-        _text(slide, Inches(4.10), Inches(top + 0.08), Inches(3.3), Inches(0.30), label, 14, NAVY, True)
-        _text(slide, Inches(7.40), Inches(top + 0.08), Inches(5.3), Inches(0.30), value, 14, INK)
-        top += 0.52
-    _text(slide, Inches(0.40), Inches(4.55), Inches(12.5), Inches(1.90), note, 15, INK)
+    _text(slide, Inches(8.4), Inches(0.12), Inches(4.6), Inches(0.38), corner, 14, WHITE, align=PP_ALIGN.RIGHT)
+
+    _box(slide, Inches(0.36), Inches(0.74), Inches(3.35), Inches(1.42), NAVY)
+    _text(slide, Inches(0.50), Inches(0.82), Inches(3.05), Inches(0.24), hero_label, 13, RGBColor(0xAE, 0xC6, 0xD6), True)
+    value_size = 36 if len(hero_value) <= 6 else 22
+    _text(slide, Inches(0.50), Inches(1.06), Inches(3.05), Inches(0.58), hero_value, value_size, WHITE, True)
+    _text(slide, Inches(0.50), Inches(1.68), Inches(3.05), Inches(0.36), hero_note, 12, RGBColor(0xD6, 0xE4, 0xEE))
+
+    _text(slide, Inches(3.95), Inches(0.74), Inches(8.9), Inches(0.26), mix_title, 14, NAVY, True)
+    mix_total = sum(count for _label, count, _color in mix) or 1
+    bar_left, bar_top, bar_w, bar_h = 3.95, 1.04, 8.90, 0.36
+    _box(slide, Inches(bar_left), Inches(bar_top), Inches(bar_w), Inches(bar_h), PAPER, LINE)
+    cursor = bar_left
+    for _label, count, color in mix:
+        if count <= 0:
+            continue
+        span = bar_w * (count / mix_total)
+        _box(slide, Inches(cursor), Inches(bar_top), Inches(max(span, 0.02)), Inches(bar_h), color)
+        cursor += span
+    legend_x = 3.95
+    legend_y = 1.48
+    for index, (label, count, color) in enumerate(mix):
+        share = 100.0 * count / mix_total
+        caption = legend[index] if legend else f"{label} {count} ({share:.0f}%)"
+        _box(slide, Inches(legend_x), Inches(legend_y + 0.04), Inches(0.14), Inches(0.14), color)
+        _text(
+            slide, Inches(legend_x + 0.18), Inches(legend_y), Inches(2.05), Inches(0.24),
+            caption, 11, INK,
+        )
+        legend_x += 2.20
+        if legend_x > 11.4:
+            legend_x = 3.95
+            legend_y += 0.26
+
+    table_top = 2.08 if legend_y < 1.70 else 2.28
+    row_h = 0.40 if len(rows) >= 6 else 0.44
+    left0 = 0.36
+    x = left0
+    for header, width in zip(headers, widths):
+        _box(slide, Inches(x), Inches(table_top), Inches(width), Inches(0.34), NAVY)
+        _text(slide, Inches(x + 0.06), Inches(table_top + 0.04), Inches(width - 0.10), Inches(0.26), header, 12, WHITE, True)
+        x += width
+    for row_index, (values, color) in enumerate(rows):
+        y = table_top + 0.34 + row_index * row_h
+        fill = PAPER if row_index % 2 == 0 else WHITE
+        x = left0
+        for col, (value, width) in enumerate(zip(values, widths)):
+            _box(slide, Inches(x), Inches(y), Inches(width), Inches(row_h), fill, LINE)
+            if col == 0:
+                _box(slide, Inches(x), Inches(y), Inches(0.10), Inches(row_h), color)
+            _text(
+                slide,
+                Inches(x + (0.16 if col == 0 else 0.06)),
+                Inches(y + 0.06),
+                Inches(width - 0.12),
+                Inches(row_h - 0.08),
+                value,
+                12,
+                INK,
+                col == 0,
+            )
+            x += width
+    y = table_top + 0.34 + len(rows) * row_h
+    if total_row:
+        x = left0
+        for col, (value, width) in enumerate(zip(total_row, widths)):
+            _box(slide, Inches(x), Inches(y), Inches(width), Inches(0.40), RGBColor(0xE8, 0xF0, 0xF6), LINE)
+            if col == 0:
+                _box(slide, Inches(x), Inches(y), Inches(0.10), Inches(0.40), NAVY)
+            _text(
+                slide,
+                Inches(x + (0.16 if col == 0 else 0.06)),
+                Inches(y + 0.06),
+                Inches(width - 0.12),
+                Inches(0.28),
+                value,
+                12,
+                NAVY,
+                True,
+            )
+            x += width
+        y += 0.46
+    else:
+        y += 0.08
+    note_h = max(0.70, 6.62 - y)
+    _text(slide, Inches(0.36), Inches(y), Inches(12.6), Inches(note_h), note, 13, INK)
     _link_label(slide, link_text)
     _footer(slide, page, pages)
     return slide
+
+
+def _feeder_summary_slide(prs: Presentation, page: int, pages: int) -> object:
+    payload = _feeder_payload()
+    pairs = [item for item in payload if item.get("kind") != "cycle"]
+    cycles = [item for item in payload if item.get("kind") == "cycle"]
+    pair_sites = ", ".join(item["site"] for item in pairs)
+    cycle_sites = ", ".join(item["site"] for item in cycles)
+    return _highlight_summary(
+        prs, page, pages,
+        title="Feeder Swap Summary",
+        corner=f"{len(payload)} Idle sites",
+        hero_label="Sites",
+        hero_value=str(len(payload)),
+        hero_note="Idle mode feeder findings",
+        mix_title="Finding mix",
+        mix=[
+            ("Swap", len(pairs), TEAL),
+            ("Rotation", len(cycles), PURPLE),
+        ],
+        headers=["Finding", "Sites", "Share", "What it means"],
+        widths=[3.15, 1.20, 1.20, 7.00],
+        rows=[
+            (
+                ["Two-sector swap", str(len(pairs)), f"{100 * len(pairs) / len(payload):.0f}%",
+                 f"{pair_sites}."],
+                TEAL,
+            ),
+            (
+                ["Three-sector rotation", str(len(cycles)), f"{100 * len(cycles) / len(payload):.0f}%",
+                 f"{cycle_sites}. Hearing goes around the site."],
+                PURPLE,
+            ),
+        ],
+        total_row=["All sites", str(len(payload)), "100%", "The deck shows one map for each site."],
+        note=(
+            "A two-sector swap is counted when each sector is heard in the other sector's area. "
+            "A three-sector rotation is counted when that hearing goes around the site. "
+            f"{len(pairs)} sites are two-sector swaps and {len(cycles)} site is a three-sector rotation."
+        ),
+        link_text="Open Feeder Swap analysis",
+    )
+
+
+def _drop_summary_slide(prs: Presentation, page: int, pages: int, findings: list[dict]) -> object:
+    dropped = sum(1 for item in findings if str(item.get("call_status", "")).lower().startswith("drop"))
+    failed = len(findings) - dropped
+    order = [
+        ("Handover / SRVCC under bad RF", "Poor LTE coverage triggered SRVCC, and the call then dropped or failed.", DROP_RED),
+        ("Handover / SRVCC interworking", "SRVCC completed, and the clear reason was a channel-type mismatch.", ORANGE),
+        ("Radio link failure / no proper HO", "The radio link failed and re-establishment did not protect the call.", GOLD),
+        ("IMS / service + coverage", "The A party never held a stable VoLTE setup.", PURPLE),
+        ("Bad coverage", "The call failed under severe LTE coverage and quality.", TEAL),
+    ]
+    counts = {name: 0 for name, _meaning, _color in order}
+    for item in findings:
+        name = str(item.get("primary_category") or "")
+        if name in counts:
+            counts[name] += 1
+    rows = []
+    mix = []
+    for name, meaning, color in order:
+        count = counts[name]
+        share = f"{100 * count / len(findings):.0f}%" if findings else "0%"
+        rows.append(([name, str(count), share, meaning], color))
+        short = {
+            "Handover / SRVCC under bad RF": "SRVCC RF",
+            "Handover / SRVCC interworking": "Interwork",
+            "Radio link failure / no proper HO": "Link fail",
+            "IMS / service + coverage": "IMS",
+            "Bad coverage": "Coverage",
+        }[name]
+        mix.append((short, count, color))
+    srvcc = counts["Handover / SRVCC under bad RF"] + counts["Handover / SRVCC interworking"]
+    return _highlight_summary(
+        prs, page, pages,
+        title="Call Drop and Fail Summary",
+        corner=f"{len(findings)} calls",
+        hero_label="Calls",
+        hero_value=str(len(findings)),
+        hero_note=f"{dropped} dropped · {failed} failed",
+        mix_title="Cause mix",
+        mix=mix,
+        headers=["Cause", "Calls", "Share", "What it means"],
+        widths=[3.55, 1.15, 1.15, 6.70],
+        rows=rows,
+        total_row=["All calls", str(len(findings)), "100%", "Each call has the root cause, the solution, and the A and B Layer 3."],
+        note=(
+            f"{srvcc} of {len(findings)} calls went through SRVCC after poor LTE coverage. "
+            f"{dropped} calls dropped and {failed} calls failed. "
+            "Each call slide shows the drop or fail side, the coverage chart and map, the full root cause, "
+            "the solution, and the A party and B party Layer 3 messages in one time order."
+        ),
+        link_text="Open Call Drop and Fail analysis",
+    )
+
+
+def _l3_data_summary_slide(prs: Presentation, page: int, pages: int) -> object:
+    summary = _l3_section_summary()
+    total = summary[-1]
+    params, different, robi_only, gp_only, same = total[1], total[2], total[3], total[4], total[5]
+    gap_sections = [row for row in summary[1:-1] if row[2] or row[3] or row[4]]
+    gap_sections.sort(key=lambda row: (row[2] + row[3] + row[4]), reverse=True)
+    top_gaps = gap_sections[:2]
+    gap_text = " and ".join(
+        f"{row[0]} ({row[2] + row[3] + row[4]} gaps)" for row in top_gaps
+    )
+    return _highlight_summary(
+        prs, page, pages,
+        title="Layer 3 Data Summary",
+        corner="Robi against Grameenphone",
+        hero_label="Parameters",
+        hero_value=str(params),
+        hero_note="Idle, mobility, frame, and related",
+        mix_title="Comparison mix",
+        mix=[
+            ("Same", same, GREEN),
+            ("Different", different, ORANGE),
+            ("Robi only", robi_only, GOLD),
+            ("GP only", gp_only, TEAL),
+        ],
+        headers=["Reading", "Count", "Share", "What it means"],
+        widths=[2.40, 1.20, 1.20, 7.75],
+        rows=[
+            (["Same", str(same), f"{100 * same / params:.0f}%", "Robi and Grameenphone use the same setting."], GREEN),
+            (["Different", str(different), f"{100 * different / params:.0f}%", "Both logs have the parameter, and the values differ."], ORANGE),
+            (["Robi only", str(robi_only), f"{100 * robi_only / params:.0f}%", "The parameter is present in the Robi log only."], GOLD),
+            (["GP only", str(gp_only), f"{100 * gp_only / params:.0f}%", "The parameter is present in the Grameenphone log only."], TEAL),
+        ],
+        total_row=["All parameters", str(params), "100%", f"The largest gaps are in {gap_text}."],
+        note=(
+            "Main gaps: Idle mode s-NonIntraSearch is 54 dB on Robi and 10 dB on Grameenphone, "
+            "and t300 is 1000 ms on Robi and 200 ms on Grameenphone. "
+            "Connected A3 matches. Event A4 differs: Robi −124 dBm, Grameenphone −116 dBm. "
+            "Frame structure is TDD sa2, with ssp7 on Robi and ssp5 on Grameenphone."
+        ),
+        link_text="Open Layer 3 Data analysis",
+    )
+
+
+def _l3_volte_summary_slide(prs: Presentation, page: int, pages: int) -> object:
+    return _highlight_summary(
+        prs, page, pages,
+        title="Layer 3 VoLTE Summary",
+        corner="Robi against Banglalink",
+        hero_label="Median CST",
+        hero_value="2.87 s",
+        hero_note="Banglalink median is 0.84 s",
+        mix_title="Where the setup time goes",
+        mix=[
+            ("Robi", 287, ORANGE),
+            ("Banglalink", 84, GREEN),
+        ],
+        legend=["Robi 2.87 s", "Banglalink 0.84 s"],
+        headers=["Scenario", "Robi", "Best (BL)", "What it means"],
+        widths=[3.70, 1.30, 1.40, 6.15],
+        rows=[
+            (["UE-B idle, paged", "2.49 s", "2.29 s", "Banglalink is slightly ahead, by 0.19 s."], TEAL),
+            (["UE-B connected, not paged", "3.05 s", "0.76 s", "Banglalink is faster by 2.29 s. This is the large gap."], ORANGE),
+            (["Median CST, on-net", "2.87 s", "0.84 s", "Robi call setup is 2.03 s slower than Banglalink."], DROP_RED),
+            (["INVITE to UE-B, connected", "2.02 s", "0.34 s", "The IMS path before the page takes 1.68 s longer on Robi."], GOLD),
+            (["Late QCI-1 and 183", "0.72 s", "0.09 s", "The dedicated bearer starts 0.62 s later on Robi."], PURPLE),
+        ],
+        total_row=None,
+        note=(
+            "Bring the caller QCI-1 bearer up within about 200 ms. "
+            "Shorten INVITE to paging for an idle called phone. "
+            "Start the A-party bearer right after INVITE, as Banglalink does. "
+            "Ring and answer delay is already similar, so that part does not need a retune."
+        ),
+        link_text="Open Layer 3 VoLTE analysis",
+    )
+
+
+def _cst_front_summary_slide(prs: Presentation, page: int, pages: int, cst_all: list[dict], bands: dict[str, int]) -> object:
+    counts: dict[str, int] = {}
+    for finding in cst_all:
+        counts[finding["title"]] = counts.get(finding["title"], 0) + 1
+    colors = [DROP_RED, ORANGE, GOLD, TEAL, PURPLE, GREEN, NAVY]
+    meanings = {
+        "Called phone not on VoLTE": "The called phone was not on VoLTE when the setup ran long.",
+        "Robi path only, coverage good": "Coverage was usable, and the delay stayed on the Robi path.",
+        "Move to GSM during setup": "The phone moved to GSM while the call was still setting up.",
+        "Weak coverage during setup": "Weak coverage stretched the setup.",
+        "Poor coverage during setup": "Poor coverage stretched the setup.",
+        "Shared slow point": "Both parties waited at the same slow point.",
+        "Other phones not in the file": "The other phones were not in the Layer 3 file.",
+    }
+    rows = []
+    mix = []
+    total = len(cst_all) or 1
+    for index, (title, count) in enumerate(counts.items()):
+        color = colors[index % len(colors)]
+        rows.append((
+            [title, str(count), f"{100 * count / total:.0f}%", meanings.get(title, "This cause is written on the call slides.")],
+            color,
+        ))
+        short = {
+            "Called phone not on VoLTE": "Not on VoLTE",
+            "Robi path only, coverage good": "Robi path",
+            "Move to GSM during setup": "Move to GSM",
+            "Weak coverage during setup": "Weak coverage",
+            "Poor coverage during setup": "Poor coverage",
+            "Shared slow point": "Shared slow",
+            "Other phones not in the file": "Phones missing",
+        }.get(title, title[:14])
+        mix.append((short, count, color))
+    longest = max(float(item["cst"]) for item in cst_all)
+    return _highlight_summary(
+        prs, page, pages,
+        title="Poor CST Summary",
+        corner="Calls of 5 s or more",
+        hero_label="Calls of 5 s or more",
+        hero_value=str(len(cst_all)),
+        hero_note=f"Longest setup {longest:.3f} s",
+        mix_title="Cause mix",
+        mix=mix,
+        headers=["Cause", "Calls", "Share", "What it means"],
+        widths=[3.70, 1.15, 1.15, 6.55],
+        rows=rows,
+        total_row=["All slow setups", str(len(cst_all)), "100%", "The deck shows 15 of these calls, shortest to longest."],
+        note=(
+            f"{bands['5 to 10 s']} calls are 5 s to 10 s, {bands['10 to 15 s']} calls are 10 s to 15 s, "
+            f"and {bands['15 s and above']} calls are 15 s and above. "
+            "Layer 3 details are not available for the A party and B party analysis. "
+            "They will be added later, after the Layer 3 details are received. "
+            "The deck shows the 5 longest setups from 5 s to 10 s, all 5 setups from 10 s to 15 s, "
+            "and the 5 longest setups of 15 s and above."
+        ),
+        link_text="Open Poor CST analysis",
+    )
 
 
 def _wire_link(slide, label: str, target) -> None:
@@ -3378,7 +3694,7 @@ def build() -> Path:
     cst_chosen = _load_cst_findings()
     cst_slides = 1 + len(cst_chosen) * 4
     section_dividers = 8  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, High CST, Annex
-    summary_slides = 6  # Overview, Feeder, Drop/Fail, L3 Data, L3 VoLTE, Poor CST, placed after the bad-spot summary
+    summary_slides = 5  # Feeder, Drop/Fail, L3 Data, L3 VoLTE, Poor CST, placed after the bad-spot summary
     # TOC + section cards + Overview + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + Poor CST + annex
     pages = (
         1
@@ -3414,8 +3730,6 @@ def build() -> Path:
     bad_summary_slide = prs.slides[-1]
     page += 1
     findings_for_summary = findings
-    dropped_n = sum(1 for item in findings_for_summary if str(item.get("call_status", "")).lower().startswith("drop"))
-    failed_n = len(findings_for_summary) - dropped_n
     cst_all = json.loads(CST_FINDINGS.read_text())
     cst_bands = {"5 to 10 s": 0, "10 to 15 s": 0, "15 s and above": 0}
     for item in cst_all:
@@ -3426,73 +3740,15 @@ def build() -> Path:
             cst_bands["10 to 15 s"] += 1
         else:
             cst_bands["15 s and above"] += 1
-    overview_summary = _overview_summary(prs, page, pages, groups)
+    feeder_summary = _feeder_summary_slide(prs, page, pages)
     page += 1
-    feeder_pairs = sum(1 for item in _feeder_payload() if item.get("kind") != "cycle")
-    feeder_cycles = feeder_n - feeder_pairs
-    feeder_summary = _content_summary(
-        prs, page, pages, "Feeder Swap Summary",
-        str(feeder_n), "Sites",
-        [
-            ("Two-sector swaps", str(feeder_pairs)),
-            ("Three-sector rotations", str(feeder_cycles)),
-            ("Mode", "Idle"),
-        ],
-        "A two-sector swap is counted when each sector is heard in the other sector's area. "
-        "A three-sector rotation is counted when that hearing goes around the site.",
-        "Open Feeder Swap analysis",
-    )
+    drop_summary = _drop_summary_slide(prs, page, pages, findings_for_summary)
     page += 1
-    drop_summary = _content_summary(
-        prs, page, pages, "Call Drop and Fail Summary",
-        str(len(findings_for_summary)), "Calls",
-        [
-            ("Dropped", str(dropped_n)),
-            ("Failed", str(failed_n)),
-            ("Slides per call", "Overview, Layer 3, and full text"),
-        ],
-        "Each call has the drop or fail side, the coverage chart and map, the full root cause, "
-        "the solution, and the A party and B party Layer 3 messages in one time order.",
-        "Open Call Drop and Fail analysis",
-    )
+    l3_data_summary = _l3_data_summary_slide(prs, page, pages)
     page += 1
-    l3_data_summary = _content_summary(
-        prs, page, pages, "Layer 3 Data Summary",
-        "Robi / GP", "Comparison",
-        [
-            ("Scope", "Idle, mobility, frame, and related parameters"),
-            ("Parties", "Robi against Grameenphone"),
-        ],
-        "The data Layer 3 summary compares the Robi and Grameenphone parameter sets used on this drive.",
-        "Open Layer 3 Data analysis",
-    )
+    l3_volte_summary = _l3_volte_summary_slide(prs, page, pages)
     page += 1
-    l3_volte_summary = _content_summary(
-        prs, page, pages, "Layer 3 VoLTE Summary",
-        "CST", "Call setup",
-        [
-            ("Comparison", "Robi against Banglalink"),
-            ("Slides", "Scorecard, suggestions, and call-flow ladders"),
-        ],
-        "The VoLTE Layer 3 section compares Robi call setup with Banglalink and shows the call-flow ladders.",
-        "Open Layer 3 VoLTE analysis",
-    )
-    page += 1
-    cst_front_summary = _content_summary(
-        prs, page, pages, "Poor CST Summary",
-        str(len(cst_all)), "Calls of 5 s or more",
-        [
-            ("5 s to 10 s", str(cst_bands["5 to 10 s"])),
-            ("10 s to 15 s", str(cst_bands["10 to 15 s"])),
-            ("15 s and above", str(cst_bands["15 s and above"])),
-            ("Shown in the deck", "15 calls, shortest setup to longest"),
-        ],
-        "Layer 3 details are not available for the A party and B party analysis. "
-        "They will be added later, after the Layer 3 details are received. "
-        "The deck shows the 5 longest setups from 5 s to 10 s, all 5 setups from 10 s to 15 s, "
-        "and the 5 longest setups of 15 s and above, in order from the shortest setup to the longest.",
-        "Open Poor CST analysis",
-    )
+    cst_front_summary = _cst_front_summary_slide(prs, page, pages, cst_all, cst_bands)
     page += 1
     _report(prs, page, pages)
     page += 1
@@ -3618,7 +3874,6 @@ def build() -> Path:
         ],
     )
     _wire_link(bad_summary_slide, "Open Bad Spot analysis", badspot_card)
-    _wire_link(overview_summary, "Open Overview analysis", overview_card)
     _wire_link(feeder_summary, "Open Feeder Swap analysis", feeder_card)
     _wire_link(drop_summary, "Open Call Drop and Fail analysis", drop_card)
     _wire_link(l3_data_summary, "Open Layer 3 Data analysis", l3_data_card)
