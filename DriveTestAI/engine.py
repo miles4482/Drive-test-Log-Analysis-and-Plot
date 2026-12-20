@@ -134,16 +134,56 @@ def find_child(root: Path, candidates: tuple[str, ...]) -> Path | None:
     return None
 
 
-def _sniff_archive(path: Path) -> str:
-    """Return .rar, .zip, or .7z when the file header says so."""
+def _file_head(path: Path) -> bytes:
     try:
         with path.open("rb") as handle:
-            head = handle.read(8)
+            return handle.read(8)
     except OSError:
-        return ""
+        return b""
+
+
+def _zip_names(path: Path) -> list[str]:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return [name.replace("\\", "/") for name in archive.namelist()]
+    except (zipfile.BadZipFile, OSError):
+        return []
+
+
+def _office_zip(path: Path) -> bool:
+    """Excel .xlsx and .xlsb files are zip packages. They are workbooks, not archives to unpack."""
+    names = _zip_names(path)
+    return any(name.startswith("xl/") for name in names)
+
+
+def workbook_kind(path: Path) -> str:
+    """Return .csv, .xlsx, .xlsb, or .xls when this file is a table the tool can read."""
+    suffix = path.suffix.lower()
+    if suffix == ".csv":
+        return ".csv"
+    if suffix in {".xlsx", ".xlsm"}:
+        return ".xlsx"
+    if suffix in {".xlsb", ".xls"}:
+        return suffix
+    head = _file_head(path)
+    if head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        return ".xls"
+    if head.startswith(b"PK") and _office_zip(path):
+        names = _zip_names(path)
+        if "xl/workbook.bin" in names:
+            return ".xlsb"
+        return ".xlsx"
+    return ""
+
+
+def _sniff_archive(path: Path) -> str:
+    """Return .rar, .zip, or .7z when the file header says so."""
+    head = _file_head(path)
     if head.startswith(b"Rar!\x1a\x07"):
         return ".rar"
     if head.startswith(b"PK"):
+        if _office_zip(path):
+            return ""
         return ".zip"
     if head.startswith(b"7z\xbc\xaf\x27\x1c"):
         return ".7z"
@@ -154,6 +194,11 @@ def _archive_suffix(path: Path) -> str:
     suffix = path.suffix.lower()
     if suffix in ARCHIVE_SUFFIXES:
         return suffix
+    # A named workbook or Layer 3 text file stays that file, even though Excel starts with PK.
+    if suffix in TABLE_SUFFIXES or suffix in TEXT_SUFFIXES or suffix == ".xlsm":
+        return ""
+    if workbook_kind(path):
+        return ""
     return _sniff_archive(path)
 
 
@@ -378,7 +423,7 @@ def read_table(path: Path, sheet: str | None = None):
     """Read one sheet from csv, xlsb, xlsx, or xls."""
     import pandas as pd
 
-    suffix = path.suffix.lower()
+    suffix = workbook_kind(path) or path.suffix.lower()
     if suffix == ".csv":
         return pd.read_csv(path), path.name
     if suffix == ".xlsb":
@@ -430,12 +475,19 @@ def collect_folder_files(files: list[Path], dest: Path, log=None) -> list[Path]:
             _log(log, f"{src.name}: .sqz log found. The samples are read from a csv or Excel export in the same folder.")
             collected.append(src)
             continue
+        table_kind = workbook_kind(src)
+        if table_kind and src.suffix.lower() not in TABLE_SUFFIXES:
+            named = dest / f"{src.name}{table_kind}"
+            shutil.copy2(src, named)
+            _log(log, f"{src.name}: workbook with no Excel extension, read as {named.name}")
+            collected.append(named)
+            continue
         collected.append(src)
     return collected
 
 
 def table_files(files: list[Path]) -> list[Path]:
-    return [path for path in files if path.suffix.lower() in TABLE_SUFFIXES]
+    return [path for path in files if workbook_kind(path)]
 
 
 def pick_table(files: list[Path], required: tuple[str, ...]) -> Path | None:
@@ -471,7 +523,7 @@ def summarize_tables(files: list[Path]) -> dict:
     operators: dict[str, int] = {}
     for path in table_files(files):
         try:
-            if path.suffix.lower() == ".csv":
+            if workbook_kind(path) == ".csv":
                 import csv
 
                 with path.open(newline="", encoding="utf-8", errors="replace") as handle:
@@ -510,7 +562,7 @@ def prepare_active(files: list[Path], dest: Path, log=None) -> Path | None:
         return None
     for path in tables:
         _log(log, f"Active file read: {path.name}")
-    workbooks = [path for path in tables if path.suffix.lower() in {".xlsb", ".xlsx", ".xls"}]
+    workbooks = [path for path in tables if workbook_kind(path) in {".xlsb", ".xlsx", ".xls"}]
     if len(tables) == 1:
         return tables[0]
     frames = []
@@ -530,7 +582,7 @@ def prepare_active(files: list[Path], dest: Path, log=None) -> Path | None:
 
 def _pick(files: list[Path], suffixes: tuple[str, ...]) -> Path | None:
     for suffix in suffixes:
-        hits = [p for p in files if p.suffix.lower() == suffix]
+        hits = [p for p in files if (workbook_kind(p) or p.suffix.lower()) == suffix]
         if hits:
             return max(hits, key=lambda p: p.stat().st_size)
     return None
@@ -616,7 +668,7 @@ def _inventory_lines(found: dict) -> list[str]:
         folder = item["folder"]
         lines.append(f"{task['label']}: {folder if folder else 'folder not found'}")
         sqz = [p for p in item["files"] if p.suffix.lower() == ".sqz"]
-        exports = [p for p in item["files"] if p.suffix.lower() in TABLE_SUFFIXES]
+        exports = [p for p in item["files"] if workbook_kind(p)]
         archives = [p for p in item["files"] if _archive_suffix(p)]
         if sqz and not exports and not archives and task["key"] in {"idle", "active"}:
             lines.append("  .sqz log found. The samples are read from a csv or Excel export in this same folder.")
@@ -1139,6 +1191,16 @@ def run_campaign(
     excel = as_xlsx(excel_src, out / "_drops_extract" / "call_list.xlsx") if excel_src else None
     voice_txt = [p for p in voice if p.suffix.lower() in TEXT_SUFFIXES or p.suffix.lower() == ".txt"]
     data_txt = [p for p in data_files if p.suffix.lower() in TEXT_SUFFIXES or p.suffix.lower() == ".txt"]
+    if found["drops"]["files"] and excel is None:
+        raise SystemExit(
+            "Call Drop and Failed has a file, and no call-list workbook could be read from it. "
+            "The report was not written."
+        )
+    if found["voice_l3"]["files"] and not voice_txt:
+        raise SystemExit(
+            "Layer 3_voice has a file, and no Layer 3 text could be read from it. "
+            "The report was not written."
+        )
     _log(log, "Checking Layer 3_Data and Layer 3_voice for every activity…")
     data_l3 = scan_layer3(data_txt, "data") if data_txt else None
     voice_l3 = scan_layer3(voice_txt, "voice") if voice_txt else None
@@ -1195,6 +1257,8 @@ def run_campaign(
             f"CST: {cst['file']} · {cst['calls']} completed A-party calls · "
             f"median {cst['median']:.3f} s · {cst['slow']} calls of 5 s or more · longest {cst['longest']:.3f} s",
         )
+    elif found["cst"]["files"]:
+        raise SystemExit("CST folder has a file, and no workbook could be read from it. The report was not written.")
     else:
         _log(log, "CST folder has no workbook yet.")
 
@@ -1220,6 +1284,8 @@ def run_campaign(
             f"System Dump: {dump['file']} · {dump['sites']} sites · {dump['cells']} cells"
             + (f" · {band_text}" if band_text else ""),
         )
+    elif found["dump"]["files"]:
+        raise SystemExit("System Dump folder has a file, and no workbook could be read from it. The report was not written.")
     else:
         _log(log, "System Dump folder has no workbook yet.")
 

@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 
 from DriveTestAI.engine import TASKS, create_folders, discover, run_campaign  # noqa: E402
 
-APP_VERSION = "2.53"
+APP_VERSION = "2.54"
 NAVY = "#1b4f72"
 PALE = "#f4f7f8"
 

@@ -1,8 +1,8 @@
 Drive Test AI
 ==============
 
-Download DriveTestAI-v2.53.zip, unzip it, then double-click
-DriveTestAI-Setup_v2.53.exe. It does not need a separate Python install.
+Download DriveTestAI-v2.54.zip, unzip it, then double-click
+DriveTestAI-Setup_v2.54.exe. It does not need a separate Python install.
 A .rar file is opened with WinRAR or 7-Zip on this PC.
 After setup, open Drive Test AI from the Start menu.
 
