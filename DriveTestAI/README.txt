@@ -1,29 +1,46 @@
 Drive Test AI
 ==============
 
-Download DriveTestAI-Setup.zip, unzip it, then double-click DriveTestAI-Setup.exe.
-It does not need a separate Python install. After setup, open Drive Test AI
-from the Start menu.
+Download DriveTestAI-v2.54.zip, unzip it, then double-click
+DriveTestAI-Setup_v2.54.exe. It does not need a separate Python install.
+A .rar file is opened with WinRAR or 7-Zip on this PC.
+After setup, open Drive Test AI from the Start menu.
 
-1. Choose the folder where you keep the logs. Press "Create folders" if the
-   names are not there yet.
+1. Select one folder named DriveTestReport. Press Refresh file lists if the
+   task folders are not there yet. The tool creates any that are missing.
+
 2. Put the files in these folders:
 
-   idle                  idle-mode log
-   active                active-mode log
-   L3\Data L3            data Layer 3
-   L3\Voice L3           voice Layer 3, named {session}_A.txt and {session}_B.txt
-                         (a zip of those text files is also read)
-   Drop and failed call  the drop/fail workbook (.xlsx)
-                         columns: Call Status, Session Id A, Session Id B
+   Idle Mode Log File     idle .sqz, .csv, .xlsb, .xlsx, .xls, or an archive
+   Active Mode Log File   active .sqz, .csv, .xlsb, .xlsx, .xls, or an archive
+   Layer 3\Layer 3_Data   data Layer 3 as .txt, .xml, .csv, .log, or an archive
+   Layer 3\Layer 3_voice  voice Layer 3 for calls, call failed, and CST
+                          named {session}_A and {session}_B
+                          .txt, .xml, .csv, .log, and archives are read
+                          The tool checks both Layer 3 folders on every run.
+   Call Drop and Failed   the drop/fail call list
+                          .xlsx, .xlsb, .xls, .csv, or an archive
+                          columns: Call Status, Session Id A, Session Id B
+   CST                    the call setup time log
+                          .xlsx, .xlsb, .xls, .csv, or an archive
+   System Dump            the cell system dump
+                          .xlsb, .xlsx, .xls, .csv, or an archive
 
-3. Press Run.
+   Every folder is read in these formats. A .rar, .zip, or .7z is opened and
+   every file inside it is read. RAR uses WinRAR or 7-Zip on this PC.
+   A .sqz log is listed. When the .sqz is not an archive, the samples are
+   read from the csv or Excel export in the same folder.
 
-The tool writes, inside that same folder:
+   A folder you add later is shown as Later task. The tool keeps that folder
+   and reads the files in it, including archives.
 
-   output\DriveTest_Report.xlsx
-   output\DriveTest_Summary.pptx
-   output\DriveTest_Web.html
+3. Press Generate Report.
+
+The tool writes, inside DriveTestReport\output:
+
+   DriveTest_Report.xlsx
+   DriveTest_Summary.pptx
+   DriveTest_Web.html
 
 The root cause is written from the Layer 3 and RF evidence in those files.
 Leave the API key empty for that. If you paste a key, a cloud model rewrites
