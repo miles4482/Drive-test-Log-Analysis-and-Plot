@@ -30,14 +30,14 @@ TASKS = (
         "label": "Idle Mode Log File",
         "folder": "Idle Mode Log File",
         "aliases": ("idle mode log file", "idle", "idle mode", "idle log"),
-        "hint": "Idle .sqz log, or the Excel export of that log",
+        "hint": "Idle log in .sqz, .csv, .xlsb, .xlsx, .xls, or a .rar / .zip / .7z of those files",
     },
     {
         "key": "active",
         "label": "Active Mode Log File",
         "folder": "Active Mode Log File",
         "aliases": ("active mode log file", "active", "active mode", "active log"),
-        "hint": "Active .sqz log, the Excel export, or a .rar / .zip / .7z of that export",
+        "hint": "Active log in .sqz, .csv, .xlsb, .xlsx, .xls, or a .rar / .zip / .7z of those files",
     },
     {
         "key": "data_l3",
@@ -53,7 +53,7 @@ TASKS = (
             "l3/data_l3",
             "l3/datal3",
         ),
-        "hint": "Data Layer 3 messages, inside the Layer 3 folder",
+        "hint": "Data Layer 3 as .txt, .xml, .csv, .log, or a .rar / .zip / .7z of those files",
     },
     {
         "key": "voice_l3",
@@ -69,7 +69,7 @@ TASKS = (
             "l3/voice_l3",
             "l3/voicel3",
         ),
-        "hint": "Voice Layer 3 for calls, call failed, and CST, named {session}_A.txt and {session}_B.txt",
+        "hint": "Voice Layer 3 as .txt, .xml, .csv, .log, or a .rar / .zip / .7z, named {session}_A and {session}_B",
     },
     {
         "key": "drops",
@@ -82,28 +82,30 @@ TASKS = (
             "drop and fail",
             "drop and failed",
         ),
-        "hint": "Drop and fail workbook or voice log",
+        "hint": "Drop and fail call list in .xlsx, .xlsb, .xls, .csv, or an archive of that file",
     },
     {
         "key": "cst",
         "label": "CST",
         "folder": "CST",
         "aliases": ("cst", "call setup time", "call setup", "cst log"),
-        "hint": "Call setup time workbook or log",
+        "hint": "CST log in .xlsx, .xlsb, .xls, .csv, or an archive of that file",
     },
     {
         "key": "dump",
         "label": "System Dump",
         "folder": "System Dump",
         "aliases": ("system dump", "systemdump", "site dump", "cell dump", "site database"),
-        "hint": "Cell system dump, System DUMP.xlsb or the Excel export",
+        "hint": "System dump in .xlsb, .xlsx, .xls, .csv, or an archive of that file",
     },
 )
 
 LAYOUT = {task["key"]: (task["folder"],) for task in TASKS}
 
-LOG_SUFFIXES = {".xlsb", ".xlsx", ".xls", ".csv", ".txt", ".xml", ".zip", ".7z", ".rar", ".sqz"}
+LOG_SUFFIXES = {".xlsb", ".xlsx", ".xls", ".csv", ".txt", ".xml", ".log", ".zip", ".7z", ".rar", ".sqz"}
 ARCHIVE_SUFFIXES = {".zip", ".rar", ".7z"}
+TABLE_SUFFIXES = {".xlsb", ".xlsx", ".xls", ".csv"}
+TEXT_SUFFIXES = {".txt", ".xml", ".csv", ".log"}
 SKIP_FOLDERS = {"output", "ai_config.json"}
 
 
@@ -162,8 +164,7 @@ def list_logs(folder: Path | None) -> list[Path]:
     for path in folder.rglob("*"):
         if not path.is_file() or path.name.startswith("."):
             continue
-        if path.suffix.lower() in LOG_SUFFIXES or _sniff_archive(path):
-            files.append(path)
+        files.append(path)
     return sorted(files, key=lambda p: p.name.lower())
 
 
@@ -176,25 +177,9 @@ def _looks_like_voice(files: list[Path]) -> bool:
 
 
 def _workbook_headers(path: Path) -> list[str]:
-    suffix = path.suffix.lower()
     try:
-        if suffix == ".xlsb":
-            from pyxlsb import open_workbook
-
-            with open_workbook(str(path)) as wb:
-                sheet = wb.get_sheet(wb.sheets[0])
-                for row in sheet.rows():
-                    return [str(c.v).strip() for c in row if c.v is not None]
-            return []
-        if suffix not in {".xlsx", ".xls"}:
-            return []
-        import openpyxl
-
-        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-        ws = wb[wb.sheetnames[0]]
-        headers = [str(c.value).strip() for c in next(ws.iter_rows(min_row=1, max_row=1)) if c.value]
-        wb.close()
-        return headers
+        frame, _sheet = read_table(path)
+        return [str(col).strip() for col in frame.columns]
     except Exception:
         return []
 
@@ -387,6 +372,160 @@ def resolve_log_workbook(
     return picked
 
 
+def read_table(path: Path, sheet: str | None = None):
+    """Read one sheet from csv, xlsb, xlsx, or xls."""
+    import pandas as pd
+
+    suffix = path.suffix.lower()
+    if suffix == ".csv":
+        return pd.read_csv(path), path.name
+    if suffix == ".xlsb":
+        from pyxlsb import open_workbook
+
+        rows: list[list] = []
+        cols: list[str] = []
+        with open_workbook(str(path)) as wb:
+            sheet_name = sheet if sheet and sheet in wb.sheets else wb.sheets[0]
+            book_sheet = wb.get_sheet(sheet_name)
+            for i, row in enumerate(book_sheet.rows()):
+                vals = [c.v for c in row]
+                if i == 0:
+                    cols = [str(v).strip() if v is not None else "" for v in vals]
+                    continue
+                if len(vals) < len(cols):
+                    vals = vals + [None] * (len(cols) - len(vals))
+                rows.append(vals[: len(cols)])
+        return pd.DataFrame(rows, columns=cols), sheet_name
+    engine = "xlrd" if suffix == ".xls" else None
+    book = pd.ExcelFile(path, engine=engine)
+    sheet_name = sheet if sheet and sheet in book.sheet_names else book.sheet_names[0]
+    return pd.read_excel(book, sheet_name=sheet_name), sheet_name
+
+
+def collect_folder_files(files: list[Path], dest: Path, log=None) -> list[Path]:
+    """Return the folder files, with every rar, zip, 7z, and readable sqz unpacked."""
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    collected: list[Path] = []
+    for src in files:
+        kind = _archive_suffix(src)
+        if not kind and src.suffix.lower() == ".sqz":
+            kind = _sniff_archive(src) or ".sqz"
+        if kind in ARCHIVE_SUFFIXES or (src.suffix.lower() == ".sqz" and _sniff_archive(src)):
+            unpacked = dest / src.stem
+            _log(log, f"Opening archive {src.name}")
+            try:
+                _extract_archive(src, unpacked)
+            except SystemExit as exc:
+                _log(log, str(exc))
+                continue
+            extracted = [path for path in unpacked.rglob("*") if path.is_file()]
+            _log(log, f"{src.name}: {len(extracted)} files inside")
+            collected.extend(extracted)
+            continue
+        if src.suffix.lower() == ".sqz":
+            _log(log, f"{src.name}: .sqz log found. The samples are read from a csv or Excel export in the same folder.")
+            collected.append(src)
+            continue
+        collected.append(src)
+    return collected
+
+
+def table_files(files: list[Path]) -> list[Path]:
+    return [path for path in files if path.suffix.lower() in TABLE_SUFFIXES]
+
+
+def pick_table(files: list[Path], required: tuple[str, ...]) -> Path | None:
+    """Pick the table that has the required columns. Prefer the largest match."""
+    hits = []
+    for path in table_files(files):
+        headers = set(_workbook_headers(path))
+        if set(required) <= headers:
+            hits.append(path)
+    if hits:
+        return max(hits, key=lambda path: path.stat().st_size)
+    tables = table_files(files)
+    if not tables:
+        return None
+    return max(tables, key=lambda path: path.stat().st_size)
+
+
+def as_xlsx(path: Path, dest: Path) -> Path:
+    """Give the drop/fail reader an xlsx, converting csv, xlsb, or xls when needed."""
+    if path.suffix.lower() == ".xlsx":
+        return path
+    frame, _sheet = read_table(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_excel(dest, index=False)
+    return dest
+
+
+def summarize_tables(files: list[Path]) -> dict:
+    """Count rows in every table, so each csv or workbook in the folder is read."""
+    rows = 0
+    robi = 0
+    read = []
+    operators: dict[str, int] = {}
+    for path in table_files(files):
+        try:
+            if path.suffix.lower() == ".csv":
+                import csv
+
+                with path.open(newline="", encoding="utf-8", errors="replace") as handle:
+                    reader = csv.DictReader(handle)
+                    count = 0
+                    for row in reader:
+                        count += 1
+                        name = str(row.get("Operator") or "").strip()
+                        if name:
+                            operators[name] = operators.get(name, 0) + 1
+                            if name == "Robi":
+                                robi += 1
+                rows += count
+                read.append(f"{path.name}: {count} rows")
+                continue
+            frame, _sheet = read_table(path)
+        except Exception as exc:
+            read.append(f"{path.name}: could not read ({exc})")
+            continue
+        rows += int(len(frame))
+        read.append(f"{path.name}: {len(frame)} rows")
+        if "Operator" in frame.columns:
+            counts = frame["Operator"].astype(str).str.strip().value_counts()
+            for name, count in counts.items():
+                operators[str(name)] = operators.get(str(name), 0) + int(count)
+            robi += int(counts.get("Robi", 0))
+    return {"files": len(table_files(files)), "rows": rows, "robi": robi, "operators": operators, "read": read}
+
+
+def prepare_active(files: list[Path], dest: Path, log=None) -> Path | None:
+    """Open every Active file. One workbook is used as it is. Several tables are combined."""
+    import pandas as pd
+
+    tables = table_files(files)
+    if not tables:
+        return None
+    for path in tables:
+        _log(log, f"Active file read: {path.name}")
+    workbooks = [path for path in tables if path.suffix.lower() in {".xlsb", ".xlsx", ".xls"}]
+    if len(tables) == 1:
+        return tables[0]
+    frames = []
+    for path in tables:
+        try:
+            frame, _sheet = read_table(path)
+        except Exception:
+            continue
+        frames.append(frame)
+    if not frames:
+        return workbooks[0] if workbooks else None
+    combined = dest / "active_combined.csv"
+    pd.concat(frames, ignore_index=True).to_csv(combined, index=False)
+    _log(log, f"Active tables combined: {len(frames)} files → {combined.name}")
+    return combined
+
+
 def _pick(files: list[Path], suffixes: tuple[str, ...]) -> Path | None:
     for suffix in suffixes:
         hits = [p for p in files if p.suffix.lower() == suffix]
@@ -419,15 +558,22 @@ def _flatten_voice(files: list[Path], dest: Path) -> Path:
         if suffix in ARCHIVE_SUFFIXES:
             unpacked = dest / f"_{src.stem}"
             _extract_archive(src, unpacked)
-            for text in unpacked.rglob("*.txt"):
-                target = dest / text.name
+            for text in unpacked.rglob("*"):
+                if not text.is_file() or text.suffix.lower() not in TEXT_SUFFIXES:
+                    continue
+                target = dest / (text.stem + ".txt")
                 if target.exists():
                     continue
                 shutil.copy2(text, target)
             continue
-        if suffix != ".txt":
+        if suffix not in TEXT_SUFFIXES:
             continue
-        _place_text(src, dest)
+        if suffix == ".txt":
+            _place_text(src, dest)
+            continue
+        target = dest / (src.stem + ".txt")
+        if not target.exists():
+            shutil.copy2(src, target)
     return dest
 
 
@@ -468,12 +614,12 @@ def _inventory_lines(found: dict) -> list[str]:
         folder = item["folder"]
         lines.append(f"{task['label']}: {folder if folder else 'folder not found'}")
         sqz = [p for p in item["files"] if p.suffix.lower() == ".sqz"]
-        exports = [p for p in item["files"] if p.suffix.lower() in {".xlsb", ".xlsx", ".xls", ".csv"}]
+        exports = [p for p in item["files"] if p.suffix.lower() in TABLE_SUFFIXES]
         archives = [p for p in item["files"] if _archive_suffix(p)]
         if sqz and not exports and not archives and task["key"] in {"idle", "active"}:
-            lines.append("  .sqz log found. Put the Excel export in this same folder so the tool can read the samples.")
-        if archives and not exports and task["key"] in {"idle", "active", "drops", "cst", "dump"}:
-            lines.append("  Archive found. The tool opens it and reads the Excel log inside.")
+            lines.append("  .sqz log found. The samples are read from a csv or Excel export in this same folder.")
+        if archives:
+            lines.append("  Archive found. The tool opens it and reads every file inside.")
         shown = item["files"][:40]
         for path in shown:
             lines.append(f"  {path.name} ({path.stat().st_size} bytes)")
@@ -482,6 +628,11 @@ def _inventory_lines(found: dict) -> list[str]:
             lines.append(f"  {extra} more files")
     for item in found.get("extra") or []:
         lines.append(f"Later task: {item['folder']} ({len(item['files'])} files)")
+        for path in item["files"][:20]:
+            lines.append(f"  {path.name} ({path.stat().st_size} bytes)")
+        note = item.get("read_note")
+        if note:
+            lines.append(f"  {note}")
     return lines
 
 
@@ -489,9 +640,8 @@ def cst_summary(path: Path) -> dict:
     """Read the CST workbook and count the completed A-party setups."""
     import pandas as pd
 
-    book = pd.ExcelFile(path)
-    sheet = "CST Raw" if "CST Raw" in book.sheet_names else book.sheet_names[0]
-    df = pd.read_excel(path, sheet_name=sheet)
+    df, sheet = read_table(path, "CST Raw")
+    df = df.rename(columns={c: str(c).strip() for c in df.columns})
     cst_col = "CST (S)" if "CST (S)" in df.columns else "CST"
     if cst_col not in df.columns:
         raise SystemExit(f"{path.name} has no CST column.")
@@ -517,29 +667,7 @@ def cst_summary(path: Path) -> dict:
 
 
 def _dump_frame(path: Path):
-    import pandas as pd
-
-    if path.suffix.lower() == ".xlsb":
-        from pyxlsb import open_workbook
-
-        rows: list[list] = []
-        cols: list[str] = []
-        with open_workbook(str(path)) as wb:
-            sheet_name = "4G" if "4G" in wb.sheets else wb.sheets[0]
-            sheet = wb.get_sheet(sheet_name)
-            for i, row in enumerate(sheet.rows()):
-                vals = [c.v for c in row]
-                if i == 0:
-                    cols = [str(v).strip() if v is not None else "" for v in vals]
-                    continue
-                rows.append(vals)
-        frame = pd.DataFrame(rows, columns=cols)
-        return frame, sheet_name
-    if path.suffix.lower() == ".csv":
-        return pd.read_csv(path), path.name
-    book = pd.ExcelFile(path)
-    sheet = "4G" if "4G" in book.sheet_names else book.sheet_names[0]
-    return pd.read_excel(path, sheet_name=sheet), sheet
+    return read_table(path, "4G")
 
 
 def dump_summary(path: Path) -> dict:
@@ -564,12 +692,7 @@ def dump_summary(path: Path) -> dict:
 
 
 def _check_call_list(excel: Path) -> None:
-    import openpyxl
-
-    wb = openpyxl.load_workbook(excel, read_only=True, data_only=True)
-    ws = wb[wb.sheetnames[0]]
-    headers = [c.value for c in next(ws.iter_rows(min_row=1, max_row=1))]
-    wb.close()
+    headers = _workbook_headers(excel)
     need = ["Call Status", "Session Id A", "Session Id B"]
     missing = [name for name in need if name not in headers]
     if missing:
@@ -885,7 +1008,7 @@ def _seconds(stamp: str) -> float | None:
 
 
 def scan_layer3(files: list[Path], kind: str) -> dict:
-    """Read every Layer 3 text file and zip in one of the two Layer 3 folders."""
+    """Read every Layer 3 text, xml, csv, log, and archive in one of the two Layer 3 folders."""
     import tempfile
 
     messages = []
@@ -919,9 +1042,8 @@ def cst_l3_lookup(cst_path: Path, voice_files: list[Path]) -> dict:
     import pandas as pd
     import tempfile
 
-    book = pd.ExcelFile(cst_path)
-    sheet = "CST Raw" if "CST Raw" in book.sheet_names else book.sheet_names[0]
-    df = pd.read_excel(cst_path, sheet_name=sheet)
+    df, sheet = read_table(cst_path, "CST Raw")
+    df = df.rename(columns={c: str(c).strip() for c in df.columns})
     cst_col = "CST (S)" if "CST (S)" in df.columns else "CST"
     work = df.copy()
     if {"Call Mode", "Status", "Side"} <= set(work.columns):
@@ -1008,12 +1130,13 @@ def run_campaign(
     for item in found.get("extra") or []:
         _log(log, f"  Later task: {item['folder']} ({len(item['files'])} files)")
 
-    drops = found["drops"]["files"]
-    voice = found["voice_l3"]["files"]
-    data_files = found["data_l3"]["files"]
-    excel = resolve_log_workbook(drops, out / "_drops_extract", log, (".xlsx", ".xls"))
-    voice_txt = [p for p in voice if p.suffix.lower() == ".txt" or _archive_suffix(p)]
-    data_txt = [p for p in data_files if p.suffix.lower() == ".txt" or _archive_suffix(p)]
+    drops = collect_folder_files(found["drops"]["files"], out / "_drops_extract", log)
+    voice = collect_folder_files(found["voice_l3"]["files"], out / "_voice_extract", log)
+    data_files = collect_folder_files(found["data_l3"]["files"], out / "_data_extract", log)
+    excel_src = pick_table(drops, ("Call Status", "Session Id A", "Session Id B"))
+    excel = as_xlsx(excel_src, out / "_drops_extract" / "call_list.xlsx") if excel_src else None
+    voice_txt = [p for p in voice if p.suffix.lower() in TEXT_SUFFIXES or p.suffix.lower() == ".txt"]
+    data_txt = [p for p in data_files if p.suffix.lower() in TEXT_SUFFIXES or p.suffix.lower() == ".txt"]
     _log(log, "Checking Layer 3_Data and Layer 3_voice for every activity…")
     data_l3 = scan_layer3(data_txt, "data") if data_txt else None
     voice_l3 = scan_layer3(voice_txt, "voice") if voice_txt else None
@@ -1029,7 +1152,8 @@ def run_campaign(
     if excel is not None and voice_txt:
         _check_call_list(excel)
         voice_dir = _flatten_voice(voice_txt, out / "_voice_l3")
-        active = resolve_log_workbook(found["active"]["files"], out / "_active_extract", log)
+        active_files = collect_folder_files(found["active"]["files"], out / "_active_extract", log)
+        active = prepare_active(active_files, out / "_active_extract", log)
         _log(log, f"Call list: {excel.name}")
         _log(log, f"Voice L3 files: {len(voice_txt)}")
         if active is None:
@@ -1059,7 +1183,8 @@ def run_campaign(
         if not voice_txt:
             _log(log, "Layer 3_voice has no {session}_A.txt files yet. Drop and fail analysis waits for those files.")
 
-    cst_file = resolve_log_workbook(found["cst"]["files"], out / "_cst_extract", log, (".xlsx", ".xls"))
+    cst_files = collect_folder_files(found["cst"]["files"], out / "_cst_extract", log)
+    cst_file = pick_table(cst_files, ("CST (S)",)) or pick_table(cst_files, ("CST",))
     cst = None
     if cst_file is not None:
         cst = cst_summary(cst_file)
@@ -1081,9 +1206,8 @@ def run_campaign(
         for row in cst_l3["rows"][:8]:
             _log(log, f"  CST {row['cst']:.3f} s · session {row['session']} · {row['note']}")
 
-    dump_file = resolve_log_workbook(
-        found["dump"]["files"], out / "_dump_extract", log, (".xlsb", ".xlsx", ".xls", ".csv")
-    )
+    dump_files = collect_folder_files(found["dump"]["files"], out / "_dump_extract", log)
+    dump_file = pick_table(dump_files, ("EUtranCellId",))
     dump = None
     if dump_file is not None:
         _log(log, f"Reading system dump {dump_file.name}…")
@@ -1096,6 +1220,29 @@ def run_campaign(
         )
     else:
         _log(log, "System Dump folder has no workbook yet.")
+
+    idle_files = collect_folder_files(found["idle"]["files"], out / "_idle_extract", log)
+    idle = summarize_tables(idle_files) if table_files(idle_files) else None
+    if idle:
+        _log(log, f"Idle: {idle['files']} tables · {idle['rows']} rows · Robi {idle['robi']}")
+        for line in idle["read"][:8]:
+            _log(log, f"  {line}")
+    elif found["idle"]["files"]:
+        _log(log, "Idle folder has a file, and no csv or Excel samples were found inside it.")
+    else:
+        _log(log, "Idle folder has no log yet.")
+
+    for item in found.get("extra") or []:
+        extra_files = collect_folder_files(item["files"], out / "_later_extract" / item["folder"].name, log)
+        tables = summarize_tables(extra_files) if table_files(extra_files) else None
+        texts = [path for path in extra_files if path.suffix.lower() in TEXT_SUFFIXES]
+        bits = []
+        if tables:
+            bits.append(f"{tables['files']} tables, {tables['rows']} rows")
+        if texts:
+            bits.append(f"{len(texts)} text files")
+        item["read_note"] = "Read: " + (", ".join(bits) if bits else "no table or text log in this folder")
+        _log(log, f"Later task {item['folder'].name}: {item['read_note']}")
 
     idle_n = len(found["idle"]["files"])
     active_n = len(found["active"]["files"])

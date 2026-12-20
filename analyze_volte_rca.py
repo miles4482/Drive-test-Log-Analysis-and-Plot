@@ -1231,8 +1231,14 @@ def _km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def _active_sheets(path: Path):
-    """Yield each Active sheet as rows of cell values. Reads .xlsb and .xlsx."""
+    """Yield each Active sheet as rows of cell values. Reads .xlsb, .xlsx, .xls, and .csv."""
     suffix = path.suffix.lower()
+    if suffix == ".csv":
+        import csv
+
+        with path.open(newline="", encoding="utf-8", errors="replace") as handle:
+            yield (list(row) for row in csv.reader(handle))
+        return
     if suffix == ".xlsb":
         import pyxlsb
 
@@ -1241,8 +1247,16 @@ def _active_sheets(path: Path):
                 with wb.get_sheet(sheet_name) as sheet:
                     yield ([c.v for c in row] for row in sheet.rows())
         return
-    if suffix not in {".xlsx", ".xls"}:
-        raise SystemExit(f"Active log must be .xlsb or .xlsx: {path.name}")
+    if suffix == ".xls":
+        import pandas as pd
+
+        book = pd.ExcelFile(path, engine="xlrd")
+        for sheet_name in book.sheet_names:
+            frame = pd.read_excel(book, sheet_name=sheet_name, header=None)
+            yield ([None if pd.isna(value) else value for value in row] for row in frame.itertuples(index=False, name=None))
+        return
+    if suffix != ".xlsx":
+        raise SystemExit(f"Active log must be .xlsb, .xlsx, .xls, or .csv: {path.name}")
     import openpyxl
 
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)

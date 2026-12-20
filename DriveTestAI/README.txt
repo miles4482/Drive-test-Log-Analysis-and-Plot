@@ -1,8 +1,8 @@
 Drive Test AI
 ==============
 
-Download DriveTestAI-Setup_v2.51.zip, unzip it, then double-click
-DriveTestAI-Setup_v2.51.exe. It does not need a separate Python install.
+Download DriveTestAI-Setup_v2.52.zip, unzip it, then double-click
+DriveTestAI-Setup_v2.52.exe. It does not need a separate Python install.
 After setup, open Drive Test AI from the Start menu.
 
 1. Select one folder named DriveTestReport. Press Refresh file lists if the
@@ -10,25 +10,28 @@ After setup, open Drive Test AI from the Start menu.
 
 2. Put the files in these folders:
 
-   Idle Mode Log File     idle .sqz log, or the Excel export of that log
-   Active Mode Log File   active .sqz log, the Excel export, or a .rar / .zip / .7z of that export
-   Layer 3\Layer 3_Data   data Layer 3 messages
+   Idle Mode Log File     idle .sqz, .csv, .xlsb, .xlsx, .xls, or an archive
+   Active Mode Log File   active .sqz, .csv, .xlsb, .xlsx, .xls, or an archive
+   Layer 3\Layer 3_Data   data Layer 3 as .txt, .xml, .csv, .log, or an archive
    Layer 3\Layer 3_voice  voice Layer 3 for calls, call failed, and CST
-                          named {session}_A.txt and {session}_B.txt
-                          (a zip of those text files is also read)
+                          named {session}_A and {session}_B
+                          .txt, .xml, .csv, .log, and archives are read
                           The tool checks both Layer 3 folders on every run.
-   Call Drop and Failed   the drop/fail workbook (.xlsx)
+   Call Drop and Failed   the drop/fail call list
+                          .xlsx, .xlsb, .xls, .csv, or an archive
                           columns: Call Status, Session Id A, Session Id B
-   CST                    the call setup time workbook (.xlsx)
-   System Dump            the cell system dump (System DUMP.xlsb or Excel)
+   CST                    the call setup time log
+                          .xlsx, .xlsb, .xls, .csv, or an archive
+   System Dump            the cell system dump
+                          .xlsb, .xlsx, .xls, .csv, or an archive
 
-   A .sqz log is listed. The samples are read from the Excel export in the
-   same folder. A .rar, .zip, or .7z in Active Mode Log File is opened, and
-   the Excel log inside it is read. The same archive open is used for the
-   other workbook folders.
+   Every folder is read in these formats. A .rar, .zip, or .7z is opened and
+   every file inside it is read. A .sqz log is listed. When the .sqz is not
+   an archive, the samples are read from the csv or Excel export in the same
+   folder.
 
    A folder you add later is shown as Later task. The tool keeps that folder
-   and reads the files in it.
+   and reads the files in it, including archives.
 
 3. Press Generate Report.
 
