@@ -1,8 +1,9 @@
 Drive Test AI
 ==============
 
-Download DriveTestAI-Setup_v2.52.zip, unzip it, then double-click
-DriveTestAI-Setup_v2.52.exe. It does not need a separate Python install.
+Download DriveTestAI-v2.53.zip, unzip it, then double-click
+DriveTestAI-Setup_v2.53.exe. It does not need a separate Python install.
+A .rar file is opened with WinRAR or 7-Zip on this PC.
 After setup, open Drive Test AI from the Start menu.
 
 1. Select one folder named DriveTestReport. Press Refresh file lists if the
@@ -26,9 +27,9 @@ After setup, open Drive Test AI from the Start menu.
                           .xlsb, .xlsx, .xls, .csv, or an archive
 
    Every folder is read in these formats. A .rar, .zip, or .7z is opened and
-   every file inside it is read. A .sqz log is listed. When the .sqz is not
-   an archive, the samples are read from the csv or Excel export in the same
-   folder.
+   every file inside it is read. RAR uses WinRAR or 7-Zip on this PC.
+   A .sqz log is listed. When the .sqz is not an archive, the samples are
+   read from the csv or Excel export in the same folder.
 
    A folder you add later is shown as Later task. The tool keeps that folder
    and reads the files in it, including archives.

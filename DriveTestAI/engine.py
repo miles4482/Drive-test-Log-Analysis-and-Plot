@@ -339,7 +339,9 @@ def _extract_archive(archive: Path, dest: Path) -> None:
         except (subprocess.CalledProcessError, OSError) as exc:
             errors.append(str(exc))
     detail = f" ({errors[-1]})" if errors else ""
-    raise SystemExit(f"Cannot open {archive.name}. The tool could not unpack this archive.{detail}")
+    raise SystemExit(
+        f"Cannot open {archive.name}. Install WinRAR or 7-Zip on this PC, then generate the report again.{detail}"
+    )
 
 
 def resolve_log_workbook(
