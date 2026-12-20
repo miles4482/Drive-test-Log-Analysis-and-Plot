@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 
 from DriveTestAI.engine import TASKS, create_folders, discover, run_campaign  # noqa: E402
 
-APP_VERSION = "2.49"
+APP_VERSION = "2.50"
 NAVY = "#1b4f72"
 PALE = "#f4f7f8"
 
@@ -95,8 +95,8 @@ def _open_window() -> None:
 
     win = tk.Tk()
     win.title(f"Drive Test AI  v{APP_VERSION}")
-    win.geometry("1000x900")
-    win.minsize(900, 820)
+    win.geometry("1000x940")
+    win.minsize(900, 860)
     win.configure(bg=PALE)
 
     folder = tk.StringVar()
@@ -151,7 +151,7 @@ def _open_window() -> None:
     two = section("2. Task folders found inside DriveTestReport")
     ttk.Label(
         two,
-        text="Tick the tasks to include. A new folder you add later is listed under Later task, so the tool stays open to the next job.",
+        text="Tick the tasks to include. Layer 3 messages stay in Layer 3_Data and Layer 3_voice. A new folder you add later is listed under Later task.",
     ).pack(anchor="w")
     task_box = ttk.Frame(two)
     task_box.pack(fill="x", pady=4)
@@ -222,9 +222,9 @@ def _open_window() -> None:
             if item["folder"] is None:
                 text = "folder missing"
             elif count == 0:
-                text = f"{item['folder'].name}  ·  empty"
+                text = f"{item['folder'].relative_to(path)}  ·  empty"
             else:
-                text = f"{item['folder'].name}  ·  {count} file" + ("s" if count != 1 else "")
+                text = f"{item['folder'].relative_to(path)}  ·  {count} file" + ("s" if count != 1 else "")
                 ready += 1
             task_labels[task["key"]].configure(text=text)
         extras = found.get("extra") or []
