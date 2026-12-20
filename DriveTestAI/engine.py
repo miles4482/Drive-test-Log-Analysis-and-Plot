@@ -21,21 +21,62 @@ else:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-# Folder names the user keeps on disk. Matching is case-insensitive.
-LAYOUT = {
-    "idle": ("idle",),
-    "active": ("active",),
-    "data_l3": ("L3/Data L3", "L3/Data_L3", "L3/DataL3"),
-    "voice_l3": ("L3/Voice L3", "L3/Voice_L3", "L3/VoiceL3"),
-    "drops": (
-        "Drop and failed call",
-        "Dropped and failed call",
-        "Drop and fail",
-        "Drop_and_failed_call",
-    ),
-}
+# Canonical folder names created inside DriveTestReport. Older names still match.
+TASKS = (
+    {
+        "key": "idle",
+        "label": "Idle Mode Log File",
+        "folder": "Idle Mode Log File",
+        "aliases": ("idle mode log file", "idle", "idle mode", "idle log"),
+        "hint": "Idle .sqz log, or the Excel export of that log",
+    },
+    {
+        "key": "active",
+        "label": "Active Mode Log File",
+        "folder": "Active Mode Log File",
+        "aliases": ("active mode log file", "active", "active mode", "active log"),
+        "hint": "Active .sqz log, or the Excel export of that log",
+    },
+    {
+        "key": "data_l3",
+        "label": "Layer 3_Data",
+        "folder": "Layer 3_Data",
+        "aliases": ("layer 3 data", "layer 3_data", "data l3", "l3/data l3", "l3/data_l3", "l3/datal3"),
+        "hint": "Data Layer 3 messages",
+    },
+    {
+        "key": "voice_l3",
+        "label": "Layer 3_Voice",
+        "folder": "Layer 3_Voice",
+        "aliases": ("layer 3 voice", "layer 3_voice", "voice l3", "l3/voice l3", "l3/voice_l3", "l3/voicel3"),
+        "hint": "Voice Layer 3, named {session}_A.txt and {session}_B.txt",
+    },
+    {
+        "key": "drops",
+        "label": "Call Drop and Failed",
+        "folder": "Call Drop and Failed",
+        "aliases": (
+            "call drop and failed",
+            "drop and failed call",
+            "dropped and failed call",
+            "drop and fail",
+            "drop and failed",
+        ),
+        "hint": "Drop and fail workbook or voice log",
+    },
+    {
+        "key": "cst",
+        "label": "CST",
+        "folder": "CST",
+        "aliases": ("cst", "call setup time", "call setup", "cst log"),
+        "hint": "Call setup time workbook or log",
+    },
+)
 
-LOG_SUFFIXES = {".xlsb", ".xlsx", ".xls", ".csv", ".txt", ".xml", ".zip", ".7z"}
+LAYOUT = {task["key"]: (task["folder"],) for task in TASKS}
+
+LOG_SUFFIXES = {".xlsb", ".xlsx", ".xls", ".csv", ".txt", ".xml", ".zip", ".7z", ".sqz"}
+SKIP_FOLDERS = {"output", "ai_config.json"}
 
 
 def _log(cb, text: str) -> None:
@@ -44,16 +85,21 @@ def _log(cb, text: str) -> None:
         cb(text)
 
 
+def _norm(name: str) -> str:
+    text = name.replace("\\", "/").replace("_", " ").replace("-", " ").lower()
+    return " ".join(text.split())
+
+
 def find_child(root: Path, candidates: tuple[str, ...]) -> Path | None:
-    """Return the first existing folder, ignoring case and extra spaces."""
+    """Return the first existing folder, ignoring case, spaces, and underscores."""
     if not root.exists():
         return None
-    wanted = {c.replace("\\", "/").lower() for c in candidates}
+    wanted = {_norm(c) for c in candidates}
     for path in [root, *root.rglob("*")]:
         if not path.is_dir():
             continue
-        rel = path.relative_to(root).as_posix().lower()
-        if rel in wanted:
+        rel = _norm(path.relative_to(root).as_posix())
+        if rel in wanted or path.name and _norm(path.name) in wanted:
             return path
     return None
 
@@ -68,11 +114,80 @@ def list_logs(folder: Path | None) -> list[Path]:
     return sorted(files, key=lambda p: p.name.lower())
 
 
+def _looks_like_voice(files: list[Path]) -> bool:
+    for path in files:
+        name = path.name.lower()
+        if name.endswith("_a.txt") or name.endswith("_b.txt"):
+            return True
+    return False
+
+
+def _workbook_headers(path: Path) -> list[str]:
+    if path.suffix.lower() not in {".xlsx", ".xls"}:
+        return []
+    try:
+        import openpyxl
+
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        ws = wb[wb.sheetnames[0]]
+        headers = [str(c.value).strip() for c in next(ws.iter_rows(min_row=1, max_row=1)) if c.value]
+        wb.close()
+        return headers
+    except Exception:
+        return []
+
+
+def _guess_task(files: list[Path]) -> str:
+    """Classify an unfamiliar folder from the files inside it."""
+    if _looks_like_voice(files):
+        return "voice_l3"
+    for path in files:
+        headers = set(_workbook_headers(path))
+        if {"Call Status", "Session Id A", "Session Id B"} <= headers:
+            return "drops"
+        if "CST (S)" in headers or "CST" in headers:
+            return "cst"
+    return ""
+
+
 def discover(root: Path) -> dict:
+    """Find the known task folders, then keep any extra folder for a later task."""
+    root = Path(root)
     found = {}
-    for key, names in LAYOUT.items():
-        folder = find_child(root, names)
-        found[key] = {"folder": folder, "files": list_logs(folder)}
+    claimed: set[Path] = set()
+    for task in TASKS:
+        folder = find_child(root, task["aliases"] + (task["folder"],))
+        files = list_logs(folder)
+        found[task["key"]] = {
+            "label": task["label"],
+            "hint": task["hint"],
+            "folder": folder,
+            "files": files,
+        }
+        if folder is not None:
+            claimed.add(folder.resolve())
+
+    extras = []
+    if root.exists():
+        for child in sorted(root.iterdir(), key=lambda p: p.name.lower()):
+            if not child.is_dir() or child.name.startswith(".") or child.name.lower() in SKIP_FOLDERS:
+                continue
+            if child.resolve() in claimed:
+                continue
+            files = list_logs(child)
+            guess = _guess_task(files)
+            if guess and found[guess]["folder"] is None:
+                task = next(item for item in TASKS if item["key"] == guess)
+                found[guess] = {
+                    "label": task["label"],
+                    "hint": task["hint"],
+                    "folder": child,
+                    "files": files,
+                }
+                claimed.add(child.resolve())
+                continue
+            extras.append({"folder": child, "files": files, "guess": guess})
+    found["extra"] = extras
     return found
 
 
@@ -152,25 +267,55 @@ class _VoiceDirs(dict):
 
 
 def _inventory_lines(found: dict) -> list[str]:
-    labels = {
-        "idle": "Idle",
-        "active": "Active",
-        "data_l3": "Data L3",
-        "voice_l3": "Voice L3",
-        "drops": "Drop and failed call",
-    }
     lines = ["The tool read these folders and files."]
-    for key, label in labels.items():
-        item = found[key]
+    for task in TASKS:
+        item = found[task["key"]]
         folder = item["folder"]
-        lines.append(f"{label}: {folder if folder else 'folder not found'}")
+        lines.append(f"{task['label']}: {folder if folder else 'folder not found'}")
+        sqz = [p for p in item["files"] if p.suffix.lower() == ".sqz"]
+        exports = [p for p in item["files"] if p.suffix.lower() in {".xlsb", ".xlsx", ".xls", ".csv"}]
+        if sqz and not exports and task["key"] in {"idle", "active"}:
+            lines.append("  .sqz log found. Put the Excel export in this same folder so the tool can read the samples.")
         shown = item["files"][:40]
         for path in shown:
             lines.append(f"  {path.name} ({path.stat().st_size} bytes)")
         extra = len(item["files"]) - len(shown)
         if extra > 0:
             lines.append(f"  {extra} more files")
+    for item in found.get("extra") or []:
+        lines.append(f"Later task: {item['folder']} ({len(item['files'])} files)")
     return lines
+
+
+def cst_summary(path: Path) -> dict:
+    """Read the CST workbook and count the completed A-party setups."""
+    import pandas as pd
+
+    book = pd.ExcelFile(path)
+    sheet = "CST Raw" if "CST Raw" in book.sheet_names else book.sheet_names[0]
+    df = pd.read_excel(path, sheet_name=sheet)
+    cst_col = "CST (S)" if "CST (S)" in df.columns else "CST"
+    if cst_col not in df.columns:
+        raise SystemExit(f"{path.name} has no CST column.")
+    work = df.copy()
+    if {"Call Mode", "Status", "Side"} <= set(work.columns):
+        work = work[
+            work["Call Mode"].isin(["VoLTE", "SRVCC"])
+            & work["Status"].eq("Completed")
+            & work["Side"].eq("A")
+        ]
+    if "Home Operator" in work.columns:
+        work = work[work["Home Operator"].astype(str).str.strip().eq("Robi")]
+    values = pd.to_numeric(work[cst_col], errors="coerce").dropna()
+    slow = values[values >= 5]
+    return {
+        "file": path.name,
+        "sheet": sheet,
+        "calls": int(len(values)),
+        "median": float(values.median()) if len(values) else 0.0,
+        "slow": int(len(slow)),
+        "longest": float(values.max()) if len(values) else 0.0,
+    }
 
 
 def _check_call_list(excel: Path) -> None:
@@ -192,28 +337,52 @@ def _check_call_list(excel: Path) -> None:
         )
 
 
-def _write_excel(findings: list[dict], dest: Path, inventory: list[str]) -> Path:
-    import publish_report_v241 as pub
-
-    pub.TMP_SHEET = dest.parent / "_rca_sheet.xlsx"
-    sheet = pub.build_rca_workbook(findings)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(sheet, dest)
+def _write_excel(findings: list[dict], dest: Path, inventory: list[str], cst: dict | None = None) -> Path:
     import openpyxl
     from openpyxl.styles import Font
 
-    wb = openpyxl.load_workbook(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if findings:
+        import publish_report_v241 as pub
+
+        pub.TMP_SHEET = dest.parent / "_rca_sheet.xlsx"
+        sheet = pub.build_rca_workbook(findings)
+        shutil.copy2(sheet, dest)
+        wb = openpyxl.load_workbook(dest)
+    else:
+        wb = openpyxl.Workbook()
+        wb.active.title = "Summary"
+        wb.active["A1"] = "Drive Test AI"
+        wb.active["A1"].font = Font(bold=True, size=14)
+        wb.active["A3"] = "Drop and fail analysis was not run, because the call list or the voice Layer 3 files are not in the folders yet."
     ws = wb.create_sheet("Files read", 0)
     ws["A1"] = "Files the tool read"
     ws["A1"].font = Font(bold=True, size=14)
     for i, line in enumerate(inventory, start=3):
         ws.cell(i, 1, line)
     ws.column_dimensions["A"].width = 88
+    if cst:
+        cs = wb.create_sheet("CST", 1)
+        cs["A1"] = "CST"
+        cs["A1"].font = Font(bold=True, size=14)
+        rows = [
+            ("File", cst["file"]),
+            ("Sheet", cst["sheet"]),
+            ("Completed A-party calls", cst["calls"]),
+            ("Median CST (s)", round(cst["median"], 3)),
+            ("Calls of 5 s or more", cst["slow"]),
+            ("Longest CST (s)", round(cst["longest"], 3)),
+        ]
+        for i, (label, value) in enumerate(rows, start=3):
+            cs.cell(i, 1, label)
+            cs.cell(i, 2, value)
+        cs.column_dimensions["A"].width = 32
+        cs.column_dimensions["B"].width = 42
     wb.save(dest)
     return dest
 
 
-def _write_ppt(findings: list[dict], dest: Path, inventory: list[str]) -> Path:
+def _write_ppt(findings: list[dict], dest: Path, inventory: list[str], cst: dict | None = None) -> Path:
     from pptx import Presentation
     from pptx.util import Inches
 
@@ -224,7 +393,7 @@ def _write_ppt(findings: list[dict], dest: Path, inventory: list[str]) -> Path:
     prs.slide_height = Inches(7.5)
     prs.core_properties.title = "Drive Test AI — Drop and Fail"
     chunks = [ppt._chunk_l3_pages(f) for f in findings]
-    pages = 2 + sum(1 + len(c) + 1 for c in chunks)
+    pages = 2 + (1 if cst else 0) + sum(1 + len(c) + 1 for c in chunks)
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     ppt._box(slide, 0, 0, prs.slide_width, Inches(7.5), ppt.NAVY)
     ppt._text(
@@ -243,7 +412,20 @@ def _write_ppt(findings: list[dict], dest: Path, inventory: list[str]) -> Path:
         inv, Inches(0.4), Inches(0.9), Inches(12.4), Inches(6.2),
         "\n".join(inventory[:48]), 12, ppt.NAVY,
     )
-    page = 3
+    if cst:
+        cst_slide = prs.slides.add_slide(prs.slide_layouts[6])
+        ppt._box(cst_slide, 0, 0, prs.slide_width, Inches(0.7), ppt.NAVY)
+        ppt._text(cst_slide, Inches(0.4), Inches(0.15), Inches(12), Inches(0.4), "CST", 22, ppt.WHITE, True)
+        ppt._text(
+            cst_slide, Inches(0.4), Inches(1.1), Inches(12.2), Inches(4.5),
+            f"File: {cst['file']}\n"
+            f"Completed A-party calls: {cst['calls']}\n"
+            f"Median CST: {cst['median']:.3f} s\n"
+            f"Calls of 5 s or more: {cst['slow']}\n"
+            f"Longest CST: {cst['longest']:.3f} s",
+            18, ppt.NAVY,
+        )
+    page = 3 + (1 if cst else 0)
     for ordinal, (finding, l3_pages) in enumerate(zip(findings, chunks), start=1):
         parts = 1 + len(l3_pages) + 1
         ppt._drop_fail_slide(prs, finding, ordinal, len(findings), page, pages, part=1, parts=parts)
@@ -264,7 +446,7 @@ def _write_ppt(findings: list[dict], dest: Path, inventory: list[str]) -> Path:
     return dest
 
 
-def _write_web(findings: list[dict], dest: Path, inventory: list[str]) -> Path:
+def _write_web(findings: list[dict], dest: Path, inventory: list[str], cst: dict | None = None) -> Path:
     from build_summary_ppt import (
         _ab_timeline,
         _drop_mark_window,
@@ -296,7 +478,14 @@ def _write_web(findings: list[dict], dest: Path, inventory: list[str]) -> Path:
             "rows": rows,
         })
     html = _WEB_HTML.replace("/*__DATA__*/", json.dumps(cards, ensure_ascii=False))
-    html = html.replace("/*__FILES__*/", "\n".join(inventory))
+    files = "\n".join(inventory)
+    if cst:
+        files += (
+            f"\n\nCST {cst['file']}: {cst['calls']} completed A-party calls, "
+            f"median {cst['median']:.3f} s, {cst['slow']} calls of 5 s or more, "
+            f"longest {cst['longest']:.3f} s."
+        )
+    html = html.replace("/*__FILES__*/", files)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(html, encoding="utf-8")
     return dest
@@ -308,60 +497,87 @@ def run_campaign(
     api_key: str = "",
     base_url: str = "",
     model: str = "",
+    include: set[str] | None = None,
+    out_dir: Path | None = None,
 ) -> dict:
-    """Read the data root and write output/Excel, output/PPT, output/Web."""
+    """Read the data root and write Excel, PowerPoint, and the web page."""
     root = Path(root)
-    out = root / "output"
+    out = Path(out_dir) if out_dir else root / "output"
     out.mkdir(parents=True, exist_ok=True)
     found = discover(root)
+    if include is not None:
+        for task in TASKS:
+            if task["key"] not in include:
+                found[task["key"]] = {**found[task["key"]], "files": [], "folder": found[task["key"]]["folder"]}
+                _log(log, f"  {task['label']}: left out of this run")
     _log(log, f"Data root: {root}")
-    for key, item in found.items():
+    for task in TASKS:
+        item = found[task["key"]]
         folder = item["folder"]
-        _log(log, f"  {key}: {folder or 'MISSING'} ({len(item['files'])} files)")
+        _log(log, f"  {task['label']}: {folder or 'MISSING'} ({len(item['files'])} files)")
+    for item in found.get("extra") or []:
+        _log(log, f"  Later task: {item['folder']} ({len(item['files'])} files)")
 
     drops = found["drops"]["files"]
     voice = found["voice_l3"]["files"]
     excel = _pick(drops, (".xlsx", ".xls"))
-    if excel is None:
-        raise SystemExit("Put the call drop/fail workbook (.xlsx) in 'Drop and failed call'.")
-    _check_call_list(excel)
     voice_txt = [p for p in voice if p.suffix.lower() in {".txt", ".zip"}]
-    if not voice_txt:
-        raise SystemExit("Put the voice Layer 3 text files in 'L3/Voice L3'. Names are {session}_A.txt and {session}_B.txt.")
+    findings: list[dict] = []
+    if excel is not None and voice_txt:
+        _check_call_list(excel)
+        voice_dir = _flatten_voice(voice_txt, out / "_voice_l3")
+        active = _pick(found["active"]["files"], (".xlsb", ".xlsx", ".csv"))
+        _log(log, f"Call list: {excel.name}")
+        _log(log, f"Voice L3 files: {len(voice_txt)}")
+        _log(log, f"Active log: {active.name if active else 'not provided — maps will have no route samples'}")
+        rca = _configure_rca(excel, voice_dir, active, out)
+        _log(log, "Reading calls and Layer 3, then writing the root cause from the evidence…")
+        findings = rca.run()
+        _log(log, f"Analysed {len(findings)} calls.")
+        if api_key.strip():
+            from DriveTestAI.ai_narrate import rewrite_with_cloud
 
-    voice_dir = _flatten_voice(voice_txt, out / "_voice_l3")
-    active = _pick(found["active"]["files"], (".xlsb", ".xlsx"))
-    _log(log, f"Call list: {excel.name}")
-    _log(log, f"Voice L3 files: {len(voice_txt)}")
-    _log(log, f"Active log: {active.name if active else 'not provided — maps will have no route samples'}")
-    idle_n = len(found["idle"]["files"])
-    data_n = len(found["data_l3"]["files"])
-    _log(log, f"Idle files: {idle_n}. Data L3 files: {data_n}.")
+            _log(log, "Sending that evidence to the cloud model you configured…")
+            rewrite_with_cloud(
+                findings,
+                api_key=api_key.strip(),
+                base_url=(base_url or "https://api.openai.com/v1").strip(),
+                model=(model or "gpt-4o-mini").strip(),
+                log=lambda line: _log(log, line),
+            )
+        else:
+            _log(log, "Root cause is written from the Layer 3 and RF evidence on this PC.")
+    else:
+        if excel is None:
+            _log(log, "Call Drop and Failed has no workbook yet. Drop and fail analysis waits for that file.")
+        if not voice_txt:
+            _log(log, "Layer 3_Voice has no {session}_A.txt files yet. Drop and fail analysis waits for those files.")
 
-    rca = _configure_rca(excel, voice_dir, active, out)
-    _log(log, "Reading calls and Layer 3, then writing the root cause from the evidence…")
-    findings = rca.run()
-    _log(log, f"Analysed {len(findings)} calls.")
-    if api_key.strip():
-        from DriveTestAI.ai_narrate import rewrite_with_cloud
-
-        _log(log, "Sending that evidence to the cloud model you configured…")
-        rewrite_with_cloud(
-            findings,
-            api_key=api_key.strip(),
-            base_url=(base_url or "https://api.openai.com/v1").strip(),
-            model=(model or "gpt-4o-mini").strip(),
-            log=lambda line: _log(log, line),
+    cst_file = _pick(found["cst"]["files"], (".xlsx", ".xls"))
+    cst = None
+    if cst_file is not None:
+        cst = cst_summary(cst_file)
+        _log(
+            log,
+            f"CST: {cst['file']} · {cst['calls']} completed A-party calls · "
+            f"median {cst['median']:.3f} s · {cst['slow']} calls of 5 s or more · longest {cst['longest']:.3f} s",
         )
     else:
-        _log(log, "Root cause is written from the Layer 3 and RF evidence on this PC.")
+        _log(log, "CST folder has no workbook yet.")
+
+    idle_n = len(found["idle"]["files"])
+    active_n = len(found["active"]["files"])
+    data_n = len(found["data_l3"]["files"])
+    _log(log, f"Idle files: {idle_n}. Active files: {active_n}. Data L3 files: {data_n}.")
+    if not findings and cst is None and idle_n == 0 and active_n == 0 and data_n == 0:
+        raise SystemExit("No task folder has a file yet. Put the logs in the folders, then generate the report.")
 
     inventory = _inventory_lines(found)
-    excel_path = _write_excel(findings, out / "DriveTest_Report.xlsx", inventory)
+    excel_path = _write_excel(findings, out / "DriveTest_Report.xlsx", inventory, cst)
     _log(log, f"Excel: {excel_path}")
-    ppt_path = _write_ppt(findings, out / "DriveTest_Summary.pptx", inventory)
+    ppt_path = _write_ppt(findings, out / "DriveTest_Summary.pptx", inventory, cst)
     _log(log, f"PPT: {ppt_path}")
-    web_path = _write_web(findings, out / "DriveTest_Web.html", inventory)
+    web_path = _write_web(findings, out / "DriveTest_Web.html", inventory, cst)
     _log(log, f"Web: {web_path}")
     _log(log, "Done.")
     return {"excel": excel_path, "ppt": ppt_path, "web": web_path, "findings": len(findings)}
@@ -369,8 +585,9 @@ def run_campaign(
 
 def create_folders(root: Path) -> None:
     root = Path(root)
-    for names in LAYOUT.values():
-        (root / names[0]).mkdir(parents=True, exist_ok=True)
+    root.mkdir(parents=True, exist_ok=True)
+    for task in TASKS:
+        (root / task["folder"]).mkdir(parents=True, exist_ok=True)
     (root / "output").mkdir(parents=True, exist_ok=True)
 
 

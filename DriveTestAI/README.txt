@@ -1,29 +1,37 @@
 Drive Test AI
 ==============
 
-Download DriveTestAI-Setup.zip, unzip it, then double-click DriveTestAI-Setup.exe.
-It does not need a separate Python install. After setup, open Drive Test AI
-from the Start menu.
+Download DriveTestAI-Setup_v2.49.rar, extract it, then double-click
+DriveTestAI-Setup_v2.49.exe. It does not need a separate Python install.
+After setup, open Drive Test AI from the Start menu.
 
-1. Choose the folder where you keep the logs. Press "Create folders" if the
-   names are not there yet.
+1. Select one folder named DriveTestReport. Press Refresh file lists if the
+   task folders are not there yet. The tool creates any that are missing.
+
 2. Put the files in these folders:
 
-   idle                  idle-mode log
-   active                active-mode log
-   L3\Data L3            data Layer 3
-   L3\Voice L3           voice Layer 3, named {session}_A.txt and {session}_B.txt
-                         (a zip of those text files is also read)
-   Drop and failed call  the drop/fail workbook (.xlsx)
-                         columns: Call Status, Session Id A, Session Id B
+   Idle Mode Log File     idle .sqz log, or the Excel export of that log
+   Active Mode Log File   active .sqz log, or the Excel export of that log
+   Layer 3_Data           data Layer 3 messages
+   Layer 3_Voice          voice Layer 3, named {session}_A.txt and {session}_B.txt
+                          (a zip of those text files is also read)
+   Call Drop and Failed   the drop/fail workbook (.xlsx)
+                          columns: Call Status, Session Id A, Session Id B
+   CST                    the call setup time workbook (.xlsx)
 
-3. Press Run.
+   A .sqz log is listed. The samples are read from the Excel export in the
+   same folder.
 
-The tool writes, inside that same folder:
+   A folder you add later is shown as Later task. The tool keeps that folder
+   and reads the files in it.
 
-   output\DriveTest_Report.xlsx
-   output\DriveTest_Summary.pptx
-   output\DriveTest_Web.html
+3. Press Generate Report.
+
+The tool writes, inside DriveTestReport\output:
+
+   DriveTest_Report.xlsx
+   DriveTest_Summary.pptx
+   DriveTest_Web.html
 
 The root cause is written from the Layer 3 and RF evidence in those files.
 Leave the API key empty for that. If you paste a key, a cloud model rewrites
