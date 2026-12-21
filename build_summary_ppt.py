@@ -32,12 +32,12 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.50"
+SUMMARY_VERSION = "2.51"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.50"
+EXCEL_VERSION = "2.51"
 # Drop/Fail right panel — When / Solution / Key L3 only (full Root lives under map).
 # Never ellipsis-truncate Solution/Root; add a 3rd full-text slide per call when needed.
 DROP_PANEL_LEFT = 7.75
@@ -48,6 +48,7 @@ DROP_RED = RGBColor(0xC0, 0x39, 0x2B)
 GSM_INK = RGBColor(0x0B, 0x5F, 0x78)
 VOLTE_FINDINGS = OUTPUT / "volte_rca_findings.json"
 CST_FINDINGS = OUTPUT / "cst_rca" / "findings.json"
+CSFB_FINDINGS = OUTPUT / "csfb_rca" / "findings.json"
 L3_REPORT = OUTPUT / "L3_REPORT_FOR_BOGRA_v8.xlsx"
 FEEDER_JSON = OUTPUT / "feeder_swaps.json"
 FEEDER_DIR = PLOTS / "feeder"
@@ -1799,8 +1800,8 @@ def _toc_blank(prs: Presentation, page: int, pages: int):
 def _finish_toc(slide, entries: list[tuple[str, str, object]]) -> None:
     """Fill TOC bullets and wire each title shape to its first section slide."""
     top = 1.18
-    row_h = 0.72 if len(entries) >= 7 else 0.86
-    title_size = 16 if len(entries) >= 7 else 20
+    row_h = 0.62 if len(entries) >= 8 else (0.72 if len(entries) >= 7 else 0.86)
+    title_size = 15 if len(entries) >= 8 else (16 if len(entries) >= 7 else 20)
     for index, (title, detail, target) in enumerate(entries, start=1):
         _box(slide, Inches(0.45), Inches(top), Inches(12.4), Inches(row_h), PAPER, LINE)
         _box(slide, Inches(0.45), Inches(top), Inches(0.10), Inches(row_h), NAVY)
@@ -2819,7 +2820,7 @@ def _l3_section_summary() -> list[tuple]:
 def _l3_data_slide(prs: Presentation, page: int, pages: int):
     """Layer 3 message analysis for Data — Robi vs GP parameter summary."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, "Layer 3 message Analysis for Data")
+    _heading(slide, "L3 Parameter Benchmark Vs competitor")
     _text(
         slide, Inches(0.36), Inches(0.68), Inches(12.4), Inches(0.40),
         "Robi vs Grameenphone dominant L3 settings (Bogura Active). Full Differences table is in Excel · L3 parameter report.",
@@ -2871,7 +2872,7 @@ def _l3_volte_slides(prs: Presentation, page: int, pages: int) -> tuple[object, 
 
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     first = slide
-    _heading(slide, "Layer 3 message Analysis for Volte Call")
+    _heading(slide, "VoLTE Call Flow Analysis Vs competitor")
     _text(
         slide, Inches(0.36), Inches(0.68), Inches(12.4), Inches(0.36),
         "Target: Robi vs Best. For VoLTE setup, Best = Banglalink (BL).",
@@ -3105,11 +3106,11 @@ def _load_cst_findings() -> list[dict]:
     return chosen
 
 
-def _cst_summary_slide(prs: Presentation, page: int, pages: int, chosen: list[dict]) -> None:
+def _cst_summary_slide(prs: Presentation, page: int, pages: int, chosen: list[dict], heading: str = "VoLTE CST ANALYSIS") -> None:
     import publish_cst_analysis as cstmod
 
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, "VoLTE CST ANALYSIS")
+    _heading(slide, heading)
     _text(
         slide, Inches(0.36), Inches(0.62), Inches(12.6), Inches(0.32),
         "A-party completed calls. VoLTE and SRVCC together. SRVCC starts on VoLTE.",
@@ -3167,13 +3168,123 @@ def _cst_summary_slide(prs: Presentation, page: int, pages: int, chosen: list[di
     _footer(slide, page, pages)
 
 
+def _load_csfb_findings() -> list[dict]:
+    if not CSFB_FINDINGS.exists():
+        raise SystemExit(f"Missing {CSFB_FINDINGS}. Run build_csfb_rca.py first.")
+    findings = json.loads(CSFB_FINDINGS.read_text())
+    findings = sorted(findings, key=lambda item: (float(item["cst"]), item["time"]))
+    if len(findings) != 8:
+        raise SystemExit(f"Expected 8 CSFB CST calls over 8 s, found {len(findings)}")
+    for finding in findings:
+        finding["ppt_heading"] = "CSFB CST ANALYSIS"
+        finding["ppt_group"] = "over 8 s"
+    return findings
+
+
+def _csfb_summary_slide(prs: Presentation, page: int, pages: int, findings: list[dict]) -> None:
+    import build_csfb_rca as csfbmod
+
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _heading(slide, "CSFB CST ANALYSIS")
+    _text(
+        slide, Inches(0.36), Inches(0.62), Inches(12.6), Inches(0.32),
+        "A-party CSFB calls with setup over 8 seconds. Call Mode CSFB only.",
+        14, MUTED,
+    )
+    summary = csfbmod.summary_rows(csfbmod.load_csfb())
+    headers = ["Operator", "Calls", "Median", "Average", "> 8 s", "Share", "Longest"]
+    col_w = [2.3, 1.3, 1.5, 1.5, 1.3, 1.3, 1.6]
+    top = 1.05
+    x = 0.40
+    for width, head in zip(col_w, headers):
+        _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.32), NAVY, LINE)
+        _text(slide, Inches(x + 0.04), Inches(top + 0.04), Inches(width - 0.08), Inches(0.24), head, 11, WHITE, True)
+        x += width
+    top += 0.32
+    for item in summary:
+        values = [
+            item["operator"],
+            f"{item['n']:,}",
+            "—" if item["median"] is None else f"{item['median']:.3f} s",
+            "—" if item["mean"] is None else f"{item['mean']:.3f} s",
+            str(item["slow"]),
+            f"{item['share'] * 100:.1f}%",
+            "—" if item["longest"] is None else f"{item['longest']:.3f} s",
+        ]
+        x = 0.40
+        fill = RGBColor(0xFD, 0xED, 0xEC) if item["operator"] == "Robi" else PAPER
+        for width, value in zip(col_w, values):
+            _box(slide, Inches(x), Inches(top), Inches(width), Inches(0.30), fill, LINE)
+            _text(slide, Inches(x + 0.04), Inches(top + 0.03), Inches(width - 0.08), Inches(0.24), value, 12, INK, item["operator"] == "Robi")
+            x += width
+        top += 0.30
+    counts: dict[str, int] = {}
+    for finding in findings:
+        counts[finding["title"]] = counts.get(finding["title"], 0) + 1
+    top += 0.16
+    _text(slide, Inches(0.40), Inches(top), Inches(12.2), Inches(0.28), "All 8 Robi CSFB calls over 8 seconds", 16, NAVY, True)
+    top += 0.32
+    for title, n in counts.items():
+        _text(slide, Inches(0.50), Inches(top), Inches(10.5), Inches(0.26), title, 13, INK)
+        _text(slide, Inches(11.2), Inches(top), Inches(1.4), Inches(0.26), str(n), 13, NAVY, True)
+        top += 0.28
+    note = (
+        "The summary counts completed A-party CSFB calls. "
+        "The 8 call slides include every Robi A-party CSFB setup over 8 seconds, including the System Release. "
+        "Layer 3 details are not available for these CSFB sessions. "
+        "They will be added later, after the CSFB Layer 3 details are received. "
+        "The next slides show all 8 calls from the shortest setup to the longest."
+    )
+    _text(slide, Inches(0.40), Inches(6.15), Inches(12.4), Inches(0.95), note, 13, INK)
+    _footer(slide, page, pages)
+
+
+def _csfb_front_summary_slide(prs: Presentation, page: int, pages: int, findings: list[dict]) -> object:
+    counts: dict[str, int] = {}
+    for finding in findings:
+        counts[finding["title"]] = counts.get(finding["title"], 0) + 1
+    colors = [DROP_RED, ORANGE, GOLD, TEAL, PURPLE, GREEN, NAVY]
+    rows = []
+    mix = []
+    total = len(findings) or 1
+    for index, (title, count) in enumerate(counts.items()):
+        color = colors[index % len(colors)]
+        rows.append((
+            [title, str(count), f"{100 * count / total:.0f}%", "This cause is written on the call slides."],
+            color,
+        ))
+        mix.append((title[:16], count, color))
+    longest = max(float(item["cst"]) for item in findings)
+    return _highlight_summary(
+        prs, page, pages,
+        title="CSFB CST Summary",
+        corner="Calls over 8 s",
+        hero_label="Calls over 8 s",
+        hero_value=str(len(findings)),
+        hero_note=f"Longest setup {longest:.3f} s",
+        mix_title="Cause mix",
+        mix=mix,
+        headers=["Cause", "Calls", "Share", "What it means"],
+        widths=[3.70, 1.15, 1.15, 6.55],
+        rows=rows,
+        total_row=["All long CSFB setups", str(len(findings)), "100%", "The deck shows every Robi CSFB setup over 8 seconds."],
+        note=(
+            "These are Robi A-party CSFB calls with setup over 8 seconds. "
+            "Layer 3 details are not available for these CSFB sessions. "
+            "They will be added later, after the CSFB Layer 3 details are received. "
+            "Each call slide shows the call flow, the coverage chart and map, the reason, and the solution."
+        ),
+        link_text="Open CSFB CST analysis",
+    )
+
+
 def _cst_overview_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _box(slide, 0, 0, prs.slide_width, Inches(0.52), NAVY)
     _box(slide, 0, 0, Inches(0.12), Inches(0.52), DROP_RED)
     _text(
         slide, Inches(0.28), Inches(0.06), Inches(12.6), Inches(0.40),
-        f"VoLTE CST ANALYSIS    ·    {finding.get('ppt_group', '')}    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    1/4",
+        f"{finding.get('ppt_heading', 'VoLTE CST ANALYSIS')}    ·    {finding.get('ppt_group', '')}    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    1/4",
         16, WHITE, True,
     )
     _box(slide, Inches(0.18), Inches(0.58), Inches(7.40), Inches(0.42), PAPER, LINE)
@@ -3227,7 +3338,8 @@ def _cst_overview_slide(prs, finding: dict, ordinal: int, total: int, page: int,
 
 def _cst_flow_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, f"VoLTE CST call flow    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    2/4")
+    label = finding.get("ppt_heading", "VoLTE CST")
+    _heading(slide, f"{label} call flow    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    2/4")
     path = Path(finding["ladder"])
     if not path.exists():
         raise SystemExit(f"Missing call flow {path}")
@@ -3246,7 +3358,8 @@ def _cst_flow_slide(prs, finding: dict, ordinal: int, total: int, page: int, pag
 
 def _cst_detail_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, f"VoLTE CST evidence    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    3/4")
+    label = finding.get("ppt_heading", "VoLTE CST")
+    _heading(slide, f"{label} evidence    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    3/4")
     _text(
         slide, Inches(0.36), Inches(0.58), Inches(12.5), Inches(0.36),
         "A party is on the left and B party is on the right, in one time order. The red row is the A-party alert.",
@@ -3276,7 +3389,8 @@ def _cst_detail_slide(prs, finding: dict, ordinal: int, total: int, page: int, p
 
 def _cst_close_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, f"VoLTE CST reason    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    4/4")
+    label = finding.get("ppt_heading", "VoLTE CST")
+    _heading(slide, f"{label} reason    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    4/4")
     _text(slide, Inches(0.36), Inches(0.58), Inches(12.5), Inches(0.22), "Reason", 13, DROP_RED, True)
     _text_tight(slide, 0.36, 0.80, 12.5, 2.15, finding["reason"], 11, INK)
     _text(slide, Inches(0.36), Inches(3.00), Inches(12.5), Inches(0.22), "Solution", 13, DROP_RED, True)
@@ -3693,8 +3807,10 @@ def build() -> Path:
     feeder_n = len(_feeder_payload())
     cst_chosen = _load_cst_findings()
     cst_slides = 1 + len(cst_chosen) * 4
-    section_dividers = 8  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, High CST, Annex
-    summary_slides = 5  # Feeder, Drop/Fail, L3 Data, L3 VoLTE, VoLTE CST, placed after the bad-spot summary
+    csfb_chosen = _load_csfb_findings()
+    csfb_slides = 1 + len(csfb_chosen) * 4
+    section_dividers = 9  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, VoLTE CST, CSFB CST, Annex
+    summary_slides = 6  # Feeder, Drop/Fail, L3 Data, L3 VoLTE, VoLTE CST, CSFB CST, placed after the bad-spot summary
     # TOC + section cards + Overview + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + VoLTE CST + annex
     pages = (
         1
@@ -3707,6 +3823,7 @@ def build() -> Path:
         + 1
         + 3
         + cst_slides
+        + csfb_slides
         + 1 + 7
     )
     stats = _drive_stats()
@@ -3750,6 +3867,8 @@ def build() -> Path:
     page += 1
     cst_front_summary = _cst_front_summary_slide(prs, page, pages, cst_all, cst_bands)
     page += 1
+    csfb_front_summary = _csfb_front_summary_slide(prs, page, pages, csfb_chosen)
+    page += 1
     _report(prs, page, pages)
     page += 1
     for spec in kpi_rest:
@@ -3788,12 +3907,12 @@ def build() -> Path:
         )
         page += 1
 
-    l3_data_card = _section_divider(prs, "Layer 3 message Analysis for Data", page, pages)
+    l3_data_card = _section_divider(prs, "L3 Parameter Benchmark Vs competitor", page, pages)
     page += 1
     _l3_data_slide(prs, page, pages)
     page += 1
 
-    l3_volte_card = _section_divider(prs, "Layer 3 message Analysis for Volte Call", page, pages)
+    l3_volte_card = _section_divider(prs, "VoLTE Call Flow Analysis Vs competitor", page, pages)
     page += 1
     _l3_volte_first, page = _l3_volte_slides(prs, page, pages)
 
@@ -3809,6 +3928,20 @@ def build() -> Path:
         _cst_detail_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
         page += 1
         _cst_close_slide(prs, finding, ordinal, len(cst_chosen), page, pages)
+        page += 1
+
+    csfb_card = _section_divider(prs, "CSFB CST ANALYSIS", page, pages)
+    page += 1
+    _csfb_summary_slide(prs, page, pages, csfb_chosen)
+    page += 1
+    for ordinal, finding in enumerate(csfb_chosen, start=1):
+        _cst_overview_slide(prs, finding, ordinal, len(csfb_chosen), page, pages)
+        page += 1
+        _cst_flow_slide(prs, finding, ordinal, len(csfb_chosen), page, pages)
+        page += 1
+        _cst_detail_slide(prs, finding, ordinal, len(csfb_chosen), page, pages)
+        page += 1
+        _cst_close_slide(prs, finding, ordinal, len(csfb_chosen), page, pages)
         page += 1
 
     annex_card = _section_divider(prs, "Annex", page, pages)
@@ -3857,12 +3990,12 @@ def build() -> Path:
                 drop_card,
             ),
             (
-                "Layer 3 message Analysis for Data",
+                "L3 Parameter Benchmark Vs competitor",
                 "Robi vs GP L3 parameter Summary (Idle / Mobility / Frame / …).",
                 l3_data_card,
             ),
             (
-                "Layer 3 message Analysis for Volte Call",
+                "VoLTE Call Flow Analysis Vs competitor",
                 "Robi vs Best (BL) CST scorecard, suggestions, and call-flow ladders.",
                 l3_volte_card,
             ),
@@ -3870,6 +4003,11 @@ def build() -> Path:
                 "VoLTE CST ANALYSIS",
                 "Summary against the other operators, then 15 Robi setups from 5 seconds upward.",
                 cst_card,
+            ),
+            (
+                "CSFB CST ANALYSIS",
+                "Summary against the other operators, then every Robi CSFB setup over 8 seconds.",
+                csfb_card,
             ),
         ],
     )
@@ -3879,6 +4017,7 @@ def build() -> Path:
     _wire_link(l3_data_summary, "Open Layer 3 Data analysis", l3_data_card)
     _wire_link(l3_volte_summary, "Open Layer 3 VoLTE analysis", l3_volte_card)
     _wire_link(cst_front_summary, "Open VoLTE CST analysis", cst_card)
+    _wire_link(csfb_front_summary, "Open CSFB CST analysis", csfb_card)
     # Re-stamp Contents back-links now that every slide exists (covers early slides
     # that were built before _TOC_SLIDE was fully wired into click targets).
     for slide in prs.slides:

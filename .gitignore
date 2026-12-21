@@ -16,3 +16,4 @@ output/*.csv.gz
 output/plots/*_spot_*.png
 # Intermediate CST maps and ladders. The Excel and PowerPoint files embed the copies that are published.
 output/cst_rca/
+output/csfb_rca/
