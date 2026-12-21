@@ -32,12 +32,12 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.49"
+SUMMARY_VERSION = "2.50"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.47"
+EXCEL_VERSION = "2.50"
 # Drop/Fail right panel — When / Solution / Key L3 only (full Root lives under map).
 # Never ellipsis-truncate Solution/Root; add a 3rd full-text slide per call when needed.
 DROP_PANEL_LEFT = 7.75
@@ -3101,7 +3101,7 @@ def _load_cst_findings() -> list[dict]:
     chosen = [f for f in findings if f.get("ppt")]
     chosen.sort(key=lambda f: f.get("ppt_order", 0))
     if len(chosen) != 15:
-        raise SystemExit(f"Expected 15 Poor CST slides, found {len(chosen)}")
+        raise SystemExit(f"Expected 15 VoLTE CST ANALYSIS slides, found {len(chosen)}")
     return chosen
 
 
@@ -3109,7 +3109,7 @@ def _cst_summary_slide(prs: Presentation, page: int, pages: int, chosen: list[di
     import publish_cst_analysis as cstmod
 
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, "Poor CST Analysis")
+    _heading(slide, "VoLTE CST ANALYSIS")
     _text(
         slide, Inches(0.36), Inches(0.62), Inches(12.6), Inches(0.32),
         "A-party completed calls. VoLTE and SRVCC together. SRVCC starts on VoLTE.",
@@ -3173,7 +3173,7 @@ def _cst_overview_slide(prs, finding: dict, ordinal: int, total: int, page: int,
     _box(slide, 0, 0, Inches(0.12), Inches(0.52), DROP_RED)
     _text(
         slide, Inches(0.28), Inches(0.06), Inches(12.6), Inches(0.40),
-        f"Poor CST Analysis    ·    {finding.get('ppt_group', '')}    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    1/4",
+        f"VoLTE CST ANALYSIS    ·    {finding.get('ppt_group', '')}    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    1/4",
         16, WHITE, True,
     )
     _box(slide, Inches(0.18), Inches(0.58), Inches(7.40), Inches(0.42), PAPER, LINE)
@@ -3227,7 +3227,7 @@ def _cst_overview_slide(prs, finding: dict, ordinal: int, total: int, page: int,
 
 def _cst_flow_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, f"Poor CST call flow    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    2/4")
+    _heading(slide, f"VoLTE CST call flow    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    2/4")
     path = Path(finding["ladder"])
     if not path.exists():
         raise SystemExit(f"Missing call flow {path}")
@@ -3246,7 +3246,7 @@ def _cst_flow_slide(prs, finding: dict, ordinal: int, total: int, page: int, pag
 
 def _cst_detail_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, f"Poor CST evidence    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    3/4")
+    _heading(slide, f"VoLTE CST evidence    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    3/4")
     _text(
         slide, Inches(0.36), Inches(0.58), Inches(12.5), Inches(0.36),
         "A party is on the left and B party is on the right, in one time order. The red row is the A-party alert.",
@@ -3276,7 +3276,7 @@ def _cst_detail_slide(prs, finding: dict, ordinal: int, total: int, page: int, p
 
 def _cst_close_slide(prs, finding: dict, ordinal: int, total: int, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _heading(slide, f"Poor CST reason    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    4/4")
+    _heading(slide, f"VoLTE CST reason    ·    {ordinal} of {total}    ·    {finding['cst']:.3f} s    ·    4/4")
     _text(slide, Inches(0.36), Inches(0.58), Inches(12.5), Inches(0.22), "Reason", 13, DROP_RED, True)
     _text_tight(slide, 0.36, 0.80, 12.5, 2.15, finding["reason"], 11, INK)
     _text(slide, Inches(0.36), Inches(3.00), Inches(12.5), Inches(0.22), "Solution", 13, DROP_RED, True)
@@ -3617,7 +3617,7 @@ def _cst_front_summary_slide(prs: Presentation, page: int, pages: int, cst_all: 
     longest = max(float(item["cst"]) for item in cst_all)
     return _highlight_summary(
         prs, page, pages,
-        title="Poor CST Summary",
+        title="VoLTE CST Summary",
         corner="Calls of 5 s or more",
         hero_label="Calls of 5 s or more",
         hero_value=str(len(cst_all)),
@@ -3636,7 +3636,7 @@ def _cst_front_summary_slide(prs: Presentation, page: int, pages: int, cst_all: 
             "The deck shows the 5 longest setups from 5 s to 10 s, all 5 setups from 10 s to 15 s, "
             "and the 5 longest setups of 15 s and above."
         ),
-        link_text="Open Poor CST analysis",
+        link_text="Open VoLTE CST analysis",
     )
 
 
@@ -3694,8 +3694,8 @@ def build() -> Path:
     cst_chosen = _load_cst_findings()
     cst_slides = 1 + len(cst_chosen) * 4
     section_dividers = 8  # Overview, Bad Spot, Feeder, Call Drop/Fail, L3 Data, L3 Volte, High CST, Annex
-    summary_slides = 5  # Feeder, Drop/Fail, L3 Data, L3 VoLTE, Poor CST, placed after the bad-spot summary
-    # TOC + section cards + Overview + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + Poor CST + annex
+    summary_slides = 5  # Feeder, Drop/Fail, L3 Data, L3 VoLTE, VoLTE CST, placed after the bad-spot summary
+    # TOC + section cards + Overview + bad-spot examples + feeder + adaptive drop/fail + L3 data + L3 volte(3) + VoLTE CST + annex
     pages = (
         1
         + section_dividers
@@ -3797,7 +3797,7 @@ def build() -> Path:
     page += 1
     _l3_volte_first, page = _l3_volte_slides(prs, page, pages)
 
-    cst_card = _section_divider(prs, "Poor CST Analysis", page, pages)
+    cst_card = _section_divider(prs, "VoLTE CST ANALYSIS", page, pages)
     page += 1
     _cst_summary_slide(prs, page, pages, cst_chosen)
     page += 1
@@ -3867,7 +3867,7 @@ def build() -> Path:
                 l3_volte_card,
             ),
             (
-                "Poor CST Analysis",
+                "VoLTE CST ANALYSIS",
                 "Summary against the other operators, then 15 Robi setups from 5 seconds upward.",
                 cst_card,
             ),
@@ -3878,7 +3878,7 @@ def build() -> Path:
     _wire_link(drop_summary, "Open Call Drop and Fail analysis", drop_card)
     _wire_link(l3_data_summary, "Open Layer 3 Data analysis", l3_data_card)
     _wire_link(l3_volte_summary, "Open Layer 3 VoLTE analysis", l3_volte_card)
-    _wire_link(cst_front_summary, "Open Poor CST analysis", cst_card)
+    _wire_link(cst_front_summary, "Open VoLTE CST analysis", cst_card)
     # Re-stamp Contents back-links now that every slide exists (covers early slides
     # that were built before _TOC_SLIDE was fully wired into click targets).
     for slide in prs.slides:
