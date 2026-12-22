@@ -307,7 +307,7 @@ def build_cst_sheet(findings: list[dict], summary: list[dict]) -> None:
     ws.page_setup.fitToHeight = 0
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.sheet_properties.tabColor = NAVY
-    ws.freeze_panes = "A2"
+    ws.freeze_panes = None
     ws.oddHeader.left.text = "Bogura drive test  ·  CSFB CST Analysis  ·  Excel v2.51"
     ws.sheet_view.zoomScale = 90
 
