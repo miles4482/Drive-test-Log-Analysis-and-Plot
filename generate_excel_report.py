@@ -92,7 +92,7 @@ from merge_and_analyze import (
 
 # Raise this on every report write. The versioned filename is the name that
 # gets downloaded, so a new Excel or web report must not reuse the previous number.
-REPORT_VERSION = "2.32"
+REPORT_VERSION = "2.52"
 SVG_DIR = PLOTS_DIR / "svg"
 SVG_FALLBACK_SCALE = 3.0
 SVG_BLIP_EXT_URI = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}"
@@ -1668,10 +1668,10 @@ def build_kpi_bad_spot_sheet(
         "and runs to each red sample inside the orange circle. That cell is the Cell Id on the sample, "
         "on L900, L1800, L2100 or L2600, and it has to be in System DUMP.xlsb. Every serving cell is drawn. "
         "The length beside the red is the full red stretch, and a short gap of good coverage stays in that length. "
-        "The columns to the right of each map are a suggestion table. Azimuth and tilt are used "
-        "when a sector is within about 2.5 km, and downtilt is limited to 2°. A larger downtilt "
-        "becomes a 4th L900 sector on a site within 1 km. A 4th sector also replaces a new site "
-        "when a host inside 3 km can aim at the bad spot. A new 3-sector site is kept only past that. "
+        "The columns to the right of each map are a suggestion table. The solution comes from "
+        "the nearest site that can be tilted or turned. A 4th sector is used only when no nearby "
+        "sector can cover the spot, and it is hosted on the nearest site inside 3 km. An overshooter "
+        "is downtilted by 1° only. A new 3-sector site is kept only when no host is inside 3 km. "
         "A blank with no plot inside the circle is counted "
         "with that bad spot. The list at the bottom has every bad spot, with Site, Population "
         "and Final solution on the right. "
@@ -4515,6 +4515,36 @@ def _jpeg_bytes(path: Path) -> bytes:
     return buf.getvalue()
 
 
+def _named_sheet_pictures(parts: dict[str, bytes], sheet_name: str) -> list[tuple[str, str]]:
+    """Picture name and media path on one sheet."""
+    drawings = _sheet_drawings(parts)
+    drawing_name = drawings[sheet_name]
+    rels_name = drawing_name.replace("drawings/", "drawings/_rels/") + ".rels"
+    rels = parts[rels_name].decode("utf-8")
+    rid_media = {}
+    for rel in re.findall(r"<Relationship\b[^>]*/>", rels):
+        rid = re.search(r'Id="([^"]+)"', rel).group(1)
+        target = re.search(r'Target="([^"]+)"', rel).group(1)
+        if target.startswith("/"):
+            media = target.lstrip("/")
+        elif target.startswith("../"):
+            media = "xl/" + target[3:]
+        else:
+            media = "xl/media/" + target.rsplit("/", 1)[-1]
+        rid_media[rid] = media
+    drawing = parts[drawing_name].decode("utf-8")
+    pics = []
+    for block in re.findall(r"<oneCellAnchor>.*?</oneCellAnchor>", drawing, flags=re.S):
+        if "<pic>" not in block:
+            continue
+        name = re.search(r'name="([^"]+)"', block)
+        embed = re.search(r'r:embed="([^"]+)"', block)
+        if name is None or embed is None:
+            continue
+        pics.append((name.group(1), rid_media[embed.group(1)]))
+    return pics
+
+
 def _sheet_pictures(parts: dict[str, bytes], sheet_name: str) -> list[tuple[int, int, str]]:
     """Pictures on a sheet as (row, col, media path), top to bottom and left to right."""
     drawings = _sheet_drawings(parts)
@@ -4658,7 +4688,7 @@ _ADVICE_NOTE_OLD = (
     "The space to the right of each map is that suggestion table. Site, Population and Final solution are filled for every bad spot in the table below. A blank with no plot inside the circle is counted with that bad spot.",
 )
 _ADVICE_NOTE_NEW = (
-    "The columns to the right of each map are Serving Cells details, Bad Spot Details, Root Cause Analysis, and Suggestions. Azimuth and tilt are used when a sector is within about 2.5 km, and downtilt is limited to 2°. A 4th sector replaces a new site when a host inside 3 km can aim at the bad spot. A blank with no plot inside the circle is counted with that bad spot.",
+    "The columns to the right of each map are Serving Cells details, Bad Spot Details, Root Cause Analysis, and Suggestions. The solution comes from the nearest site that can be tilted or turned. A 4th sector is used only when no nearby sector can cover the spot, and it is hosted on the nearest site inside 3 km. An overshooter is downtilted by 1° only. A blank with no plot inside the circle is counted with that poor segment.",
     "The space to the right of each map is that description. Site, Population and Final solution are filled for every bad spot in the table below. A blank with no plot inside the circle is counted with that bad spot.",
 )
 _DROP_BAD_SPOT_SHEETS = (
@@ -5226,7 +5256,7 @@ _SOLUTION_NAME = {
 
 def _drop_cover_summary(xml: str) -> str:
     """Remove a previous BAD Spot Summary so a second advise does not stack it."""
-    if "BAD Spot Summary" not in xml:
+    if "BAD Spot Summary" not in xml and "Executive Summary" not in xml:
         return xml
 
     def keep_row(match: re.Match) -> str:
@@ -5237,7 +5267,7 @@ def _drop_cover_summary(xml: str) -> str:
         return "" if rows and max(rows) >= _COVER_SUMMARY_ROW else match.group(0)
 
     xml = re.sub(r'<row r="(\d+)"[^>]*>.*?</row>', keep_row, xml, flags=re.S)
-    xml = re.sub(r'<mergeCell ref="([^"]+)" />', keep_merge, xml)
+    xml = re.sub(r'<mergeCell ref="([^"]+)"\s*/>', keep_merge, xml)
     count = len(re.findall(r"<mergeCell ", xml))
     return re.sub(r'<mergeCells count="\d+">', f'<mergeCells count="{count}">', xml, count=1)
 
@@ -5310,13 +5340,16 @@ def _graft_cover_summary(xml: str, idle_plans: list[dict], active_plans: list[di
         row += 1
     last = row - 1
     xml = xml.replace("</sheetData>", "".join(rows) + "</sheetData>", 1)
-    xml = re.sub(
-        r'(<mergeCells count=")(\d+)(">)',
-        lambda match: match.group(1) + str(int(match.group(2)) + len(merges)) + match.group(3),
-        xml,
-        count=1,
-    )
-    xml = xml.replace("</mergeCells>", "".join(f'<mergeCell ref="{ref}"/>' for ref in merges) + "</mergeCells>", 1)
+    existing = set(re.findall(r'<mergeCell ref="([^"]+)"', xml))
+    fresh = [ref for ref in merges if ref not in existing]
+    if fresh:
+        xml = re.sub(
+            r'(<mergeCells count=")(\d+)(">)',
+            lambda match: match.group(1) + str(int(match.group(2)) + len(fresh)) + match.group(3),
+            xml,
+            count=1,
+        )
+        xml = xml.replace("</mergeCells>", "".join(f'<mergeCell ref="{ref}"/>' for ref in fresh) + "</mergeCells>", 1)
     xml = re.sub(r'<dimension ref="A1:[A-Z]+\d+"', f'<dimension ref="A1:T{last}"', xml, count=1)
     xml = _place_cover_summary_beside_route(xml, idle_plans, active_plans)
     return xml
@@ -6018,18 +6051,45 @@ def swap_framed_maps(src: Path | None = None) -> Path:
         names = zf.namelist()
         parts = {name: zf.read(name) for name in names}
     replaced = 0
+    drawings = _sheet_drawings(parts)
     for sheet, stem in (
         ("Bad Spot RSRP", "excel_bad_spots_rsrp_spot_"),
         ("Bad Spot RSRP_Active", "excel_bad_spots_rsrp_spot_active_"),
     ):
-        pictures = _sheet_pictures(parts, sheet)
-        serial = [media for _row, col, media in pictures if col == 0][1:]
+        if sheet not in drawings:
+            print(f"  skip {sheet}: sheet not in workbook", flush=True)
+            continue
+        by_name = dict(_named_sheet_pictures(parts, sheet))
+        serial = []
+        index = 2
+        while f"Image {index}" in by_name:
+            serial.append(by_name[f"Image {index}"])
+            index += 1
         pngs = sorted(
             path for path in PLOTS_DIR.glob(stem + "*.png")
             if path.name.startswith(stem) and path.stem[len(stem):].isdigit()
         )
         if len(serial) != len(pngs):
             raise SystemExit(f"{sheet}: {len(serial)} pictures, {len(pngs)} framed maps")
+        if sheet == "Bad Spot RSRP_Active":
+            scanner = []
+            index = 1
+            if "Scanner Image 1" not in by_name and "Scanner Image 2" in by_name:
+                index = 2
+            while f"Scanner Image {index}" in by_name:
+                scanner.append(by_name[f"Scanner Image {index}"])
+                index += 1
+            idle_pngs = [
+                PLOTS_DIR / f"excel_bad_spots_rsrp_spot_{number:02d}.png"
+                for number in range(1, len(scanner) + 1)
+            ]
+            missing = [path.name for path in idle_pngs if not path.exists()]
+            if missing:
+                raise SystemExit(f"{sheet}: missing scanner maps {missing[:3]}")
+            if len(scanner) != len(idle_pngs):
+                raise SystemExit(f"{sheet}: {len(scanner)} scanner pictures, {len(idle_pngs)} idle maps")
+            serial = serial + scanner
+            pngs = pngs + idle_pngs
         for media, png in zip(serial, pngs):
             image = Image.open(png).convert("RGB")
             buf = io.BytesIO()

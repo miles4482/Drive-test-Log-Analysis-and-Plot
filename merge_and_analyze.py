@@ -846,15 +846,19 @@ def remember_seen_sectors(mode: str, samples: pd.DataFrame) -> None:
 
 
 # Azimuth and tilt are used when a sector is within about 2 to 2.5 km.
-# A 4th sector is required in the null inside 1.5 km. It also replaces a new site
-# when a host inside 3 km can aim at the bad spot. Downtilt is limited to 2°.
+# A 4th sector is used only when no nearby sector can be tilted or turned onto
+# the spot. It is hosted on the nearest site inside 3 km. Downtilt of a near
+# sector stays within 2°. An overshooter is downtilted by 1° only.
 TUNE_KM = 2.5
 FOURTH_MUST_KM = 1.5
 FOURTH_RISK_KM = 2.0
 FOURTH_SAVE_KM = 3.0
 DOWNTILT_MAX_DEG = 2.0
+OVERSHOOT_DOWNTILT_DEG = 1.0
+FIRST_LAYER = "L900"
 # A cell serving the red road from this far, and much farther than the nearest
-# site, is overshooting. It is downtilted before the nearest sector is moved.
+# site, is overshooting. A serving cell on a layer other than L900 is also an
+# overshooter. Each overshooter is downtilted by 1°.
 OVERSHOOT_KM = 4.0
 
 
@@ -915,17 +919,18 @@ def _tune_candidate(rec: dict, dist: float, bearing: float, spot_pop: float) -> 
     turn = 0.0
     old_pop = new_pop = None
     if off > 12.0:
-        turn = math.copysign(min(max(off - 8.0, 0.0), 25.0), signed)
-    if abs(turn) >= 8.0:
+        # Point the sector at the road. A miss past 12° is an azimuth change.
+        turn = math.copysign(min(off, 25.0), signed)
+    if abs(turn) >= 4.0:
         new_az = (float(rec["azimuth"]) + turn) % 360.0
         old_pop = _wedge_population(rec["lat"], rec["lon"], rec["azimuth"])
         new_pop = _wedge_population(rec["lat"], rec["lon"], new_az)
         if new_pop + 0.5 * spot_pop < old_pop * 0.90:
             turn = 0.0
             old_pop = new_pop = None
-    if off > 32.0 and abs(turn) < 8.0:
+    if off > 32.0 and abs(turn) < 4.0:
         return None
-    if not tilt_change and abs(turn) < 8.0:
+    if not tilt_change and abs(turn) < 4.0:
         return None
     return {
         "rec": rec,
@@ -1008,7 +1013,7 @@ def _tune_action(item: dict) -> dict:
     rec = item["rec"]
     azimuth = float(rec["azimuth"])
     new_az = azimuth
-    if abs(item["turn"]) >= 8.0:
+    if abs(item["turn"]) >= 4.0:
         new_az = (azimuth + item["turn"]) % 360.0
     _old_e, _old_m, new_e, new_m = _tilt_step(rec.get("etilt"), rec.get("mtilt"), item["delta"])
     if abs(item["delta"]) < 0.8:
@@ -1338,6 +1343,140 @@ def _new_site_text(
     ), actions
 
 
+def _nearest_tunes(tunes: list[dict]) -> list[dict]:
+    """Use the nearest site that can be tuned. A farther site is not added."""
+    if not tunes:
+        return []
+    first = tunes[0]["site"]
+    for item in tunes:
+        if item["site"] == first:
+            return [item]
+    return [tunes[0]]
+
+
+def _site_is_behind(spot_lat: float, spot_lon: float, near: dict, other: dict) -> bool:
+    """True when the other site sits past the nearer site, on the same side of the road."""
+    if other["dist"] <= near["dist"] + 0.05:
+        return False
+    near_bearing = _bearing_deg(spot_lat, spot_lon, near["lat"], near["lon"])
+    other_bearing = _bearing_deg(spot_lat, spot_lon, other["lat"], other["lon"])
+    return abs(_signed_deg(near_bearing, other_bearing)) <= 30.0
+
+
+def _nearest_l900(site: dict) -> tuple[float, dict] | None:
+    best = None
+    for rec in site["recs"]:
+        if str(rec.get("layer") or "") != FIRST_LAYER or rec.get("azimuth") is None:
+            continue
+        off = abs(_signed_deg(float(rec["azimuth"]), site["bearing"]))
+        if best is None or off < best[0]:
+            best = (off, rec)
+    return best
+
+
+def _nearest_turn_hit(site: dict, rec: dict, off: float) -> dict:
+    """Turn the nearest L900 onto the road. The turn is the full offset, not 25°."""
+    desired = _ground_tilt_deg(rec.get("height"), site["dist"])
+    current = 0.0 if rec.get("etilt") is None else float(rec["etilt"])
+    raw = desired - current
+    if raw > DOWNTILT_MAX_DEG:
+        delta = DOWNTILT_MAX_DEG
+    elif raw < -6.0:
+        delta = -6.0
+    else:
+        delta = raw
+    if abs(delta) < 0.8:
+        delta = 0.0
+    signed = _signed_deg(float(rec["azimuth"]), site["bearing"])
+    turn = signed if off > 12.0 else 0.0
+    return {
+        "rec": rec,
+        "dist": site["dist"],
+        "off": off,
+        "delta": delta,
+        "turn": turn,
+        "old_pop": None,
+        "new_pop": None,
+        "overshoot": raw > DOWNTILT_MAX_DEG,
+        "site": site["name"],
+    }
+
+
+def _nearest_facing_tune(sites: list[dict], tunes: list[dict], spot_pop: float) -> list[dict]:
+    """Use the nearest site when its L900 can be tilted or turned onto the road.
+
+    A sector more than 50° off is still turned onto the road, up to 90°.
+    A farther site is kept only when a nearby L900 already faces the road
+    and the nearest site is more than 50° off, or when the nearest site has
+    no L900 that can be turned.
+    """
+    del spot_pop
+    if not sites:
+        return tunes
+    nearest = sites[0]
+    if any(item["site"] == nearest["name"] for item in tunes):
+        return tunes
+    if nearest["dist"] > TUNE_KM:
+        return tunes
+    best = _nearest_l900(nearest)
+    if best is None or best[0] > 90.0:
+        return tunes
+    facing_tune = any(
+        item["dist"] <= 1.0
+        and str(item["rec"].get("layer") or "") == FIRST_LAYER
+        and item["off"] <= 12.0
+        for item in tunes
+    )
+    # A nearby sector that already faces the road is kept when the nearest
+    # site is more than 60° off, as on the LXKMN36B poor segment.
+    if best[0] > 60.0 and facing_tune:
+        return tunes
+    off, rec = best
+    return [_nearest_turn_hit(nearest, rec, off)] + tunes
+
+
+def _tune_impact(chosen: list[dict]) -> str:
+    """What the tilt or azimuth change does, and why a 4th sector is not added."""
+    bits = []
+    for item in chosen:
+        rec = item["rec"]
+        name = str(rec.get("sector") or rec.get("name") or "sector")
+        if abs(item["turn"]) >= 4.0:
+            new_az = (float(rec["azimuth"]) + item["turn"]) % 360.0
+            bits.append(
+                f"Impact: {name} turns from {float(rec['azimuth']):.0f}° to {new_az:.0f}°. "
+                f"The old bearing loses that aim and the poor segment gains the beam. "
+                f"A 4th sector is not added."
+            )
+        elif abs(item["delta"]) >= 0.8:
+            direction = "uptilt" if item["delta"] < 0 else "downtilt"
+            bits.append(
+                f"Impact: {name} keeps azimuth {float(rec['azimuth']):.0f}° and is {direction}ed "
+                f"so the beam lands on the poor segment. A 4th sector is not added."
+            )
+        else:
+            bits.append(
+                f"Impact: {name} already faces the poor segment at {float(rec['azimuth']):.0f}°. "
+                f"A 4th sector is not added. The nearest site is the one used."
+            )
+    return " ".join(bits)
+
+
+def _sync_azimuth_overrides(choice: dict) -> dict:
+    """Copy every proposed azimuth turn onto the map, including the main tune."""
+    choice = dict(choice)
+    overrides = dict(choice.get("azimuth_overrides") or {})
+    for action in choice.get("actions") or []:
+        sector = str(action.get("sector") or "").strip()
+        old_az, new_az = action.get("azimuth"), action.get("p_azimuth")
+        if not sector or sector.lower().startswith("new") or old_az is None or new_az is None:
+            continue
+        if abs(_signed_deg(float(old_az), float(new_az))) >= 0.5:
+            overrides[sector] = float(new_az)
+    choice["azimuth_overrides"] = overrides
+    return choice
+
+
 def _choose_coverage_fix(
     sites: list[dict],
     sectors: list[dict],
@@ -1349,13 +1488,12 @@ def _choose_coverage_fix(
     blanks: list[dict] | None = None,
     red_points: list[tuple[float, float]] | None = None,
 ) -> dict:
-    """Pick one final solution from the distance rules.
+    """Pick one final solution from the nearest site that can cover the spot.
 
-    A null inside 1.5 km is always a 4th L900 sector. Downtilt is limited to 2°.
-    When the spot needs more downtilt, a 4th sector within 1 km is used instead.
-    A 4th sector also replaces a new site when a host inside 3 km can aim at the
-    bad spot. A new 3-sector site is kept only when no such host exists. New-site
-    azimuths cover blank/bad road first (up to two sectors), then population.
+    Tilt or azimuth of a nearby sector is used before a 4th sector. A 4th sector
+    is hosted on the nearest site inside 3 km. A farther site, or a site behind
+    the nearest site, is not the host. A new 3-sector site is kept only when no
+    host is inside 3 km.
     """
     nearby = [site for site in sites if site["dist"] <= TUNE_KM]
     nulls = [site for site in sites if site["in_null"]]
@@ -1372,8 +1510,23 @@ def _choose_coverage_fix(
                 hit["site"] = site["name"]
                 tunes.append(hit)
     tunes.sort(key=lambda item: (
-        0 if item["rec"].get("layer") == "L900" else 1,
         item["dist"],
+        0 if item["rec"].get("layer") == "L900" else 1,
+        item["off"],
+    ))
+    tunes = _nearest_facing_tune(sites, tunes, spot_pop)
+    if nearest is not None:
+        tunes = [
+            item for item in tunes
+            if item["site"] == nearest["name"]
+            or not any(
+                site["name"] == item["site"] and _site_is_behind(target_lat, target_lon, nearest, site)
+                for site in sites
+            )
+        ]
+    tunes.sort(key=lambda item: (
+        item["dist"],
+        0 if item["rec"].get("layer") == "L900" else 1,
         item["off"],
     ))
 
@@ -1404,7 +1557,7 @@ def _choose_coverage_fix(
                 tilt_bits.append(
                     f"{name} already has the tilt for {item['dist']:.1f} km (E_tilt {_deg_text(rec.get('etilt'))}°)."
                 )
-            if abs(item["turn"]) >= 8.0:
+            if abs(item["turn"]) >= 4.0:
                 new_az = (float(rec["azimuth"]) + item["turn"]) % 360.0
                 direction = "clockwise" if item["turn"] > 0 else "counter-clockwise"
                 pop_line = ""
@@ -1431,7 +1584,7 @@ def _choose_coverage_fix(
             if abs(item["delta"]) >= 0.8:
                 _old_e, _old_m, new_e, _new_m = _tilt_step(rec.get("etilt"), rec.get("mtilt"), item["delta"])
                 parts.append(f"E_tilt {_deg_text(rec.get('etilt'))}° to {_deg_text(new_e)}°")
-            if abs(item["turn"]) >= 8.0:
+            if abs(item["turn"]) >= 4.0:
                 new_az = (float(rec["azimuth"]) + item["turn"]) % 360.0
                 parts.append(f"azimuth {float(rec['azimuth']):.0f}° to {new_az:.0f}°")
             else:
@@ -1466,96 +1619,32 @@ def _choose_coverage_fix(
             band = [site for site in sites if site["dist"] <= 1.0]
         return band[0] if band else None
 
-    if close_null is not None:
-        text = _fourth_text(close_null)
-        return pack("fourth", close_null["name"], text, steps_for(
-            _not_required(
-                f"The spot is in the null of {close_null['name']}, {close_null['dist']:.1f} km away, "
-                "inside 1.5 km. A 4th sector is required here, so the existing tilts stay."
-            ),
-            _not_required(
-                "Turning an existing azimuth would move that beam off the customers it already serves. "
-                f"Population on the spot is {_people(spot_pop)}."
-            ),
-            "Final. " + text,
-            _not_required("The 4th sector is inside 1.5 km, so a new site is not required."),
-        ), fourth_draw(close_null), [_fourth_action(close_null)])
-
-    few_sites = len(nearby) <= 2
-    if nearby and few_sites and usable_null is not None and usable_null["dist"] <= FOURTH_RISK_KM:
-        # One or two sites, and the spot is in their null inside 2 km.
-        if not tunes or tunes[0]["off"] > 25.0:
-            text = _fourth_text(usable_null)
-            return pack("fourth", usable_null["name"], text, steps_for(
-                _not_required(
-                    f"Only {len(nearby)} site(s) are inside 2.5 km. "
-                    "A tilt change on those few sectors would have to cover the null as well as their own roads."
-                ),
-                _not_required(
-                    f"Only {len(nearby)} site(s) are nearby, so a 4th sector is used instead of turning their only beams. "
-                    f"Population on the spot is {_people(spot_pop)}."
-                ),
-                "Final. " + text,
-                _not_required(f"The 4th sector is {usable_null['dist']:.1f} km away, inside 2 km."),
-            ), fourth_draw(usable_null), [_fourth_action(usable_null)])
-
     if tunes:
-        chosen = []
-        seen = set()
-        for item in tunes:
-            if item["site"] in seen:
-                continue
-            chosen.append(item)
-            seen.add(item["site"])
-            if len(chosen) == 2:
-                break
-        # Several sites do not force a tune. Use it when a sector already faces the spot.
-        # Otherwise a 4th sector inside 2 km is the better fill for a null.
-        if any(item.get("overshoot") for item in chosen):
-            host = near_fourth_host()
-            if host is not None:
-                return fourth_pack(
-                    host, "downtilt",
-                    "The spot needs more than 2° of downtilt. That would shrink the existing coverage, "
-                    f"so the tilts stay and a 4th sector within 1 km is used. Population on the spot is {_people(spot_pop)}.",
-                    "An azimuth turn is not used. The 4th sector carries the new beam.",
-                    f"The 4th sector is on {host['name']}, {host['dist']:.1f} km away, so a new site is not required.",
-                )
-        faces = chosen[0]["off"] <= 32.0
-        if not faces and usable_null is not None and not few_sites:
-            text = _fourth_text(usable_null)
-            return pack("fourth", usable_null["name"], text, steps_for(
-                _not_required(
-                    f"{len(nearby)} sites are inside 2.5 km, but none faces the spot. "
-                    "Tilting them would not put the beam on it."
-                ),
-                _not_required(
-                    "An azimuth turn was not the better change. "
-                    f"A 4th sector at {usable_null['name']} fills the null without moving the busier beams. "
-                    f"Population on the spot is {_people(spot_pop)}."
-                ),
-                "Final. " + text,
-                _not_required(f"The 4th sector is {usable_null['dist']:.1f} km away, inside 2 km."),
-            ), fourth_draw(usable_null), [_fourth_action(usable_null)])
+        chosen = _nearest_tunes(tunes)
         tilt, azimuth, site, final = tune_lines(chosen)
+        impact = _tune_impact(chosen)
+        if impact:
+            final = f"{final} {impact}"
         return pack("tune", site, final, steps_for(
             "Final. " + tilt,
             "Final. " + azimuth,
             _not_required(
-                "The spot is inside 2.5 km of a sector that can be tuned, and it is not in a null inside 1.5 km. "
-                "A 4th sector is not added on top of that beam."
+                "A nearby sector can be tilted or turned onto this spot. "
+                "A 4th sector is not added."
             ),
             _not_required("Azimuth and tilt cover this spot, so a new site is not required."),
         ), None, [_tune_action(item) for item in chosen])
 
+    # No nearby sector can be tuned. The 4th sector goes on the nearest site,
+    # not on a farther site and not on a site behind that nearest site.
     saver = next((site for site in sites if site["dist"] <= FOURTH_SAVE_KM), None)
     if saver is not None:
         return fourth_pack(
             saver, "save",
             f"The nearest site is {saver['name']} at {saver['dist']:.1f} km. "
-            "Azimuth and tilt of the existing sectors are not used for this spot. "
-            "A 4th sector aimed at the bad spot is used instead of a new site.",
-            f"Population on the spot is {_people(spot_pop)}. The new sector takes the bearing, so existing azimuths stay.",
+            "No sector of that site can be tilted or turned onto the red road. "
+            "A 4th sector on this nearest site is used.",
+            f"Population on the spot is {_people(spot_pop)}. The new sector takes the bearing on the nearest site.",
             f"{saver['name']} is inside 3 km, so a new 3-sector site is not added.",
         )
 
@@ -1640,8 +1729,8 @@ def _served_slots(bins: list[dict]) -> list[dict]:
     return rows
 
 
-def _downtilt_moves(cell: dict) -> bool:
-    _old_e, _old_m, new_e, new_m = _tilt_step(cell.get("etilt"), cell.get("mtilt"), DOWNTILT_MAX_DEG)
+def _downtilt_moves(cell: dict, delta: float = DOWNTILT_MAX_DEG) -> bool:
+    _old_e, _old_m, new_e, new_m = _tilt_step(cell.get("etilt"), cell.get("mtilt"), delta)
     old_e, old_m = cell.get("etilt"), cell.get("mtilt")
     e_moves = old_e is not None and new_e is not None and abs(new_e - old_e) >= 0.4
     m_moves = old_m is not None and new_m is not None and abs(new_m - old_m) >= 0.4
@@ -1651,11 +1740,17 @@ def _downtilt_moves(cell: dict) -> bool:
 def _overshoot_sentence(row: dict) -> str:
     cell = row["cell"]
     name = f"{cell.get('sector')} {cell.get('layer')}".strip()
-    old_e, old_m, new_e, new_m = _tilt_step(cell.get("etilt"), cell.get("mtilt"), DOWNTILT_MAX_DEG)
+    old_e, old_m, new_e, new_m = _tilt_step(cell.get("etilt"), cell.get("mtilt"), OVERSHOOT_DOWNTILT_DEG)
     dist_m = row["dist"] * 1000.0
+    layer = str(cell.get("layer") or "")
+    why = (
+        f"It is serving from {layer}, which is not the first layer, so this is overshoot."
+        if layer and layer != FIRST_LAYER
+        else "That is overshoot."
+    )
     return (
-        f"{name} serves this road from {dist_m:,.0f} m. That is overshoot, so the beam is "
-        f"pulled back: {_tilt_bit('E_tilt', old_e, new_e)}. {_tilt_bit('M_tilt', old_m, new_m)}. "
+        f"{name} serves this road from {dist_m:,.0f} m. {why} The beam is "
+        f"pulled back by 1°: {_tilt_bit('E_tilt', old_e, new_e)}. {_tilt_bit('M_tilt', old_m, new_m)}. "
         f"Azimuth stays {float(cell['azimuth']):.0f}°."
     )
 
@@ -1666,7 +1761,7 @@ def _overshoot_item(row: dict) -> dict:
         "rec": cell,
         "dist": row["dist"],
         "off": row["off"],
-        "delta": DOWNTILT_MAX_DEG,
+        "delta": OVERSHOOT_DOWNTILT_DEG,
         "turn": 0.0,
         "old_pop": None,
         "new_pop": None,
@@ -1700,24 +1795,32 @@ def _local_companion(sites: list[dict], spot_pop: float) -> list[dict]:
     return []
 
 
-def _overshoot_rows(slots: list[dict], sites: list[dict]) -> list[dict]:
-    """Far servers on every red piece inside the circle, not only the longest run.
+def _higher_layer(row: dict) -> bool:
+    """True when the serving cell is not on the first layer, L900."""
+    layer = str(row["cell"].get("layer") or "")
+    return bool(layer) and layer != FIRST_LAYER
 
-    A short red sample is included with the longer one. The 50 m piece served
-    by BOSBG03A is the case this covers. Later report builds must keep passing
-    every red bin in the circle into this check.
+
+def _overshoot_rows(slots: list[dict], sites: list[dict]) -> list[dict]:
+    """Overshooting servers on every red piece inside the circle.
+
+    A server is an overshooter when it is far from the road, or when it serves
+    from a layer other than L900. Every red bin in the circle is checked.
     """
     nearest_km = sites[0]["dist"] if sites else 99.0
-    if nearest_km > FOURTH_SAVE_KM:
-        return []
     limit = max(OVERSHOOT_KM, nearest_km * 2.5)
-    return [row for row in slots if row["dist"] >= limit and _downtilt_moves(row["cell"])]
+    rows = []
+    for row in slots:
+        far = nearest_km <= FOURTH_SAVE_KM and row["dist"] >= limit
+        if (far or _higher_layer(row)) and _downtilt_moves(row["cell"], OVERSHOOT_DOWNTILT_DEG):
+            rows.append(row)
+    return rows
 
 
 def _overshoot_mark(row: dict) -> str:
     """The tilt change written on that cell's dashed line."""
     cell = row["cell"]
-    old_e, _old_m, new_e, _new_m = _tilt_step(cell.get("etilt"), cell.get("mtilt"), DOWNTILT_MAX_DEG)
+    old_e, _old_m, new_e, _new_m = _tilt_step(cell.get("etilt"), cell.get("mtilt"), OVERSHOOT_DOWNTILT_DEG)
     return _tilt_bit("E_tilt", old_e, new_e)
 
 
@@ -1740,8 +1843,8 @@ def _on_planned_piece(row: dict, choice: dict) -> bool:
 
 
 def _idle_l2600(row: dict, mode: str) -> bool:
-    """Idle keeps L2600 as the priority layer, so a far L2600 cell is not downtilted."""
-    return mode == "Idle" and str(row["cell"].get("layer") or "") == "L2600"
+    """A higher-layer server is an overshooter and is downtilted by 1°."""
+    return False
 
 
 def _spared_sentence(row: dict, mode: str) -> str:
@@ -1766,100 +1869,46 @@ def _prefer_overshoot(
     spot_pop: float,
     mode: str = "",
 ) -> dict:
-    """Downtilt a far serving cell, except where a new sector already covers that piece.
+    """Downtilt each overshooting server by 1°, and keep the nearest-site plan.
 
-    Every red bin is still checked. A far cell is left in place when the 4th sector
-    or the new site is aimed at the same piece, and when the cell is L2600 in idle.
-    A far cell on a different red piece is still downtilted.
+    A far server and a server on a layer other than L900 are both overshooters.
+    The downtilt is added to the tilt or azimuth already chosen. It does not
+    replace a nearest-site solution with a farther site.
     """
     far = _overshoot_rows(slots, sites)
+    choice = dict(choice)
+    choice["actions"] = list(choice.get("actions") or [])
+    choice["azimuth_overrides"] = dict(choice.get("azimuth_overrides") or {})
     if not far:
-        choice = dict(choice)
         choice["overshoot_marks"] = {}
         choice["spared"] = []
         return choice
-    kept = [row for row in far if not _on_planned_piece(row, choice) and not _idle_l2600(row, mode)]
-    kept_ids = {id(row) for row in kept}
-    spared = [row for row in far if id(row) not in kept_ids]
-    spared_lines = [_spared_sentence(row, mode) for row in spared]
     marks = {
         (row["cell"].get("sector"), row["cell"].get("layer")): _overshoot_mark(row)
-        for row in kept
+        for row in far
     }
-    if choice.get("kind") in ("fourth", "new"):
-        choice = dict(choice)
-        sentences = [_overshoot_sentence(row) for row in kept] + spared_lines
-        if sentences:
-            choice["final"] = f"{choice['final']} {' '.join(sentences)}"
-        if kept:
-            choice["actions"] = list(choice.get("actions") or []) + [
-                _tune_action(_overshoot_item(row)) for row in kept
-            ]
-            if choice.get("steps"):
-                choice["steps"][0]["proposal"] = " ".join(_overshoot_sentence(row) for row in kept)
-        choice["overshoot_marks"] = marks
-        choice["spared"] = spared
-        return choice
-    if not kept:
-        # The nearest-site plan stays. The far L2600 cell is reported and not moved.
-        choice = dict(choice)
-        if spared_lines:
-            choice["final"] = f"{choice['final']} {' '.join(spared_lines)}"
-        choice["overshoot_marks"] = {}
-        choice["spared"] = spared
-        return choice
-    sentences = [_overshoot_sentence(row) for row in kept]
-    extra_actions = [_tune_action(_overshoot_item(row)) for row in kept]
-    companions = _local_companion(sites, spot_pop)
-    bits = list(sentences)
-    actions = list(extra_actions)
-    if companions:
-        _tilt, _azimuth, _site, companion_final = _companion_final(companions)
-        bits.append(companion_final)
-        actions.extend(_tune_action(item) for item in companions)
-    else:
-        near = sites[0]["name"] if sites else "The nearest sector"
-        nearest_km = sites[0]["dist"] if sites else 99.0
-        bits.append(f"{near} at {nearest_km:.1f} km is not moved. The bad samples come from the overshooting cell.")
-    bits.extend(spared_lines)
-    final = " ".join(bits)
-    names = []
-    for item in [_overshoot_item(row) for row in kept] + companions:
-        if item["site"] not in names:
-            names.append(item["site"])
-    steps = [
-        {"step": "1", "action": "E-tilt / M-tilt", "proposal": "Final. " + final},
-        {
-            "step": "2",
-            "action": "Azimuth",
-            "proposal": _not_required(
-                "The overshooting cell keeps its azimuth. Downtilt is what pulls the beam back."
-            ),
-        },
-        {
-            "step": "3",
-            "action": "4th sector, L900",
-            "proposal": _not_required(
-                "A 4th sector is not added on the nearest site. The far cell is downtilted first."
-            ),
-        },
-        {
-            "step": "4",
-            "action": "New 3-sector site",
-            "proposal": _not_required("The overshoot is restricted, so a new site is not added for this reason."),
-        },
-    ]
-    return {
-        "kind": "tune",
-        "site": ", ".join(names),
-        "final": final,
-        "steps": steps,
-        "draw": choice.get("draw"),
-        "actions": actions,
-        "azimuth_overrides": dict(choice.get("azimuth_overrides") or {}),
-        "overshoot_marks": marks,
-        "spared": spared,
+    sentences = [_overshoot_sentence(row) for row in far]
+    used = {
+        (str(action.get("sector") or ""), str(action.get("cell") or ""))
+        for action in choice["actions"]
     }
+    for row in far:
+        action = _tune_action(_overshoot_item(row))
+        action["action"] = "Downtilt overshooter 1°"
+        key = (str(action.get("sector") or ""), str(action.get("cell") or ""))
+        if key in used:
+            continue
+        choice["actions"].append(action)
+        used.add(key)
+    choice["final"] = f"{choice.get('final') or ''} {' '.join(sentences)}".strip()
+    if choice.get("steps"):
+        tilt = choice["steps"][0].get("proposal") or ""
+        extra = " ".join(sentences)
+        if extra not in tilt:
+            choice["steps"][0]["proposal"] = f"{tilt} {extra}".strip()
+    choice["overshoot_marks"] = marks
+    choice["spared"] = []
+    return choice
 
 
 def _host_site(choice: dict, sites: list[dict]) -> dict | None:
@@ -2428,10 +2477,26 @@ def _run_is_reached(run_lat: float, run_lon: float, choice: dict, sites: list[di
     return False
 
 
-def _aim_short_run(choice: dict, run_lat: float, run_lon: float, length_m: float) -> str | None:
-    """Turn and uptilt the best L900 inside 3.3 km, or add a 4th sector, for one uncovered run."""
+def _aim_short_run(
+    choice: dict,
+    run_lat: float,
+    run_lon: float,
+    length_m: float,
+    host_sites: list[dict] | None = None,
+) -> str | None:
+    """Turn and uptilt the best L900 inside 3.3 km, or add a 4th sector, for one uncovered run.
+
+    The nearest site of the bad spot is tried before a farther site.
+    """
     sites = _sites_around(_sectors_near(run_lat, run_lon, 8.5), run_lat, run_lon)
     sites = [site for site in sites if site["dist"] <= 3.3]
+    host_name = ""
+    if host_sites:
+        host = dict(host_sites[0])
+        host["dist"] = float(_equirect_km(host["lat"], host["lon"], run_lat, run_lon))
+        host["bearing"] = _bearing_deg(host["lat"], host["lon"], run_lat, run_lon)
+        host_name = host["name"]
+        sites = [host] + [site for site in sites if site["name"] != host["name"]]
     used = set(choice.get("azimuth_overrides") or {})
     for action in choice.get("actions") or []:
         sector = str(action.get("sector") or "").strip()
@@ -2451,13 +2516,15 @@ def _aim_short_run(choice: dict, run_lat: float, run_lon: float, length_m: float
             if not sector or sector in used:
                 continue
             off = abs(_signed_deg(float(rec["azimuth"]), site["bearing"]))
-            if off > 35.0:
+            limit = 90.0 if site["name"] == host_name else 35.0
+            if off > limit:
                 continue
-            ranked.append((site["dist"], off, site, rec))
-    ranked.sort(key=lambda item: (item[0], item[1]))
-    for _dist, off, site, rec in ranked:
+            ranked.append((0 if site["name"] == host_name else 1, site["dist"], off, site, rec))
+    ranked.sort(key=lambda item: (item[0], item[1], item[2]))
+    for _host_rank, _dist, off, site, rec in ranked:
         signed = _signed_deg(float(rec["azimuth"]), site["bearing"])
-        turn = math.copysign(min(off, 25.0), signed) if off > 12.0 else 0.0
+        cap = off if site["name"] == host_name else 25.0
+        turn = math.copysign(min(off, cap), signed) if off > 12.0 else 0.0
         new_az = (float(rec["azimuth"]) + turn) % 360.0
         if any(_azimuth_gap(new_az, azimuth) < NEW_SITE_MIN_GAP_DEG for azimuth in planned_on.get(site["name"], [])):
             continue
@@ -2570,7 +2637,7 @@ def _cover_short_runs(
     for length, lat, lon in pending:
         if len(sentences) >= 2:
             break
-        fix = _aim_short_run(choice, lat, lon, length)
+        fix = _aim_short_run(choice, lat, lon, length, sites)
         if fix:
             sentences.append(fix)
     if not sentences:
@@ -2611,7 +2678,7 @@ def _cover_offbeam_pocket(
         ) if beams else False
         if still_served:
             continue
-        fix = _pocket_beam(choice, pocket, spot_pop)
+        fix = _pocket_beam(choice, pocket, spot_pop, sites)
         if fix is None:
             continue
         sentences.append(fix)
@@ -2637,11 +2704,24 @@ def _uptilt_delta(rec: dict, dist_km: float) -> float:
     return max(raw, -6.0)
 
 
-def _pocket_beam(choice: dict, pocket: dict, spot_pop: float) -> str | None:
-    """One extra sector, or one turn, aimed at the uncovered pocket. None when no host is inside 3 km."""
+def _pocket_beam(
+    choice: dict,
+    pocket: dict,
+    spot_pop: float,
+    host_sites: list[dict] | None = None,
+) -> str | None:
+    """One extra sector, or one turn, aimed at the uncovered pocket. None when no host is inside 3 km.
+
+    The nearest site of the bad spot is tried before a site that is only near the pocket.
+    """
     del spot_pop
     near = _sites_around(_sectors_near(pocket["lat"], pocket["lon"], 8.5), pocket["lat"], pocket["lon"])
     near = [site for site in near if site["dist"] <= FOURTH_SAVE_KM]
+    if host_sites:
+        host = dict(host_sites[0])
+        host["dist"] = float(_equirect_km(host["lat"], host["lon"], pocket["lat"], pocket["lon"]))
+        host["bearing"] = _bearing_deg(host["lat"], host["lon"], pocket["lat"], pocket["lon"])
+        near = [host] + [site for site in near if site["name"] != host["name"]]
     if not near:
         return None
     taken: dict[str, list[float]] = {}
@@ -2653,10 +2733,38 @@ def _pocket_beam(choice: dict, pocket: dict, spot_pop: float) -> str | None:
             continue
         taken.setdefault(str(action.get("site") or ""), []).append(float(action["p_azimuth"]))
 
+    host_name = host_sites[0]["name"] if host_sites else ""
+    used_now = {
+        str(action.get("sector") or "").strip()
+        for action in choice.get("actions") or []
+        if action.get("sector")
+    }
+    host_can_turn = False
+    if host_name:
+        host_site = next((site for site in near if site["name"] == host_name), None)
+        if host_site is not None:
+            for rec in host_site["recs"]:
+                if str(rec.get("layer") or "") != "L900" or rec.get("azimuth") is None:
+                    continue
+                if str(rec.get("sector") or "").strip() in used_now:
+                    continue
+                off = abs(_signed_deg(float(rec["azimuth"]), host_site["bearing"]))
+                if off <= 90.0:
+                    host_can_turn = True
+                    break
+    used_sectors = {
+        str(action.get("sector") or "").strip()
+        for action in choice.get("actions") or []
+        if action.get("sector")
+    }
     facing = None
     for site in near:
+        if host_can_turn and site["name"] != host_name:
+            continue
         for rec in site["recs"]:
             if rec.get("azimuth") is None or not rec.get("sector"):
+                continue
+            if str(rec.get("sector") or "").strip() in used_sectors:
                 continue
             off = abs(_signed_deg(float(rec["azimuth"]), site["bearing"]))
             if off > 12.0:
@@ -2694,24 +2802,26 @@ def _pocket_beam(choice: dict, pocket: dict, spot_pop: float) -> str | None:
 
     turn = None
     for site in near:
-        if site["dist"] > TUNE_KM:
+        if site["dist"] > TUNE_KM and site["name"] != host_name:
             continue
         for rec in site["recs"]:
             if rec.get("azimuth") is None or rec.get("layer") not in ("L900", "L1800"):
                 continue
             sector = str(rec.get("sector") or "").strip()
-            if not sector or sector in choice.get("azimuth_overrides", {}):
+            if not sector or sector in choice.get("azimuth_overrides", {}) or sector in used_sectors:
                 continue
             off = abs(_signed_deg(float(rec["azimuth"]), site["bearing"]))
-            if not 12.0 < off <= 32.0:
+            limit = 90.0 if site["name"] == host_name else 32.0
+            if not 12.0 < off <= limit:
                 continue
-            score = (0 if rec.get("layer") == "L900" else 1, site["dist"], off)
+            score = (0 if site["name"] == host_name else 1, 0 if rec.get("layer") == "L900" else 1, site["dist"], off)
             if turn is None or score < turn[0]:
                 turn = (score, site, rec, off)
     if turn is not None:
         _score, site, rec, off = turn
         signed = _signed_deg(float(rec["azimuth"]), site["bearing"])
-        delta = math.copysign(min(off, 25.0), signed)
+        cap = off if site["name"] == host_name else 25.0
+        delta = math.copysign(min(off, cap), signed)
         new_az = (float(rec["azimuth"]) + delta) % 360.0
         up = _uptilt_delta(rec, site["dist"])
         item = {
@@ -2897,6 +3007,39 @@ def bad_spot_advice(samples: pd.DataFrame, column: str, spot: pd.Series, mode: s
             )
             line += f" Left in place: {left}."
         finding_lines.append(line)
+    if sites and choice.get("kind") == "tune":
+        nearest = sites[0]
+        best = _nearest_l900(nearest)
+        used_sites = {str(action.get("site") or "") for action in choice.get("actions") or []}
+        if best is not None and nearest["name"] not in used_sites and best[0] <= 12.0:
+            off, rec = best
+            action = _tune_action(_nearest_turn_hit(nearest, rec, off))
+            action["action"] = "Nearest site"
+            choice = dict(choice)
+            choice["actions"] = [action] + list(choice.get("actions") or [])
+    choice = dict(choice)
+    collapsed = []
+    by_cell = {}
+    for action in choice.get("actions") or []:
+        key = str(action.get("cell") or action.get("sector") or "")
+        if key and key in by_cell:
+            kept = by_cell[key]
+            # The first action aims at the poor segment. A later blank turn
+            # does not replace that azimuth.
+            for field in ("p_et", "p_mt", "p_height"):
+                if action.get(field) is not None:
+                    kept[field] = action[field]
+            if kept.get("p_azimuth") == kept.get("azimuth") and action.get("p_azimuth") is not None:
+                kept["p_azimuth"] = action["p_azimuth"]
+            if action.get("action") and action.get("action") != kept.get("action"):
+                kept["action"] = action["action"]
+            continue
+        kept = dict(action)
+        if key:
+            by_cell[key] = kept
+        collapsed.append(kept)
+    choice["actions"] = collapsed
+    choice = _sync_azimuth_overrides(choice)
     final = choice["final"]
     if blank_m >= 80:
         final = f"{final} This covers the red road and the {blank_m:,.0f} m blank."
@@ -2938,10 +3081,28 @@ def bad_spot_advice(samples: pd.DataFrame, column: str, spot: pd.Series, mode: s
 def _server_comment(layer: str, dist_km: float, off_deg: float) -> str:
     """Why this serving cell is weak on the red samples."""
     reach = _layer_reach_km(layer or "")
+    if layer and layer != FIRST_LAYER:
+        if off_deg >= 90:
+            return (
+                f"It is serving from {layer}, not the first layer, so this is overshoot. "
+                "The sample is behind the sector, so only a back lobe reaches it."
+            )
+        if off_deg >= 35:
+            return (
+                f"It is serving from {layer}, not the first layer, so this is overshoot. "
+                "The sample is outside the main beam."
+            )
     if off_deg >= 90:
         return "The sample is behind the sector, so only a back lobe reaches it."
     if off_deg >= 35:
         return "The sample is outside the main beam."
+    if layer and layer != FIRST_LAYER:
+        if dist_km > reach:
+            return (
+                f"It is serving from {layer}, not the first layer, and it is past the "
+                f"{reach:.1f} km {layer} reach, so this is overshoot."
+            )
+        return f"It is serving from {layer}, not the first layer, so this is overshoot."
     if dist_km > reach:
         return f"It is past the {reach:.1f} km {layer} reach, so this is overshoot."
     if off_deg <= 12:
@@ -3026,7 +3187,9 @@ def _spot_sections(
             + f" {near_bit}"
         )
         cause += "\n2. The road sits off the existing beams, so the samples are side-lobe or overshoot energy."
-        cause += "\n3. Tilt cannot rotate the beam onto the road. A 4th L900 sector on the host inside 3 km covers the hole."
+        cause += "\n3. No nearby sector can be tilted or turned onto the road. A 4th L900 sector on the nearest site covers the hole."
+        if choice.get("overshoot_marks"):
+            cause += " An overshooting server is downtilted by 1° only."
     elif kind == "ep":
         cause = (
             f"1. {near_bit} That sector already faces the red road, within 12°, but it is missing from the log while a sibling sector is on air."
@@ -3039,12 +3202,22 @@ def _spot_sections(
         )
         cause += "\n2. The existing sector is close enough to retune, and the miss is horizontal."
         cause += "\n3. The azimuth turn below brings the beam onto the red road. Downtilt stays within 2°."
+        if choice.get("overshoot_marks"):
+            cause += " An overshooting server is downtilted by 1° only."
+    elif kind == "tune":
+        cause = (
+            f"1. The poor segment is {poor_m:.0f} m. {near_bit}"
+        )
+        cause += "\n2. A nearby sector can be tilted or turned onto the red road. A 4th sector is not added."
+        cause += "\n3. The suggestion states the impact of that tilt or azimuth change."
+        if choice.get("overshoot_marks"):
+            cause += " An overshooting server is downtilted by 1° only."
     else:
         cause = (
             f"1. The poor segment is {poor_m:.0f} m. {near_bit}"
         )
-        cause += "\n2. A far cell is overshooting the red samples. The azimuth already faces the road."
-        cause += "\n3. Downtilt is limited to 2°. The beam is pulled back. The azimuth stays as it is."
+        cause += "\n2. A serving cell is overshooting the red samples. A server on a layer other than L900 is an overshooter."
+        cause += "\n3. The overshooter is downtilted by 1° only. The azimuth stays as it is."
     return {
         "serving": "\n".join(serving_lines),
         "geography": "\n".join(geo),

@@ -482,7 +482,7 @@ def _build_sheet(summary: list[dict], calls: list[dict]) -> None:
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.sheet_properties.tabColor = NAVY
     ws.oddHeader.left.text = "Bogura drive test  ·  CST Analysis  ·  Excel v2.43"
-    ws.freeze_panes = "A2"
+    ws.freeze_panes = None
 
     row = 1
     _merge_write(

@@ -32,12 +32,12 @@ IDLE_NOTES = OUTPUT / "idle_vs_active_notes.json"
 PLOTS = OUTPUT / "plots"
 DESCRIPTIONS = OUTPUT / "bad_spot_descriptions.json"
 ROUTE_PLOT = PLOTS / "excel_cover_active_route.png"
-SUMMARY_VERSION = "2.51"
+SUMMARY_VERSION = "2.52"
 _TOC_SLIDE = None  # set during build(); footers link back here
 INTRO_RSRP_MAP = PLOTS / "ppt_intro_active_rsrp.png"
 DEST = OUTPUT / f"Bogura_DriveTest_Summary_v{SUMMARY_VERSION}.pptx"
 LATEST_PPT = OUTPUT / "Bogura_DriveTest_Summary.pptx"
-EXCEL_VERSION = "2.51"
+EXCEL_VERSION = "2.52"
 # Drop/Fail right panel — When / Solution / Key L3 only (full Root lives under map).
 # Never ellipsis-truncate Solution/Root; add a 3rd full-text slide per call when needed.
 DROP_PANEL_LEFT = 7.75
@@ -630,14 +630,14 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
     # Short Wikipedia summary (Bogura District) — not from the drive-test log.
     _text(slide, Inches(0.28), Inches(0.68), Inches(left_w), Inches(0.30), "About the region", 18, NAVY, True)
     _text(
-        slide, Inches(0.28), Inches(0.98), Inches(left_w), Inches(0.58),
+        slide, Inches(0.28), Inches(0.98), Inches(left_w), Inches(0.86),
         "Bogura District (formerly Bogra), northern Bangladesh (Rajshahi Division): "
         "~2,899 km², 3.73 M people (2022). Industrial hub on the Karatoya; "
         "district since 1821 (Bogura spelling 2018).",
         15, INK,
     )
 
-    _text(slide, Inches(0.28), Inches(1.64), Inches(left_w), Inches(0.30), "Drive test details", 18, NAVY, True)
+    _text(slide, Inches(0.28), Inches(1.90), Inches(left_w), Inches(0.30), "Drive test details", 18, NAVY, True)
     details = [
         ("Operator", str(stats["operator"])),
         ("Campaign", str(stats["campaign"])),
@@ -655,7 +655,7 @@ def _intro(prs: Presentation, page: int, pages: int, stats: dict) -> None:
         ("Time on route", f"{stats['hours']:,.1f} h"),
     ]
     for index, (label, value) in enumerate(details):
-        _stat(slide, 0.28, 1.96 + index * 0.335, left_w, label, value, label_size=15, value_size=16)
+        _stat(slide, 0.28, 2.22 + index * 0.30, left_w, label, value, label_size=15, value_size=16)
 
     summary_top = 4.70
     _text(slide, Inches(0.28), Inches(summary_top), Inches(left_w), Inches(0.28), "Active RSRP summary", 17, NAVY, True)
@@ -821,12 +821,18 @@ def _report(prs: Presentation, page: int, pages: int) -> None:
         ty += 0.24
 
     _text(slide, Inches(8.55), Inches(table_top), Inches(4.5), Inches(0.24), "Active Mode Bad Spot summary", 13, NAVY, True)
+    active_rows = [item for item in json.loads(DESCRIPTIONS.read_text()) if item.get("mode") == "Active"]
+    tune_n = sum(1 for item in active_rows if item.get("kind") == "tune")
+    fourth_n = sum(1 for item in active_rows if item.get("kind") == "fourth")
+    new_n = sum(1 for item in active_rows if item.get("kind") == "new")
+    ep_n = sum(1 for item in active_rows if item.get("kind") == "ep")
     _text(
         slide, Inches(8.55), Inches(table_top + 0.28), Inches(4.5), Inches(2.20),
-        "97 Active bad spots.\n"
-        "• 42 tilt / azimuth tune (existing sectors face the hole).\n"
-        "• 43 new 4th L900 sector on a host within ~3 km.\n"
-        "• 12 new 3-sector L900 sites where no host can cover.",
+        f"{len(active_rows)} Active bad spots.\n"
+        f"• {tune_n} tilt / azimuth tune on the nearest site that can cover the poor segment.\n"
+        f"• {fourth_n} new 4th L900 sector, only where no nearby sector can be tilted or turned.\n"
+        f"• {new_n} new 3-sector L900 sites where no host is inside 3 km."
+        + (f"\n• {ep_n} on-site EP check." if ep_n else ""),
         13, INK,
     )
     _footer(slide, page, pages)
@@ -1151,7 +1157,23 @@ def _block_heights(blocks: tuple, panel_w: float, size: int) -> list[float]:
     return heights
 
 
-def _example(prs: Presentation, group: dict, item: dict, record: dict[str, str], ordinal: int, page: int, pages: int) -> None:
+def _example_blocks(group: dict, item: dict, record: dict[str, str]) -> tuple:
+    sections = _description(group["mode"], item["n"])
+    return (
+        ("Serving Cells details", sections.get("serving") or record.get("E", "")),
+        ("Bad Spot Details", sections.get("geography") or ""),
+        ("Root Cause Analysis", sections.get("rca") or ""),
+        ("Suggestions", sections.get("suggestions") or _whole_degrees(record.get("H", ""))),
+    )
+
+
+def _example_needs_continuation(group: dict, item: dict, record: dict[str, str]) -> bool:
+    blocks = _example_blocks(group, item, record)
+    heights = _block_heights(blocks, 5.95, 8)
+    return sum(heights) > (7.05 - 0.90)
+
+
+def _example(prs: Presentation, group: dict, item: dict, record: dict[str, str], ordinal: int, page: int, pages: int) -> int:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     color = SOLUTION_COLOR[group["solution"]]
     total = len(group["items"])
@@ -1183,9 +1205,11 @@ def _example(prs: Presentation, group: dict, item: dict, record: dict[str, str],
     table_h = 0.26 * 2 + row_h * max(1, min(4, change_count or 1))
     max_w = 6.55
     note = _idle_note(item["n"]) if group["mode"] == "Active" else None
+    # Reserve the idle note even when the idle picture is not in this deck.
+    # Otherwise the change table is drawn on top of the note.
+    note_h = 0.95 if note else 0.0
     if idle_aspect:
         # Side by side, the same width and the same geographic window.
-        note_h = 0.95 if note else 0.0
         spare = 6.18 - table_h - note_h - 0.12
         gap = 0.08
         width = (max_w - gap) / 2.0
@@ -1203,8 +1227,7 @@ def _example(prs: Presentation, group: dict, item: dict, record: dict[str, str],
             idle_h *= fitted
     else:
         idle_h = 0.0
-        note_h = 0.0
-        max_h = min(4.70, 6.85 - 0.74 - table_h)
+        max_h = min(4.70, 6.85 - 0.74 - table_h - note_h)
         width = max_w
         height = width / aspect
         if height > max_h:
@@ -1235,28 +1258,51 @@ def _example(prs: Presentation, group: dict, item: dict, record: dict[str, str],
         slide, Inches(panel), Inches(0.62), Inches(panel_w), Inches(0.26),
         f"Proposed Solutions : {SOLUTION_LABEL[group['solution']]}", 13, color, True,
     )
-    sections = _description(group["mode"], item["n"])
-    blocks = (
-        ("Serving Cells details", sections.get("serving") or record.get("E", "")),
-        ("Bad Spot Details", sections.get("geography") or ""),
-        ("Root Cause Analysis", sections.get("rca") or ""),
-        ("Suggestions", sections.get("suggestions") or _whole_degrees(record.get("H", ""))),
-    )
+    blocks = _example_blocks(group, item, record)
     # Long serving lists wrap inside the panel. Pick the largest body size that
     # still keeps all four blocks above the footer, so the slide shows the same
-    # text as the Excel sheet.
+    # text as the Excel sheet. If the full suggestion still does not fit, it
+    # continues on the next slide instead of being cut off.
     available = 7.05 - 0.90
     size = 10
     heights = _block_heights(blocks, panel_w, size)
     while size > 8 and sum(heights) > available:
         size -= 1
         heights = _block_heights(blocks, panel_w, size)
+    overflow = sum(heights) > available
+    shown = blocks[:3] if overflow else blocks
+    shown_heights = _block_heights(shown, panel_w, size if not overflow else 9)
+    if overflow:
+        size = 9
+        while size > 8 and sum(shown_heights) > available:
+            size -= 1
+            shown_heights = _block_heights(shown, panel_w, size)
     top = 0.90
-    for (label, value), height in zip(blocks, heights):
+    for (label, value), height in zip(shown, shown_heights):
         _text(slide, Inches(panel), Inches(top), Inches(panel_w), Inches(0.20), label, 11, color, True)
-        _text(slide, Inches(panel), Inches(top + 0.20), Inches(panel_w), Inches(height - 0.20), value, size, INK)
+        _text(slide, Inches(panel), Inches(top + 0.20), Inches(panel_w), Inches(max(0.3, height - 0.20)), value, size, INK)
         top += height
+    if overflow:
+        _text(
+            slide, Inches(panel), Inches(6.55), Inches(panel_w), Inches(0.28),
+            "The full suggestion is on the next slide.", 11, MUTED,
+        )
     _footer(slide, page, pages)
+    if not overflow:
+        return 1
+    follow = prs.slides.add_slide(prs.slide_layouts[6])
+    _box(follow, 0, 0, prs.slide_width, Inches(0.56), NAVY)
+    _box(follow, 0, 0, Inches(0.12), Inches(0.56), color)
+    _text(
+        follow, Inches(0.28), Inches(0.08), Inches(12.6), Inches(0.4),
+        f"{group['solution']}    ·    {ordinal} of {total}    ·    {group['mode']} Bad Spot {item['n']}    ·    suggestion",
+        20, WHITE, True,
+    )
+    suggestion = blocks[3][1]
+    _text(follow, Inches(0.40), Inches(0.78), Inches(12.5), Inches(0.32), "Suggestions", 16, color, True)
+    _text(follow, Inches(0.40), Inches(1.18), Inches(12.5), Inches(5.70), suggestion, 14, INK)
+    _footer(follow, page + 1, pages)
+    return 2
 
 
 def _change_table(slide, mode: str, number: int, left: float, top: float, width: float, height: float) -> None:
@@ -1592,9 +1638,9 @@ def _annex_rules(prs: Presentation, page: int, pages: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _heading(slide, "Annex  ·  how a solution is chosen")
     cards = [
-        (GOLD, "Azimuth", "A sector inside 2.5 km can be turned when it does not already face the spot. Beside a new 4th sector, the closest existing sector is turned away until the gap is 30° to 60°. On a long blank, the nearest other sector can turn toward the far end."),
-        (GREEN, "Tilt", "Downtilt of an existing sector is at most 2°. A far cell is downtilted when it serves a red sample the new sector does not cover. Idle L2600 is not downtilted. The nearest site is tuned instead. A far cell on the piece the new sector already covers is left in place."),
-        (ORANGE, "4th sector", "Used when the spot sits in the null inside 1.5 km, when one or two sites inside 2 km leave it in the null, when the required downtilt would pass 2°, or when a host inside 3 km can aim at the spot. The closest existing sector moves when it would sit within 30° of the new one."),
+        (GOLD, "Azimuth", "The solution comes from the nearest site. A sector inside 2.5 km is turned when it can cover the poor segment. A proposed azimuth is drawn as a blue dashed arm. A 4th sector is not used when that turn covers the spot."),
+        (GREEN, "Tilt", "A nearby sector is tilted before a 4th sector is added. An overshooter, including a server on a layer other than L900, is downtilted by 1° only. Downtilt of a near sector that is not an overshooter stays within 2°."),
+        (ORANGE, "4th sector", "Used only when no nearby sector can be tilted or turned onto the spot. The host is the nearest site inside 3 km. A farther site, or a site behind the nearest site, is not the host."),
         (PURPLE, "New site", "Used only when the nearest existing site is farther than 3 km. One L900 sector aims at the bad spot. The other two aim at the higher population around the site. The gap between any two sectors is at least 40°."),
         (TEAL, "On site EP Check", "Used when the nearest site already faces the red road, within 12°, and that sector is missing from the log while another sector of the same site is on air. The azimuth is not changed. The site is checked."),
     ]
@@ -1637,14 +1683,14 @@ def _annex_circle(prs: Presentation, page: int, pages: int) -> None:
     _heading(slide, "Annex  ·  every red sample inside the circle")
     _text(
         slide, Inches(0.45), Inches(0.85), Inches(12.4), Inches(0.7),
-        "Every red sample inside the orange circle is still checked. A far cell is downtilted when the new sector does not cover that piece. Idle L2600 is not downtilted. A far cell on the piece the new sector already aims at is left in place.",
+        "Every red sample inside the orange circle is still checked. A far server, and a server on a layer other than L900, is an overshooter and is downtilted by 1° only, together with the nearest-site action.",
         16, INK,
     )
     rows = [
-        ("Idle 12", "BOSBG03A L2100 serves the separate 50 m sample, about 64° off the new sector, so it is still downtilted, E_tilt 2° to 4°. The map line reads 5,853 m because it starts at the arm tip. BOSBG26B L2600 is on the piece the 4th sector aims at, so it is not downtilted."),
-        ("Idle 1", "BOSDR56A L2600 serves from 6,563 m and is not downtilted. BOGBT18C at 1.1 km is uptilted from 3° to 2°. Its azimuth already faces the road."),
-        ("Active 5", "GBSGT12C L1800 serves the piece the new sector covers, so it is not downtilted. GBGBD15A turns from 25° to 41° toward the far end of the blank."),
-        ("Active 7", "JYKLI02C and JYSDR26A serve red samples no new sector covers, so both are still downtilted. The solution numbers the three cells."),
+        ("Nearest site", "The suggestion is taken from the nearest site that can cover the poor segment. A farther site, and a site behind the nearest site, is not used while the nearest site can be tilted or turned."),
+        ("Higher layer", "A serving cell on L1800, L2100, or L2600 is an overshooter. The serving line says so, and that cell is downtilted by 1° only."),
+        ("Azimuth arm", "When the table proposes a new azimuth, the map keeps the dump arm and draws the proposed azimuth as a blue dashed arm, labeled with the new degree and the turn."),
+        ("Impact", "When tilt or azimuth replaces a 4th sector, the suggestion states what the change does to the old bearing and to the poor segment."),
     ]
     top = 1.7
     for label, body in rows:
@@ -3798,7 +3844,10 @@ def build() -> Path:
         raise SystemExit("Missing example data: " + ", ".join(missing))
 
     global _TOC_SLIDE
-    example_count = sum(len(group["items"]) for group in groups)
+    example_count = 0
+    for group in groups:
+        for item in group["items"]:
+            example_count += 2 if _example_needs_continuation(group, item, rows[(group["mode"], item["n"])]) else 1
     kpi_rest = [spec for spec in KPI_SLIDES if spec["title"] != "RSRP"]
     findings = _load_volte_findings()
     # Overview + as many full L3 pages as the messages need + one full-text RCA slide.
@@ -3879,8 +3928,7 @@ def build() -> Path:
     page += 1
     for group in groups:
         for ordinal, item in enumerate(group["items"], start=1):
-            _example(prs, group, item, rows[(group["mode"], item["n"])], ordinal, page, pages)
-            page += 1
+            page += _example(prs, group, item, rows[(group["mode"], item["n"])], ordinal, page, pages)
 
     feeder_card = _section_divider(prs, "Feeder Swap", page, pages)
     page += 1
