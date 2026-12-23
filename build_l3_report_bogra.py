@@ -1070,14 +1070,46 @@ def _band_for_leaf(param: str, path: str, raw: str, ctx: dict, serving: str | No
     return serving or "band not seen"
 
 
+def _band_anchors(files: list[Path]):
+    """SIB1 bands and handover points, in message order, for each session."""
+    sib1: dict[tuple[str, str, str], list[tuple[int, str]]] = defaultdict(list)
+    handovers: dict[tuple[str, str, str], list[int]] = defaultdict(list)
+    order = 0
+    for fp in files:
+        for meta, text in iter_messages(fp):
+            if meta["op"] not in OPS or meta["dir"] != "D" or meta["name"] not in CONFIG_MESSAGES:
+                continue
+            order += 1
+            ctx = _message_band_context(extract_leaves(text), meta["name"])
+            session = (meta["file"], meta["sid"], meta["op"])
+            if ctx["sib1"]:
+                sib1[session].append((order, ctx["sib1"]))
+            if ctx["ho"] is not None and earfcn_band(ctx["ho"]):
+                handovers[session].append(order)
+    return sib1, handovers
+
+
+def _lookahead_sib1(session, order: int, sib1, handovers) -> str | None:
+    """Band of the next SIB1 on this session, if no handover comes first."""
+    next_ho = next((point for point in handovers.get(session, []) if point >= order), None)
+    for sib_order, band in sib1.get(session, []):
+        if sib_order <= order:
+            continue
+        if next_ho is not None and sib_order > next_ho:
+            return None
+        return band
+    return None
+
+
 def scan(l3_dir: Path):
-    """Aggregate parameter value counters and band counters per operator."""
+    """Aggregate parameter values and, for each value, the bands it was seen on."""
     # key: (section, group, param) -> op -> Counter(raw_value)
     values: dict[tuple[str, str, str], dict[str, Counter]] = defaultdict(
         lambda: {op: Counter() for op in OPS}
     )
-    bands: dict[tuple[str, str, str], dict[str, Counter]] = defaultdict(
-        lambda: {op: Counter() for op in OPS}
+    # key -> op -> raw_value -> Counter(band)
+    bands: dict[tuple[str, str, str], dict[str, dict[str, Counter]]] = defaultdict(
+        lambda: {op: defaultdict(Counter) for op in OPS}
     )
     msg_counts = {op: Counter() for op in OPS}
     event_profiles: dict[str, dict[str, Counter]] = defaultdict(
@@ -1087,7 +1119,9 @@ def scan(l3_dir: Path):
     if not files:
         raise SystemExit(f"No L3 .txt files under {l3_dir}")
 
+    sib1_anchors, handover_orders = _band_anchors(files)
     serving: dict[tuple[str, str, str], str] = {}
+    order = 0
     for fp in files:
         for meta, text in iter_messages(fp):
             if meta["op"] not in OPS:
@@ -1097,19 +1131,20 @@ def scan(l3_dir: Path):
                 continue
             if meta["name"] not in CONFIG_MESSAGES:
                 continue
+            order += 1
             leaves = extract_leaves(text)
             ctx = _message_band_context(leaves, meta["name"])
             session = (meta["file"], meta["sid"], meta["op"])
             if ctx["sib1"]:
                 serving[session] = ctx["sib1"]
-            current = serving.get(session)
+            current = serving.get(session) or _lookahead_sib1(session, order, sib1_anchors, handover_orders)
             for path, param, raw in leaves:
                 if not keep_param(param):
                     continue
                 section, group = _classify(param, path + "/" + meta["name"])
                 key = (section, group, param)
                 values[key][meta["op"]][raw] += 1
-                bands[key][meta["op"]][_band_for_leaf(param, path, raw, ctx, current)] += 1
+                bands[key][meta["op"]][raw][_band_for_leaf(param, path, raw, ctx, current)] += 1
             if ctx["ho"] is not None:
                 ho_band = earfcn_band(ctx["ho"])
                 if ho_band:
@@ -1178,6 +1213,27 @@ def top_bands(counter: Counter, n: int = 6) -> str:
         pct = 100.0 * cnt / total
         parts.append(f"{band}  [{cnt}, {pct:.0f}%]")
     return "\n".join(parts)
+
+
+def top_bands_for_values(param: str, value_counter: Counter, band_by_value, n: int = 5) -> str:
+    """One band line for each value line, in the same order as the value cell."""
+    if not value_counter:
+        return "— (not seen)"
+    band_by_value = band_by_value or {}
+    lines = []
+    for val, _cnt in value_counter.most_common(n):
+        label = interpret(param, val)
+        counter = band_by_value.get(val, Counter())
+        if not counter:
+            lines.append(f"{label}  →  band not seen")
+            continue
+        total = sum(counter.values())
+        bits = []
+        for band, bc in counter.most_common(3):
+            pct = 100.0 * bc / total
+            bits.append(f"{band} [{bc}, {pct:.0f}%]")
+        lines.append(f"{label}  →  " + ", ".join(bits))
+    return "\n".join(lines)
 
 
 def dominant(counter: Counter) -> str:
@@ -2029,9 +2085,9 @@ def _comparison_rows(values, bands=None):
                 "group": group,
                 "param": param,
                 "robi": top_merged(param, robi),
-                "robi_band": top_bands(band_ops.get("Robi", Counter())),
+                "robi_band": top_bands_for_values(param, robi, band_ops.get("Robi", {})),
                 "gp": top_merged(param, gp),
-                "gp_band": top_bands(band_ops.get("Grameenphone", Counter())),
+                "gp_band": top_bands_for_values(param, gp, band_ops.get("Grameenphone", {})),
                 "status": status,
                 "nr": sum(robi.values()),
                 "ng": sum(gp.values()),
@@ -2121,7 +2177,7 @@ def _write_compare_sheet(ws, rows):
         ws.cell(i, 11, row["note"])
     if rows:
         _paint_compare_body(ws, 2, 1 + len(rows))
-    widths = [22, 36, 28, 42, 28, 42, 28, 16, 14, 14, 55]
+    widths = [22, 36, 28, 42, 46, 42, 46, 16, 14, 14, 55]
     for i, width in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = width
 
@@ -2508,7 +2564,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
     cover.sheet_view.showGridLines = False
     cover["A1"] = "L3 REPORT FOR BOGRA"
     cover["A1"].font = Font(name="Calibri", size=20, bold=True, color="1F4E78")
-    cover["A2"] = "Version 10 — Robi Band value and GP Band Value on every comparison row"
+    cover["A2"] = "Version 11 — each band line matches the value line beside it"
     cover["A2"].font = Font(name="Calibri", size=13, color="595959")
     cover["A4"] = "Version"
     cover["B4"] = "What it contains"
@@ -2526,7 +2582,8 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         ("v7", "v6, plus on-net VoLTE call setup time for Robi, Grameenphone, and Banglalink, and the two bearer actions for Robi.", "L3_REPORT_FOR_BOGRA_v7.xlsx"),
         ("v8", "v7, with call setup split into segments. The slow Robi step is the caller voice bearer.", "L3_REPORT_FOR_BOGRA_v8.xlsx"),
         ("v9", "v8, with SIB7 GERAN reselection kept out of the LTE serving and inter-frequency rows. GERAN q-RxLevMin 0 is −115 dBm.", "L3_REPORT_FOR_BOGRA_v9.xlsx"),
-        ("v10 (this file)", "v9, with Robi Band value and GP Band Value beside each operator value. Serving band comes from SIB1 and handover EARFCN. A carrier, SCell, or inter-frequency row uses that EARFCN.", "L3_REPORT_FOR_BOGRA_v10.xlsx"),
+        ("v10", "v9, with Robi Band value and GP Band Value beside each operator value. Serving band comes from SIB1 and handover EARFCN. A carrier, SCell, or inter-frequency row uses that EARFCN.", "L3_REPORT_FOR_BOGRA_v10.xlsx"),
+        ("v11 (this file)", "v10, with each band line written against the same value line. The band cell repeats that value, then the bands and shares for that value.", "L3_REPORT_FOR_BOGRA_v11.xlsx"),
     ]
     for i, (ver, what, fname) in enumerate(versions, 5):
         cover.cell(i, 1, ver)
@@ -2536,7 +2593,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
             cover.cell(i, col).alignment = Alignment(wrap_text=True, vertical="top")
             cover.cell(i, col).font = Font(name="Calibri", size=11)
         cover.row_dimensions[i].height = 36
-    cover["A16"] = (
+    cover["A17"] = (
         f"Source: Layer 3_Active Mode_Data_Robi_v1.7z. "
         f"Robi {sum(msg_counts['Robi'].values()):,} messages, "
         f"Grameenphone {sum(msg_counts['Grameenphone'].values()):,}. "
@@ -2545,12 +2602,13 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         "Frame structure holds subframeAssignment, specialSubframePatterns, tdd-SpecialSubframe-r11, "
         "ul-CyclicPrefixLength, and tdd-AckNackFeedbackMode, including the copies broadcast in SIB, "
         "sent at handover, and configured on an SCell. "
-        "Robi Band value and GP Band Value list the bands of those samples. "
+        "Robi Band value and GP Band Value use the same value lines as the value cells. "
+        "Each band line repeats that value, then the bands and shares seen with that value. "
         "Serving settings use SIB1 freqBandIndicator, updated at handover from the target EARFCN. "
         "A carrier frequency, an SCell setting, and an inter-frequency setting use the band of that EARFCN."
     )
-    cover["A16"].alignment = Alignment(wrap_text=True, vertical="top")
-    cover.merge_cells("A16:C18")
+    cover["A17"].alignment = Alignment(wrap_text=True, vertical="top")
+    cover.merge_cells("A17:C19")
     cover.column_dimensions["A"].width = 18
     cover.column_dimensions["B"].width = 88
     cover.column_dimensions["C"].width = 36
@@ -2588,7 +2646,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
     wb.save(out_path)
 
     lines = [
-        "# L3 REPORT FOR BOGRA — v10",
+        "# L3 REPORT FOR BOGRA — v11",
         "",
         "Robi vs Grameenphone parameter comparison, plus on-net VoLTE call setup time for Robi, Grameenphone, and Banglalink.",
         "Call setup time is the caller's SIP INVITE to 180 Ringing. Power stays first on the Comparison sheet.",
@@ -2606,10 +2664,11 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         "| v7 | `output/L3_REPORT_FOR_BOGRA_v7.xlsx` | VoLTE call setup time and the Robi actions. |",
         "| v8 | `output/L3_REPORT_FOR_BOGRA_v8.xlsx` | Setup time split into segments against Banglalink. |",
         "| v9 | `output/L3_REPORT_FOR_BOGRA_v9.xlsx` | SIB7 GERAN kept out of the LTE idle rows. |",
-        "| v10 | `output/L3_REPORT_FOR_BOGRA_v10.xlsx` | Robi Band value and GP Band Value beside each operator value. Current. |",
+        "| v10 | `output/L3_REPORT_FOR_BOGRA_v10.xlsx` | Robi Band value and GP Band Value beside each operator value. |",
+        "| v11 | `output/L3_REPORT_FOR_BOGRA_v11.xlsx` | Each band line matches the value line beside it. Current. |",
         "",
-        f"Parameters in v10: {len(rows)}. Rows that differ: {len(diff_rows)}.",
-        "Band columns use SIB1 freqBandIndicator and the EARFCN of the carrier that carries the setting.",
+        f"Parameters in v11: {len(rows)}. Rows that differ: {len(diff_rows)}.",
+        "Each band line repeats the value, then the bands and shares seen with that value.",
         "",
         "## Sections",
         "",
@@ -2643,7 +2702,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--l3-dir", type=Path, default=DEFAULT_L3_DIR)
-    ap.add_argument("--out", type=Path, default=ROOT / "output" / "L3_REPORT_FOR_BOGRA_v10.xlsx")
+    ap.add_argument("--out", type=Path, default=ROOT / "output" / "L3_REPORT_FOR_BOGRA_v11.xlsx")
     args = ap.parse_args()
     print(f"Scanning {args.l3_dir} ...")
     values, msg_counts, _events, bands = scan(args.l3_dir)

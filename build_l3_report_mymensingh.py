@@ -18,7 +18,7 @@ from openpyxl.utils import get_column_letter
 import build_l3_report_bogra as bog
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_OUT = ROOT / "output" / "L3_REPORT_FOR_MYMENSINGH_DATA_v2.xlsx"
+DEFAULT_OUT = ROOT / "output" / "L3_REPORT_FOR_MYMENSINGH_DATA_v3.xlsx"
 
 # Settings called out on the Summary sheet, in report order.
 _SUMMARY_PARAMS = (
@@ -88,7 +88,7 @@ def _thin():
 
 def _write_summary(ws, rows, msg_counts, source: str, file_line: str):
     ws.sheet_view.showGridLines = False
-    ws["A1"] = f"L3 REPORT FOR MYMENSINGH — {source}" + (" v2" if source == "data" else "")
+    ws["A1"] = f"L3 REPORT FOR MYMENSINGH — {source}" + (" v3" if source == "data" else "")
     ws["A1"].font = Font(name="Calibri", size=20, bold=True, color="1F4E78")
     ws["A2"] = "Robi vs Grameenphone. The target is the difference, not alignment."
     ws["A2"].font = Font(name="Calibri", size=12, color="595959")
@@ -180,7 +180,7 @@ def _write_summary(ws, rows, msg_counts, source: str, file_line: str):
             if fill:
                 ws.cell(out_row, 8).fill = PatternFill("solid", fgColor=fill)
             out_row += 1
-    widths = (22, 36, 28, 42, 28, 42, 28, 18)
+    widths = (22, 36, 28, 42, 46, 42, 46, 18)
     for i, width in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = width
     ws.freeze_panes = "A6"
@@ -259,11 +259,11 @@ def _markdown(rows, msg_counts, source: str, file_line: str, event_profiles) -> 
     robi_n = sum(msg_counts["Robi"].values())
     gp_n = sum(msg_counts["Grameenphone"].values())
     lines = [
-        f"# L3 REPORT FOR MYMENSINGH — {source}" + (" v2" if source == "data" else ""),
+        f"# L3 REPORT FOR MYMENSINGH — {source}" + (" v3" if source == "data" else ""),
         "",
         f"Robi vs Grameenphone from {file_line}",
         "The target is the difference, not alignment.",
-        "Robi Band value and GP Band Value sit beside each operator value. Serving settings use SIB1 freqBandIndicator. A carrier, SCell, or inter-frequency setting uses that EARFCN.",
+        "Robi Band value and GP Band Value use the same value lines as the value cells. Each band line repeats that value, then the bands and shares seen with that value.",
         "",
         f"Robi messages: {robi_n:,}. GP messages: {gp_n:,}.",
         f"Parameters: {len(rows)}. Rows that differ: {sum(r['status'] != 'Same (dominant)' for r in rows)}.",

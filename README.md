@@ -27,7 +27,7 @@ Data_active_session ID_Bogra.xlsb (d1…d15)  -->  output/Bogura_active_merged.c
 
 ## L3 REPORT FOR BOGRA (Robi vs GP)
 
-Current file is **v10**. Each publish is a new version. Previous workbooks stay in the repo.
+Current file is **v11**. Each publish is a new version. Previous workbooks stay in the repo.
 
 | Version | File | Contents |
 | --- | --- | --- |
@@ -41,10 +41,11 @@ Current file is **v10**. Each publish is a new version. Previous workbooks stay 
 | v8 | `output/L3_REPORT_FOR_BOGRA_v8.xlsx` | Call setup split into segments. The slow Robi step is the caller voice bearer. |
 | v9 | `output/L3_REPORT_FOR_BOGRA_v9.xlsx` | SIB7 GERAN kept out of the LTE idle rows. |
 | v10 | `output/L3_REPORT_FOR_BOGRA_v10.xlsx` | Robi Band value and GP Band Value beside each operator value. |
+| v11 | `output/L3_REPORT_FOR_BOGRA_v11.xlsx` | Each band line matches the value line beside it. |
 
-`output/L3_REPORT_FOR_BOGRA.xlsx` is a copy of v10.
+`output/L3_REPORT_FOR_BOGRA.xlsx` is a copy of v11.
 
-Mymensingh data Robi vs GP, current workbook: `output/L3_REPORT_FOR_MYMENSINGH_DATA_v2.xlsx`, with Robi Band value and GP Band Value. The earlier data workbook remains `output/L3_REPORT_FOR_MYMENSINGH_DATA.xlsx`.
+Mymensingh data Robi vs GP, current workbook: `output/L3_REPORT_FOR_MYMENSINGH_DATA_v3.xlsx`. Each band line matches the value line beside it. Earlier data workbooks remain `output/L3_REPORT_FOR_MYMENSINGH_DATA_v2.xlsx` and `output/L3_REPORT_FOR_MYMENSINGH_DATA.xlsx`.
 
 ## VoLTE call flow chart
 
