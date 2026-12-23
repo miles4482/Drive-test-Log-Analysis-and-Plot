@@ -5,7 +5,16 @@ The target is the difference, not alignment.
 Robi Band value and GP Band Value use the same value lines as the value cells. Each band line repeats that value, then the bands and shares seen with that value.
 
 Robi messages: 10,104. GP messages: 13,830.
-Parameters: 251. Rows that differ: 69.
+251 parameters were audited. 69 are not the same dominant value.
+
+## Where Robi has scope
+
+- Idle search: Robi s-NonIntraSearch is 54 dB, GP is 10 dB. Highest gap on B1 and B3 (44 dB).
+- RRC setup timer: Robi t300 is 1000 ms, GP is 200 ms. Highest gap on B1 and B3.
+- RACH power: Robi deltaPreambleMsg3 is 0 dB, GP is 8 dB, on B1, B3, and B41.
+- Serving priority on B41: Robi 4, GP 6.
+- B41 power: GP uses PB 0, PA dB0, ref 11 dBm. Robi stays PB 1, PA dB_3, ref 15 dBm.
+- Connected DRX: longer on Robi (onDurationTimer psf200 vs GP psf2).
 
 | Section | Parameters | Different | Robi only | GP only | Same |
 | --- | ---: | ---: | ---: | ---: | ---: |

@@ -20,6 +20,15 @@ import build_l3_report_bogra as bog
 ROOT = Path(__file__).resolve().parent
 DEFAULT_OUT = ROOT / "output" / "L3_REPORT_FOR_MYMENSINGH_DATA_v3.xlsx"
 
+ROBI_SCOPE_MYMENSINGH = (
+    "Idle search: Robi s-NonIntraSearch is 54 dB, GP is 10 dB. Highest gap on B1 and B3 (44 dB).",
+    "RRC setup timer: Robi t300 is 1000 ms, GP is 200 ms. Highest gap on B1 and B3.",
+    "RACH power: Robi deltaPreambleMsg3 is 0 dB, GP is 8 dB, on B1, B3, and B41.",
+    "Serving priority on B41: Robi 4, GP 6.",
+    "B41 power: GP uses PB 0, PA dB0, ref 11 dBm. Robi stays PB 1, PA dB_3, ref 15 dBm.",
+    "Connected DRX: longer on Robi (onDurationTimer psf200 vs GP psf2).",
+)
+
 # Settings called out on the Summary sheet, in report order.
 _SUMMARY_PARAMS = (
     ("Power", "p0_NominalPUSCH"),
@@ -87,51 +96,22 @@ def _thin():
 
 
 def _write_summary(ws, rows, msg_counts, source: str, file_line: str):
-    ws.sheet_view.showGridLines = False
-    ws["A1"] = f"L3 REPORT FOR MYMENSINGH — {source}" + (" v3" if source == "data" else "")
-    ws["A1"].font = Font(name="Calibri", size=20, bold=True, color="1F4E78")
-    ws["A2"] = "Robi vs Grameenphone. The target is the difference, not alignment."
-    ws["A2"].font = Font(name="Calibri", size=12, color="595959")
     robi_n = sum(msg_counts["Robi"].values())
     gp_n = sum(msg_counts["Grameenphone"].values())
     diff_n = sum(r["status"] != "Same (dominant)" for r in rows)
-    ws["A3"] = (
-        f"Source: {file_line} "
-        f"Robi {robi_n:,} messages. GP {gp_n:,} messages. "
-        f"{len(rows)} parameters. {diff_n} rows are not the same dominant value."
+    row_i = bog.write_audit_and_scope(
+        ws,
+        title=f"L3 REPORT FOR MYMENSINGH — {source}" + (" v3" if source == "data" else ""),
+        subtitle="Robi vs Grameenphone. The target is the difference, not alignment.",
+        n_params=len(rows),
+        n_diff=diff_n,
+        source_line=f"Source: {file_line} Robi {robi_n:,} messages. GP {gp_n:,} messages.",
+        bullets=ROBI_SCOPE_MYMENSINGH,
     )
-    ws["A3"].alignment = Alignment(wrap_text=True, vertical="top")
-    ws.merge_cells("A3:H3")
-    ws.row_dimensions[3].height = 36
-
-    headers = ("Section", "Parameters", "Different", "Robi only", "GP only", "Same")
-    for col, header in enumerate(headers, 1):
-        cell = ws.cell(5, col, header)
-        cell.font = Font(name="Calibri", bold=True, color="FFFFFF")
-        cell.fill = PatternFill("solid", fgColor="1F4E78")
-        cell.alignment = Alignment(horizontal="center")
-    thin = _thin()
-    row_i = 6
-    for section in bog.COMPARE_SECTION_ORDER:
-        part = [r for r in rows if r["section"] == section]
-        if not part:
-            continue
-        values = (
-            section,
-            len(part),
-            sum(r["status"] == "Different" for r in part),
-            sum(r["status"] == "Robi only" for r in part),
-            sum(r["status"] == "GP only" for r in part),
-            sum(r["status"] == "Same (dominant)" for r in part),
-        )
-        for col, value in enumerate(values, 1):
-            cell = ws.cell(row_i, col, value)
-            cell.font = Font(name="Calibri", size=11, bold=(col == 1))
-            cell.border = thin
-            cell.alignment = Alignment(horizontal="center" if col > 1 else "left")
-        row_i += 1
+    row_i = bog.write_section_counts(ws, rows, row_i)
 
     start = row_i + 2
+    thin = _thin()
     ws.cell(start, 1, "Main settings").font = Font(name="Calibri", size=14, bold=True, color="1F4E78")
     focus_headers = ("Section", "Group", "Parameter", "Robi", "Robi Band value", "GP", "GP Band Value", "Status")
     for col, header in enumerate(focus_headers, 1):
@@ -183,8 +163,9 @@ def _write_summary(ws, rows, msg_counts, source: str, file_line: str):
     widths = (22, 36, 28, 42, 46, 42, 46, 18)
     for i, width in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = width
-    ws.freeze_panes = "A6"
-    ws.auto_filter.ref = f"A5:F{row_i - 1}"
+    ws.freeze_panes = f"A{start + 2}"
+    if out_row > start + 2:
+        ws.auto_filter.ref = f"A{start + 1}:H{out_row - 1}"
     ws.row_dimensions[1].height = 28
 
 
@@ -266,7 +247,11 @@ def _markdown(rows, msg_counts, source: str, file_line: str, event_profiles) -> 
         "Robi Band value and GP Band Value use the same value lines as the value cells. Each band line repeats that value, then the bands and shares seen with that value.",
         "",
         f"Robi messages: {robi_n:,}. GP messages: {gp_n:,}.",
-        f"Parameters: {len(rows)}. Rows that differ: {sum(r['status'] != 'Same (dominant)' for r in rows)}.",
+        f"{len(rows)} parameters were audited. {sum(r['status'] != 'Same (dominant)' for r in rows)} are not the same dominant value.",
+        "",
+        "## Where Robi has scope",
+        "",
+        *[f"- {b}" for b in ROBI_SCOPE_MYMENSINGH],
         "",
         "| Section | Parameters | Different | Robi only | GP only | Same |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",

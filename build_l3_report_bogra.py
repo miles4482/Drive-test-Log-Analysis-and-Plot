@@ -326,6 +326,105 @@ SECTION_ORDER = (
 # Comparison and Differences list Power before Mobility. Section tabs keep SECTION_ORDER.
 COMPARE_SECTION_ORDER = ("Power",) + tuple(s for s in SECTION_ORDER if s != "Power")
 
+ROBI_SCOPE_BOGURA = (
+    "Idle search: Robi s-NonIntraSearch is 54 dB, GP is 10 dB. Highest gap on B1 and B3 (44 dB).",
+    "RRC setup timer: Robi t300 is 1000 ms, GP is 200 ms. Highest gap on B1 and B3.",
+    "Antenna / TX: Robi is mostly 2Tx, GP is mostly 4Tx. Highest gap on B41.",
+    "Special subframe: Robi ssp7, GP ssp5, on B41.",
+    "Connected DRX: longer on Robi than GP.",
+)
+
+
+def write_audit_and_scope(
+    ws,
+    *,
+    title: str,
+    subtitle: str,
+    n_params: int,
+    n_diff: int,
+    source_line: str,
+    bullets: tuple[str, ...],
+    start_row: int = 1,
+) -> int:
+    """Write the audit count and highlighted Robi-scope bullets. Returns the next free row."""
+    yellow = PatternFill("solid", fgColor="FFFF99")
+    gold = PatternFill("solid", fgColor="FFF2CC")
+    r = start_row
+    ws.sheet_view.showGridLines = False
+    ws.cell(r, 1, title)
+    ws.cell(r, 1).font = Font(name="Calibri", size=20, bold=True, color="1F4E78")
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=8)
+    ws.row_dimensions[r].height = 28
+    r += 1
+    ws.cell(r, 1, subtitle)
+    ws.cell(r, 1).font = Font(name="Calibri", size=12, color="595959")
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=8)
+    r += 1
+    audit = f"{n_params} parameters were audited. {n_diff} are not the same dominant value."
+    ws.cell(r, 1, audit)
+    ws.cell(r, 1).font = Font(name="Calibri", size=14, bold=True, color="C00000")
+    ws.cell(r, 1).fill = gold
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=8)
+    ws.row_dimensions[r].height = 22
+    r += 1
+    ws.cell(r, 1, source_line)
+    ws.cell(r, 1).font = Font(name="Calibri", size=11, color="595959")
+    ws.cell(r, 1).alignment = Alignment(wrap_text=True, vertical="top")
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=8)
+    ws.row_dimensions[r].height = 32
+    r += 2
+    ws.cell(r, 1, "Where Robi has scope")
+    ws.cell(r, 1).font = Font(name="Calibri", size=14, bold=True, color="C00000")
+    ws.cell(r, 1).fill = yellow
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=8)
+    r += 1
+    for bullet in bullets:
+        ws.cell(r, 1, f"• {bullet}")
+        ws.cell(r, 1).font = Font(name="Calibri", size=12, bold=True)
+        ws.cell(r, 1).fill = yellow
+        ws.cell(r, 1).alignment = Alignment(wrap_text=True, vertical="center")
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=8)
+        ws.row_dimensions[r].height = 22
+        r += 1
+    return r + 1
+
+
+def write_section_counts(ws, rows, start_row: int) -> int:
+    """Section table in email order. Returns the next free row."""
+    thin = Border(
+        left=Side(style="thin", color="D9D9D9"),
+        right=Side(style="thin", color="D9D9D9"),
+        top=Side(style="thin", color="D9D9D9"),
+        bottom=Side(style="thin", color="D9D9D9"),
+    )
+    headers = ("Section", "Parameters", "Different", "Robi only", "GP only", "Same")
+    for col, header in enumerate(headers, 1):
+        cell = ws.cell(start_row, col, header)
+        cell.font = Font(name="Calibri", bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="1F4E78")
+        cell.alignment = Alignment(horizontal="center")
+        cell.border = thin
+    row_i = start_row + 1
+    for section in COMPARE_SECTION_ORDER:
+        part = [r for r in rows if r["section"] == section]
+        if not part:
+            continue
+        values = (
+            section,
+            len(part),
+            sum(r["status"] == "Different" for r in part),
+            sum(r["status"] == "Robi only" for r in part),
+            sum(r["status"] == "GP only" for r in part),
+            sum(r["status"] == "Same (dominant)" for r in part),
+        )
+        for col, value in enumerate(values, 1):
+            cell = ws.cell(row_i, col, value)
+            cell.font = Font(name="Calibri", size=11, bold=(col == 1))
+            cell.border = thin
+            cell.alignment = Alignment(horizontal="center" if col > 1 else "left")
+        row_i += 1
+    return row_i
+
 _OTHERS_SECTION = {
     "Connected DRX": "Connected DRX",
     "MAC Main Config": "MAC",
@@ -2613,16 +2712,37 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
     cover.column_dimensions["B"].width = 88
     cover.column_dimensions["C"].width = 36
 
-    comparison = wb.create_sheet("Comparison", 1)
+    n_params = len(rows)
+    n_diff = len([r for r in rows if r["status"] != "Same (dominant)"])
+    summary = wb.create_sheet("Summary", 1)
+    next_row = write_audit_and_scope(
+        summary,
+        title="L3 REPORT FOR BOGRA — Summary",
+        subtitle="Robi vs Grameenphone. The target is the difference, not alignment.",
+        n_params=n_params,
+        n_diff=n_diff,
+        source_line=(
+            f"Source: Layer 3_Active Mode_Data_Robi_v1.7z. "
+            f"Robi {sum(msg_counts['Robi'].values()):,} messages. "
+            f"GP {sum(msg_counts['Grameenphone'].values()):,} messages."
+        ),
+        bullets=ROBI_SCOPE_BOGURA,
+    )
+    write_section_counts(summary, rows, next_row)
+    summary.column_dimensions["A"].width = 28
+    for col, width in enumerate((28, 14, 14, 14, 14, 14), 1):
+        summary.column_dimensions[get_column_letter(col)].width = width
+
+    comparison = wb.create_sheet("Comparison", 2)
     _write_compare_sheet(comparison, rows)
 
     diff_rows = [r for r in rows if r["status"] in {"Different", "Robi only", "GP only"}]
-    differences = wb.create_sheet("Differences", 2)
+    differences = wb.create_sheet("Differences", 3)
     _write_compare_sheet(differences, diff_rows)
     if calls:
         _add_volte_sheets(wb, calls)
 
-    used = {"Versions", "Comparison", "Differences"}
+    used = {"Versions", "Summary", "Comparison", "Differences"}
     for section in SECTION_ORDER:
         section_rows = [r for r in rows if r["section"] == section]
         if not section_rows:
@@ -2667,8 +2787,13 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         "| v10 | `output/L3_REPORT_FOR_BOGRA_v10.xlsx` | Robi Band value and GP Band Value beside each operator value. |",
         "| v11 | `output/L3_REPORT_FOR_BOGRA_v11.xlsx` | Each band line matches the value line beside it. Current. |",
         "",
-        f"Parameters in v11: {len(rows)}. Rows that differ: {len(diff_rows)}.",
+        f"{len(rows)} parameters were audited. {len(diff_rows)} are not the same dominant value.",
+        "The Summary sheet has the parameter-audit count and where Robi has scope.",
         "Each band line repeats the value, then the bands and shares seen with that value.",
+        "",
+        "## Where Robi has scope",
+        "",
+        *[f"- {b}" for b in ROBI_SCOPE_BOGURA],
         "",
         "## Sections",
         "",
