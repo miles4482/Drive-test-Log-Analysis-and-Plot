@@ -19,6 +19,15 @@ GP is the Operator field `Grameenphone`. Robi 20,251 messages. GP 23,465 message
 
 **Power.** PA, PB, and reference signal power match. PA is **dB_3** on both. PB is **1** on both. Reference signal power is **18 dBm** on both. Uplink open-loop power also matches (`p0-NominalPUSCH` −67 dBm). Robi’s −67 dBm is mostly B3. GP’s −67 dBm is mostly B1.
 
+| Band | Robi Pb | Robi Pa | GP Pb | GP Pa | Robi Ref Signal | GP Ref Signal |
+| --- | --- | --- | --- | --- | --- | --- |
+| B1 | 1 | dB_3 | 1 | dB_3 | 18 dBm | 18 dBm |
+| B3 | 1 | dB_3 | 1 | dB_3 | 18 dBm | 18 dBm |
+| B41 | 1 | dB_3 | **0** | **dB0** | 18 dBm | **14 dBm** |
+| B8 | 0 | dB_3 | — | — | 18 dBm | — |
+
+On B1 and B3, PA, PB, and reference signal match. The band difference is **B41**: GP uses PB **0**, PA **dB0**, and reference signal **14 dBm**. Robi B41 reference signal is split, 18 dBm and 15 dBm.
+
 **Idle mode.** This is the main policy gap. Robi `s-NonIntraSearch` is **54 dB** and GP is **10 dB**. Robi `t300` is **1000 ms** and GP dominant `t300` is **200 ms**. Robi keeps measuring other layers until serving coverage is strong. GP leaves that search much earlier. The higher Robi idle values are on **B3**. The lower GP idle values are on **B1**. Robi’s camped band is mostly B3. GP’s camped band is mostly B1.
 
 **Mobility.** The dominant A3 offset is the same: **1 dB** on both networks. Robi’s 1 dB is mostly B3. GP’s 1 dB is mostly B1. Event A4 differs: Robi dominant A4 is **−124 dBm**, mostly B3. GP dominant A4 is **−116 dBm**, split, with B1 the largest share.
@@ -52,18 +61,22 @@ Order: Power, then Idle, Mobility, Frame, then the other sections.
 
 ## 3. Major differences
 
-| Parameter | Robi | GP |
-| --- | --- | --- |
-| s-NonIntraSearch | 54 dB | 10 dB |
-| threshServingLow | 12 dB | 6 dB |
-| s-IntraSearch | 62 dB | 58 dB |
-| t300 | 1000 ms | 200 ms |
-| Serving priority | 5 | 6 |
-| Inter-frequency threshX-High | 14 dB | 22 dB |
-| Inter-frequency threshX-Low | 14 dB | 12 dB |
-| Event A4 RSRP | −124 dBm | −116 dBm |
-| Special subframe | ssp7 | ssp5 |
-| Antenna ports | 2Tx | 4Tx |
+Band columns show where the dominant value sits. The last column marks the band with the largest Robi–GP gap.
+
+| Parameter | Robi | Robi band | GP | GP band | Highest difference |
+| --- | --- | --- | --- | --- | --- |
+| s-NonIntraSearch | 54 dB | B3 (76%) | 10 dB | B1 (64%) | **B1 and B3, 44 dB** |
+| threshServingLow | 12 dB | B3 (71%) | 6 dB | B1 (64%) | **B1, B3, and B41, 6 dB** |
+| s-IntraSearch | 62 dB | B3 (71%) | 58 dB | B1 (55%) | **B1, B3, and B41, 4 dB** |
+| t300 | 1000 ms | B3 (70%) | 200 ms | B1 (62%) | **B1 and B3, 800 ms** |
+| Serving priority | 5 | B3 (74%) | 6 | B1 (64%) | **B1, B3, and B41, gap of 1** |
+| Inter-frequency threshX-High | 14 dB | B41 (57%) | 22 dB | B41 (100%) | **B41, 8 dB** |
+| Inter-frequency threshX-Low | 14 dB | B41 (57%) | 12 dB | B41 (82%) | **B1 and B3, 8 dB** |
+| Event A4 RSRP | −124 dBm | B3 (51%) | −116 dBm | B1 (39%) | **B1 and B3, 8 dB** |
+| Special subframe | ssp7 | B41 (100%) | ssp5 | B41 (100%) | **B41** |
+| Antenna ports | 2Tx | B1 (56%) | 4Tx | B41 (61%) | **B41, 2Tx vs 4Tx** |
+
+On inter-frequency threshX-Low, the overall dominant gap is 2 dB on B41. The larger band gap is 8 dB on B1 and B3, where GP uses 22 dB and Robi uses 14 dB. On t300, B41 matches at 1000 ms.
 
 ## 4. Section comparison
 
