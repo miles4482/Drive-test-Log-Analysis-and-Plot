@@ -2330,7 +2330,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
     cover.sheet_view.showGridLines = False
     cover["A1"] = "L3 REPORT FOR BOGRA"
     cover["A1"].font = Font(name="Calibri", size=20, bold=True, color="1F4E78")
-    cover["A2"] = "Version 8 — VoLTE setup split into segments against Banglalink"
+    cover["A2"] = "Version 9 — SIB7 GERAN kept out of the LTE idle rows"
     cover["A2"].font = Font(name="Calibri", size=13, color="595959")
     cover["A4"] = "Version"
     cover["B4"] = "What it contains"
@@ -2346,7 +2346,8 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         ("v5", "v4, with the mapped meaning written in the Robi value and GP value cells. The separate meaning columns are gone.", "L3_REPORT_FOR_BOGRA_v5.xlsx"),
         ("v6", "v5, with Power as the first section on Comparison and Differences.", "L3_REPORT_FOR_BOGRA_v6.xlsx"),
         ("v7", "v6, plus on-net VoLTE call setup time for Robi, Grameenphone, and Banglalink, and the two bearer actions for Robi.", "L3_REPORT_FOR_BOGRA_v7.xlsx"),
-        ("v8 (this file)", "v7, with call setup split into segments. The slow Robi step is the caller voice bearer.", "L3_REPORT_FOR_BOGRA_v8.xlsx"),
+        ("v8", "v7, with call setup split into segments. The slow Robi step is the caller voice bearer.", "L3_REPORT_FOR_BOGRA_v8.xlsx"),
+        ("v9 (this file)", "v8, with SIB7 GERAN reselection kept out of the LTE serving and inter-frequency rows. GERAN q-RxLevMin 0 is −115 dBm.", "L3_REPORT_FOR_BOGRA_v9.xlsx"),
     ]
     for i, (ver, what, fname) in enumerate(versions, 5):
         cover.cell(i, 1, ver)
@@ -2356,7 +2357,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
             cover.cell(i, col).alignment = Alignment(wrap_text=True, vertical="top")
             cover.cell(i, col).font = Font(name="Calibri", size=11)
         cover.row_dimensions[i].height = 36
-    cover["A13"] = (
+    cover["A15"] = (
         f"Source: Layer 3_Active Mode_Data_Robi_v1.7z. "
         f"Robi {sum(msg_counts['Robi'].values()):,} messages, "
         f"Grameenphone {sum(msg_counts['Grameenphone'].values()):,}. "
@@ -2367,7 +2368,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         "sent at handover, and configured on an SCell."
     )
     cover["A13"].alignment = Alignment(wrap_text=True, vertical="top")
-    cover.merge_cells("A13:C15")
+    cover.merge_cells("A15:C17")
     cover.column_dimensions["A"].width = 18
     cover.column_dimensions["B"].width = 88
     cover.column_dimensions["C"].width = 36
@@ -2405,7 +2406,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
     wb.save(out_path)
 
     lines = [
-        "# L3 REPORT FOR BOGRA — v8",
+        "# L3 REPORT FOR BOGRA — v9",
         "",
         "Robi vs Grameenphone parameter comparison, plus on-net VoLTE call setup time for Robi, Grameenphone, and Banglalink.",
         "Call setup time is the caller's SIP INVITE to 180 Ringing. Power stays first on the Comparison sheet.",
@@ -2421,9 +2422,10 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         "| v5 | `output/L3_REPORT_FOR_BOGRA_v5.xlsx` | Mapped meaning inside the Robi and GP value cells. |",
         "| v6 | `output/L3_REPORT_FOR_BOGRA_v6.xlsx` | Power first on Comparison and Differences. |",
         "| v7 | `output/L3_REPORT_FOR_BOGRA_v7.xlsx` | VoLTE call setup time and the Robi actions. |",
-        "| v8 | `output/L3_REPORT_FOR_BOGRA_v8.xlsx` | Setup time split into segments against Banglalink. Current. |",
+        "| v8 | `output/L3_REPORT_FOR_BOGRA_v8.xlsx` | Setup time split into segments against Banglalink. |",
+        "| v9 | `output/L3_REPORT_FOR_BOGRA_v9.xlsx` | SIB7 GERAN kept out of the LTE idle rows. Current. |",
         "",
-        f"Parameters in v8: {len(rows)}. Rows that differ: {len(diff_rows)}.",
+        f"Parameters in v9: {len(rows)}. Rows that differ: {len(diff_rows)}.",
         "",
         "## Sections",
         "",
@@ -2457,7 +2459,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--l3-dir", type=Path, default=DEFAULT_L3_DIR)
-    ap.add_argument("--out", type=Path, default=ROOT / "output" / "L3_REPORT_FOR_BOGRA_v8.xlsx")
+    ap.add_argument("--out", type=Path, default=ROOT / "output" / "L3_REPORT_FOR_BOGRA_v9.xlsx")
     args = ap.parse_args()
     print(f"Scanning {args.l3_dir} ...")
     values, msg_counts, _events = scan(args.l3_dir)

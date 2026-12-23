@@ -1,4 +1,4 @@
-# L3 REPORT FOR BOGRA — v8
+# L3 REPORT FOR BOGRA — v9
 
 Robi vs Grameenphone parameter comparison, plus on-net VoLTE call setup time for Robi, Grameenphone, and Banglalink.
 Call setup time is the caller's SIP INVITE to 180 Ringing. Power stays first on the Comparison sheet.
@@ -14,9 +14,10 @@ Call setup time is the caller's SIP INVITE to 180 Ringing. Power stays first on 
 | v5 | `output/L3_REPORT_FOR_BOGRA_v5.xlsx` | Mapped meaning inside the Robi and GP value cells. |
 | v6 | `output/L3_REPORT_FOR_BOGRA_v6.xlsx` | Power first on Comparison and Differences. |
 | v7 | `output/L3_REPORT_FOR_BOGRA_v7.xlsx` | VoLTE call setup time and the Robi actions. |
-| v8 | `output/L3_REPORT_FOR_BOGRA_v8.xlsx` | Setup time split into segments against Banglalink. Current. |
+| v8 | `output/L3_REPORT_FOR_BOGRA_v8.xlsx` | Setup time split into segments against Banglalink. |
+| v9 | `output/L3_REPORT_FOR_BOGRA_v9.xlsx` | SIB7 GERAN kept out of the LTE idle rows. Current. |
 
-Parameters in v8: 247. Rows that differ: 63.
+Parameters in v9: 250. Rows that differ: 64.
 
 ## Sections
 
@@ -24,7 +25,7 @@ Parameters in v8: 247. Rows that differ: 63.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Power | 28 | 0 | 0 | 0 | 28 |
 | Mobility | 76 | 14 | 5 | 2 | 55 |
-| Idle mode | 70 | 17 | 9 | 1 | 43 |
+| Idle mode | 73 | 19 | 9 | 0 | 45 |
 | Frame structure | 9 | 2 | 0 | 0 | 7 |
 | Connected DRX | 6 | 2 | 0 | 0 | 4 |
 | MAC | 5 | 1 | 0 | 0 | 4 |
