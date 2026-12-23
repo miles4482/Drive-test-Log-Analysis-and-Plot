@@ -15,14 +15,17 @@ GP is the Operator field `Grameenphone`. Robi 20,251 messages. GP 23,465 message
 **Report:** `L3_REPORT_FOR_BOGRA_v11.xlsx`  
 **Scope:** 250 parameters. **64** rows are not the same dominant value.
 
-## 1. Overall summary
+## 1. Summary
 
-1. **Idle mode is the main policy gap.** Robi `s-NonIntraSearch` is **54 dB**. GP is **10 dB**. Robi `t300` is **1000 ms**. GP dominant `t300` is **200 ms**.
-2. **The dominant A3 offset is the same:** **1 dB** on both networks.
-3. **Event A4 differs.** Robi dominant A4 is **−124 dBm**. GP dominant A4 is **−116 dBm**.
-4. **Frame structure:** both are TDD **sa2**. Special subframe is **ssp7 (Robi)** vs **ssp5 (GP)**, both on **B41**.
-5. **Power matches** on the dominant setting (`p0-NominalPUSCH` −67 dBm, RS power 18 dBm).
-6. **Serving layer differs.** Robi’s camped band is mostly **B3**. GP’s camped band is mostly **B1**.
+**Power.** No dominant difference. Uplink open-loop power and RS power match (`p0-NominalPUSCH` −67 dBm, RS power 18 dBm). Robi’s −67 dBm is mostly B3. GP’s −67 dBm is mostly B1.
+
+**Idle mode.** This is the main policy gap. Robi `s-NonIntraSearch` is **54 dB** and GP is **10 dB**. Robi `t300` is **1000 ms** and GP dominant `t300` is **200 ms**. Robi keeps measuring other layers until serving coverage is strong. GP leaves that search much earlier. The higher Robi idle values are on **B3**. The lower GP idle values are on **B1**. Robi’s camped band is mostly B3. GP’s camped band is mostly B1.
+
+**Mobility.** The dominant A3 offset is the same: **1 dB** on both networks. Robi’s 1 dB is mostly B3. GP’s 1 dB is mostly B1. Event A4 differs: Robi dominant A4 is **−124 dBm**, mostly B3. GP dominant A4 is **−116 dBm**, split, with B1 the largest share.
+
+**Frame structure.** Both are TDD **sa2** on **B41**. The difference is special subframe **ssp7 (Robi)** versus **ssp5 (GP)**, also on B41.
+
+**Other sections.** DRX is longer on Robi. Antenna is 2Tx on Robi and 4Tx on GP. Security algorithms match (**eea2 / eia2**). q-RxLevMin is **−128 dBm** on both. Paging is **rf128** on both.
 
 ## 2. Section table
 
@@ -62,11 +65,7 @@ Order: Power, then Idle, Mobility, Frame, then the other sections.
 | Special subframe | ssp7 | ssp5 |
 | Antenna ports | 2Tx | 4Tx |
 
-q-RxLevMin is **−128 dBm** on both. Paging is **rf128** on both. Security is **eea2 / eia2** on both.
-
 ## 4. Band note — which band carries the higher value
-
-The higher setting, and the band that value is mostly seen on:
 
 | Setting | Higher value | Band of that higher value | Lower value | Band of that lower value |
 | --- | --- | --- | --- | --- |
@@ -81,21 +80,9 @@ The higher setting, and the band that value is mostly seen on:
 | Event A4 threshold | GP **−116 dBm** | **B1 (39%), then B3 (31%)** | Robi −124 dBm | B3 (51%) |
 | Special subframe | Both on B41 | Robi ssp7 is 100% B41 | GP ssp5 is 100% B41 | B41 |
 
-Robi’s higher idle bars (54 dB search, 12 dB serving-low, 1000 ms setup) sit on **B3**. GP’s lower idle bars sit on **B1**. The one clearly higher inter-frequency bar is GP’s **22 dB threshX-High**, and that value is entirely on **B41**.
+Robi’s higher idle bars (54 dB search, 12 dB serving-low, 1000 ms setup) sit on **B3**. GP’s lower idle bars sit on **B1**. The higher inter-frequency entry bar is GP’s **22 dB threshX-High**, and that value is entirely on **B41**.
 
-## 5. Section-wise summary
-
-**Power.** No dominant difference. Uplink open-loop power and RS power match. Robi’s −67 dBm is mostly B3. GP’s −67 dBm is mostly B1.
-
-**Idle mode.** This is the main difference. Robi keeps measuring other layers until serving coverage is strong. GP leaves that search much earlier. The higher Robi values are on B3. The lower GP values are on B1.
-
-**Mobility.** Dominant A3 offset is 1 dB on both. Robi’s 1 dB is mostly B3. GP’s 1 dB is mostly B1. A4 does not match: Robi −124 dBm is mostly B3, GP −116 dBm is split, with B1 the largest share.
-
-**Frame structure.** Both are TDD sa2 on B41. The difference is special subframe ssp7 on Robi versus ssp5 on GP, also on B41.
-
-**Other sections.** DRX is longer on Robi. Antenna is 2Tx on Robi and 4Tx on GP. Security algorithms match.
-
-## 6. Last note
+## 5. Last note
 
 The comparison is the dominant value in the Bogura drive-test log, with the band of that value. It is not a claim that every cell in the database uses that value.
 
