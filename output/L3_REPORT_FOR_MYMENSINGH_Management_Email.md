@@ -6,15 +6,23 @@
 
 Dear Sir / Madam,
 
-Please find the Layer-3 comparison between Robi and Grameenphone from the Mymensingh Active Mode data drive test.
+Please find the Layer-3 comparison between Robi and Grameenphone from the Mymensingh Active Mode data drive test. **251 parameters** were audited. **69** are not the same dominant value.
 
 **Purpose:** find where Robi and GP settings differ. The target is the difference itself.
 
 **Source:** `Layer-3_Mymensingh_Data.zip`  
 Robi files: `1.txt`, `2.txt`. GP files: `1_gp.txt`, `2_gp.txt`.  
 Robi 10,104 messages. GP 13,830 messages.  
-**Report:** `L3_REPORT_FOR_MYMENSINGH_DATA_v3.xlsx`  
-**Scope:** 251 parameters. **69** rows are not the same dominant value.
+**Report:** `L3_REPORT_FOR_MYMENSINGH_DATA_v3.xlsx`
+
+**Where Robi has scope**
+
+- **Idle search:** Robi `s-NonIntraSearch` is **54 dB**, GP is **10 dB**. Highest gap on **B1 and B3 (44 dB)**.
+- **RRC setup timer:** Robi `t300` is **1000 ms**, GP is **200 ms**. Highest gap on **B1 and B3**.
+- **RACH power:** Robi `deltaPreambleMsg3` is **0 dB**, GP is **8 dB**, on **B1, B3, and B41**.
+- **Serving priority on B41:** Robi **4**, GP **6**.
+- **B41 power:** GP uses PB **0**, PA **dB0**, ref **11 dBm**. Robi stays PB **1**, PA **dB_3**, ref **15 dBm**.
+- **Connected DRX:** longer on Robi (`onDurationTimer` **psf200** vs GP **psf2**).
 
 ## 1. Summary
 

@@ -6,14 +6,21 @@
 
 Dear Sir / Madam,
 
-Please find the Layer-3 comparison between Robi and Grameenphone from the Bogura Active Mode drive test.
+Please find the Layer-3 comparison between Robi and Grameenphone from the Bogura Active Mode drive test. **250 parameters** were audited. **64** are not the same dominant value.
 
 **Purpose:** find where Robi and GP settings differ. The target is the difference itself.
 
 **Source:** `Layer 3_Active Mode_Data_Robi_v1.7z`  
 GP is the Operator field `Grameenphone`. Robi 20,251 messages. GP 23,465 messages.  
-**Report:** `L3_REPORT_FOR_BOGRA_v11.xlsx`  
-**Scope:** 250 parameters. **64** rows are not the same dominant value.
+**Report:** `L3_REPORT_FOR_BOGRA_v11.xlsx`
+
+**Where Robi has scope**
+
+- **Idle search:** Robi `s-NonIntraSearch` is **54 dB**, GP is **10 dB**. Highest gap on **B1 and B3 (44 dB)**.
+- **RRC setup timer:** Robi `t300` is **1000 ms**, GP is **200 ms**. Highest gap on **B1 and B3**.
+- **Antenna / TX:** Robi is mostly **2Tx**, GP is mostly **4Tx**. Highest gap on **B41**.
+- **Special subframe:** Robi **ssp7**, GP **ssp5**, on **B41**.
+- **Connected DRX:** longer on Robi than GP.
 
 ## 1. Summary
 
