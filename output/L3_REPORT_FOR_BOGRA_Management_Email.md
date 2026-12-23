@@ -19,12 +19,64 @@ GP is the Operator field `Grameenphone`. Robi 20,251 messages. GP 23,465 message
 
 **Power.** PA, PB, and reference signal power match. PA is **dB_3** on both. PB is **1** on both. Reference signal power is **18 dBm** on both. Uplink open-loop power also matches (`p0-NominalPUSCH` −67 dBm). Robi’s −67 dBm is mostly B3. GP’s −67 dBm is mostly B1.
 
-| Band | Robi Pb | Robi Pa | GP Pb | GP Pa | Robi Ref Signal | GP Ref Signal |
-| --- | --- | --- | --- | --- | --- | --- |
-| B1 | 1 | dB_3 | 1 | dB_3 | 18 dBm | 18 dBm |
-| B3 | 1 | dB_3 | 1 | dB_3 | 18 dBm | 18 dBm |
-| B41 | 1 | dB_3 | **0** | **dB0** | 18 dBm | **14 dBm** |
-| B8 | 0 | dB_3 | — | — | 18 dBm | — |
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">
+<thead>
+<tr>
+<th></th>
+<th colspan="2">Robi</th>
+<th colspan="2">GP</th>
+<th>Robi</th>
+<th>GP</th>
+</tr>
+<tr>
+<th>Band</th>
+<th>Pb</th>
+<th>Pa</th>
+<th>Pb</th>
+<th>Pa</th>
+<th>Ref Signal</th>
+<th>Ref Signal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B1</td>
+<td>1</td>
+<td>dB_3</td>
+<td>1</td>
+<td>dB_3</td>
+<td>18 dBm</td>
+<td>18 dBm</td>
+</tr>
+<tr>
+<td>B3</td>
+<td>1</td>
+<td>dB_3</td>
+<td>1</td>
+<td>dB_3</td>
+<td>18 dBm</td>
+<td>18 dBm</td>
+</tr>
+<tr>
+<td>B41</td>
+<td>1</td>
+<td>dB_3</td>
+<td><strong>0</strong></td>
+<td><strong>dB0</strong></td>
+<td>18 dBm</td>
+<td><strong>14 dBm</strong></td>
+</tr>
+<tr>
+<td>B8</td>
+<td>0</td>
+<td>dB_3</td>
+<td>—</td>
+<td>—</td>
+<td>18 dBm</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
 
 On B1 and B3, PA, PB, and reference signal match. The band difference is **B41**: GP uses PB **0**, PA **dB0**, and reference signal **14 dBm**. Robi B41 reference signal is split, 18 dBm and 15 dBm.
 
