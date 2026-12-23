@@ -10,7 +10,7 @@ LTE **IDLE Mode scanner** and **Active Mode UE** logs from **Bogura** (Robi). Id
 | `Data_active_session ID_Bogra.zip.001` … `.003` | Active Mode UE export with Session ID (split zip) | `Data_active_session ID_Bogra.xlsb` → `output/Bogura_active_merged.csv.gz` |
 | `System DUMP.xlsb` | Cell-level site dump. Several EUtranCellId values share one Sector name | Sector name on every arm, plus the distance line, on the individual bad-spot maps only |
 | `Physical_Site_Database_V2.0.xlsx` | Earlier physical site database | Not used on the current maps |
-| `Layer 3_Active Mode_Data_Robi_v1.7z` | Decoded Active Mode L3 (LTE-RRC) for Robi / GP / Banglalink | `output/L3_REPORT_FOR_BOGRA.xlsx` |
+| `Layer 3_Active Mode_Data_Robi_v1.7z` | Decoded Active Mode L3 (LTE-RRC) for Robi / GP / Banglalink | `output/L3_REPORT_FOR_BOGRA_v11.xlsx` |
 | `Call dropped & failed_Bogra.xlsx` + `Layer 3_*_Bogra.zip` (under `data/volte_rca/`) | VoLTE Drop/Fail sessions + L3 A/B | Sheet **Call Drop_Fail RCA** in Excel v2.24 |
 
 Idle scanner columns include `Time`, `Longitude`, `Latitude`, `Cell Id`, `DL EARFCN`, `NB RSRP`, `NB RSRQ`, `NB RS SINR` (mapped to RSRP / RSRQ / SINR). Campaign is **Scanner**. Files 1–15 cover 11–21 May 2026.
@@ -27,25 +27,14 @@ Data_active_session ID_Bogra.xlsb (d1…d15)  -->  output/Bogura_active_merged.c
 
 ## L3 REPORT FOR BOGRA (Robi vs GP)
 
-Current file is **v11**. Each publish is a new version. Previous workbooks stay in the repo.
+Current files are the 23 Dec 2026 workbooks:
 
-| Version | File | Contents |
-| --- | --- | --- |
-| v1 | `output/L3_REPORT_FOR_BOGRA_v1.xlsx` | Full parameter list. Sections: Mobility, Power, Idle mode, Others. |
-| v2 | `output/L3_REPORT_FOR_BOGRA_v2.xlsx` | Stable settings and the idle-search finding. |
-| v3 | `output/L3_REPORT_FOR_BOGRA_v3.xlsx` | Full list, named sections, one sheet per section, and a difference sheet per section. |
-| v4 | `output/L3_REPORT_FOR_BOGRA_v4.xlsx` | v3, with TDD frame-structure parameters in their own section. |
-| v5 | `output/L3_REPORT_FOR_BOGRA_v5.xlsx` | v4, with the mapped meaning inside the Robi value and GP value cells. |
-| v6 | `output/L3_REPORT_FOR_BOGRA_v6.xlsx` | v5, with Power first on the Comparison sheet. |
-| v7 | `output/L3_REPORT_FOR_BOGRA_v7.xlsx` | v6 plus on-net VoLTE call setup time for Robi, Grameenphone, and Banglalink. |
-| v8 | `output/L3_REPORT_FOR_BOGRA_v8.xlsx` | Call setup split into segments. The slow Robi step is the caller voice bearer. |
-| v9 | `output/L3_REPORT_FOR_BOGRA_v9.xlsx` | SIB7 GERAN kept out of the LTE idle rows. |
-| v10 | `output/L3_REPORT_FOR_BOGRA_v10.xlsx` | Robi Band value and GP Band Value beside each operator value. |
-| v11 | `output/L3_REPORT_FOR_BOGRA_v11.xlsx` | Each band line matches the value line beside it. |
+| Region | File |
+| --- | --- |
+| Bogura | `output/L3_REPORT_FOR_BOGRA_v11.xlsx` |
+| Mymensingh data | `output/L3_REPORT_FOR_MYMENSINGH_DATA_v3.xlsx` |
 
-`output/L3_REPORT_FOR_BOGRA.xlsx` is a copy of v11.
-
-Mymensingh data Robi vs GP, current workbook: `output/L3_REPORT_FOR_MYMENSINGH_DATA_v3.xlsx`. Each band line matches the value line beside it. Earlier data workbooks remain `output/L3_REPORT_FOR_MYMENSINGH_DATA_v2.xlsx` and `output/L3_REPORT_FOR_MYMENSINGH_DATA.xlsx`.
+Each band line matches the value line beside it.
 
 ## VoLTE call flow chart
 

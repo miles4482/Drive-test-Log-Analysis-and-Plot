@@ -2708,12 +2708,9 @@ def main():
     values, msg_counts, _events, bands = scan(args.l3_dir)
     calls = volte_calls(args.l3_dir)
     out, n_rows, n_diff, sheets = build_v3_workbook(values, msg_counts, args.out, calls, bands)
-    latest = ROOT / "output" / "L3_REPORT_FOR_BOGRA.xlsx"
-    latest.write_bytes(out.read_bytes())
     latest_md = ROOT / "output" / "L3_REPORT_FOR_BOGRA.md"
     latest_md.write_text(out.with_suffix(".md").read_text())
     print(f"Wrote {out}")
-    print(f"Copied current report to {latest}")
     print(f"  parameters: {n_rows}")
     print(f"  differences: {n_diff}")
     print(f"  sheets: {', '.join(sheets)}")
