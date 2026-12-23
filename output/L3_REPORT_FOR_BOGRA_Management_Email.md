@@ -17,7 +17,7 @@ GP is the Operator field `Grameenphone`. Robi 20,251 messages. GP 23,465 message
 
 ## 1. Summary
 
-**Power.** No dominant difference. Uplink open-loop power and RS power match (`p0-NominalPUSCH` −67 dBm, RS power 18 dBm). Robi’s −67 dBm is mostly B3. GP’s −67 dBm is mostly B1.
+**Power.** PA, PB, and reference signal power match. PA is **dB_3** on both. PB is **1** on both. Reference signal power is **18 dBm** on both. Uplink open-loop power also matches (`p0-NominalPUSCH` −67 dBm). Robi’s −67 dBm is mostly B3. GP’s −67 dBm is mostly B1.
 
 **Idle mode.** This is the main policy gap. Robi `s-NonIntraSearch` is **54 dB** and GP is **10 dB**. Robi `t300` is **1000 ms** and GP dominant `t300` is **200 ms**. Robi keeps measuring other layers until serving coverage is strong. GP leaves that search much earlier. The higher Robi idle values are on **B3**. The lower GP idle values are on **B1**. Robi’s camped band is mostly B3. GP’s camped band is mostly B1.
 
@@ -82,20 +82,6 @@ Every section, with every value line from the comparison sheet.
 <tr>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Power</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">PDSCH / RS Power</td>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">nomPDSCH_RS_EPRE_Offset</td>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">0 → 0 dB [556, 48%]<br>5 → 5 dB [141, 12%]<br>1 → 1 dB [113, 10%]<br>2 → 2 dB [94, 8%]<br>-1 → -1 dB [85, 7%]</td>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">0 → 0 dB [456, 35%]<br>2 → 2 dB [226, 18%]<br>3 → 3 dB [223, 17%]<br>1 → 1 dB [186, 14%]<br>-1 → -1 dB [127, 10%]</td>
-</tr>
-<tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Power</td>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">PDSCH / RS Power</td>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">nomPDSCH_RS_EPRE_Offset_r10</td>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">0 [222, 47%]<br>2 [121, 26%]<br>1 [50, 11%]<br>-1 [33, 7%]<br>3 [29, 6%]</td>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">0 [402, 44%]<br>3 [131, 14%]<br>2 [125, 14%]<br>-1 [96, 11%]<br>1 [67, 7%]</td>
-</tr>
-<tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Power</td>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">PDSCH / RS Power</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">p_a</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">dB_3 [425, 88%]<br>dB0 [42, 9%]<br>dB_1dot77 [15, 3%]<br>dB2 [2, 0%]<br>dB1 [1, 0%]</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">dB_3 [397, 63%]<br>dB0 [229, 37%]</td>
@@ -113,6 +99,20 @@ Every section, with every value line from the comparison sheet.
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">referenceSignalPower</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">18 dBm [694, 88%]<br>15 dBm [76, 10%]<br>17 dBm [19, 2%]<br>20 dBm [2, 0%]<br>21 dBm [2, 0%]</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">18 dBm [774, 74%]<br>14 dBm [185, 18%]<br>11 dBm [91, 9%]<br>16 dBm [3, 0%]</td>
+</tr>
+<tr>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Power</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">PDSCH / RS Power</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">nomPDSCH_RS_EPRE_Offset</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">0 → 0 dB [556, 48%]<br>5 → 5 dB [141, 12%]<br>1 → 1 dB [113, 10%]<br>2 → 2 dB [94, 8%]<br>-1 → -1 dB [85, 7%]</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">0 → 0 dB [456, 35%]<br>2 → 2 dB [226, 18%]<br>3 → 3 dB [223, 17%]<br>1 → 1 dB [186, 14%]<br>-1 → -1 dB [127, 10%]</td>
+</tr>
+<tr>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Power</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">PDSCH / RS Power</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">nomPDSCH_RS_EPRE_Offset_r10</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">0 [222, 47%]<br>2 [121, 26%]<br>1 [50, 11%]<br>-1 [33, 7%]<br>3 [29, 6%]</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">0 [402, 44%]<br>3 [131, 14%]<br>2 [125, 14%]<br>-1 [96, 11%]<br>1 [67, 7%]</td>
 </tr>
 <tr>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Power</td>
