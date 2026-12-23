@@ -65,7 +65,20 @@ Order: Power, then Idle, Mobility, Frame, then the other sections.
 | Special subframe | ssp7 | ssp5 |
 | Antenna ports | 2Tx | 4Tx |
 
-## 4. Band note — which band carries the higher value
+## 4. Power comparison
+
+Dominant value, and the band seen most often with that value. All 28 Power parameters are the same.
+
+| Parameter | Robi value | Robi band | GP value | GP band | Status |
+| --- | --- | --- | --- | --- | --- |
+| nomPDSCH_RS_EPRE_Offset | 0 dB (48%) | B3 (48%) | 0 dB (35%) | B41 (37%) | Same |
+| nomPDSCH_RS_EPRE_Offset_r10 | 0 (47%) | B41 (56%) | 0 (44%) | B41 (59%) | Same |
+| p_a | dB_3 (88%) | B1 (44%) | dB_3 (63%) | B3 (60%) | Same |
+| p_b | 1 (82%) | B3 (42%) | 1 (74%) | B3 (51%) | Same |
+| referenceSignalPower | 18 dBm (88%) | B3 (47%) | 18 dBm (74%) | B3 (51%) | Same |
+| dl_PathlossChange | dB1 (89%) | B3 (42%) | dB1 (100%) | band not seen (37%) | Same |
+
+## 5. Band note — which band carries the higher value
 
 | Setting | Higher value | Band of that higher value | Lower value | Band of that lower value |
 | --- | --- | --- | --- | --- |
@@ -82,7 +95,7 @@ Order: Power, then Idle, Mobility, Frame, then the other sections.
 
 Robi’s higher idle bars (54 dB search, 12 dB serving-low, 1000 ms setup) sit on **B3**. GP’s lower idle bars sit on **B1**. The higher inter-frequency entry bar is GP’s **22 dB threshX-High**, and that value is entirely on **B41**.
 
-## 5. Last note
+## 6. Last note
 
 The comparison is the dominant value in the Bogura drive-test log, with the band of that value. It is not a claim that every cell in the database uses that value.
 
