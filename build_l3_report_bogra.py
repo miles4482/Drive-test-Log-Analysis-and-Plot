@@ -2367,7 +2367,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         "ul-CyclicPrefixLength, and tdd-AckNackFeedbackMode, including the copies broadcast in SIB, "
         "sent at handover, and configured on an SCell."
     )
-    cover["A13"].alignment = Alignment(wrap_text=True, vertical="top")
+    cover["A15"].alignment = Alignment(wrap_text=True, vertical="top")
     cover.merge_cells("A15:C17")
     cover.column_dimensions["A"].width = 18
     cover.column_dimensions["B"].width = 88

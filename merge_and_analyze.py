@@ -35,13 +35,20 @@ SUMMARY_MD = OUTPUT_DIR / "analysis_summary.md"
 # Cell-level system dump. One site pie is built from its Sector column, not from the
 # old node-level Physical_Site_Database_V1.0.xlsb.
 SITE_DB_PATH = ROOT / "System DUMP.xlsb"
-# Active Mode UE log. The 11 Nov 2026 archive replaces Borga_Active_mode.csv.
-# It holds one CSV per collection, the same shape as the idle export. Robi,
-# Grameenphone and Banglalink are in the files; the report draws Robi only.
-ACTIVE_ARCHIVE = ROOT / "Borga_Active_mode_11Nov26.7z"
-ACTIVE_DIR = EXTRACT_DIR / "Borga_Active_mode_11Nov26"
+# Active Mode UE log with Raw Session Id (for L3 join). Multi-part zip on the
+# repo root unpacks to one xlsb (sheets d1–d15). Older CSV/7z exports still load.
+ACTIVE_ZIP_PARTS = (
+    ROOT / "Data_active_session ID_Bogra.zip.001",
+    ROOT / "Data_active_session ID_Bogra.zip.002",
+    ROOT / "Data_active_session ID_Bogra.zip.003",
+)
+ACTIVE_XLSB = ROOT / "Data_active_session ID_Bogra.xlsb"
+ACTIVE_ARCHIVE = ACTIVE_XLSB
+ACTIVE_DIR = EXTRACT_DIR / "Data_active_session_ID_Bogra"
 ACTIVE_MERGED = OUTPUT_DIR / "Bogura_active_merged.csv.gz"
-# The CSV stores a clock ("8:40:30 AM") and no calendar date. Pin that clock
+# Excel 1900 date system origin used by .xlsb serials (and by openpyxl).
+ACTIVE_EXCEL_EPOCH = pd.Timestamp("1899-12-30")
+# Older CSV exports store a clock ("8:40:30 AM") and no calendar date. Pin that clock
 # so a later rebuild does not move the timestamp onto the day the script runs.
 ACTIVE_CLOCK_ANCHOR = pd.Timestamp("1970-01-01")
 # Idle maps are the Robi scanner. The active file also carries a Grameenphone UE on the
@@ -50,6 +57,20 @@ ACTIVE_OPERATOR = "Robi"
 # Primary serving cell. M-SCell1 and M-SCell2 are carrier-aggregation neighbours
 # and are left out of the Active maps.
 ACTIVE_CELL_TYPE = "M-PCell"
+# Extra Active columns kept in the merged CSV (Session Id unlocks L3 pairing).
+ACTIVE_EXTRA_COLUMNS = (
+    "Operator",
+    "Data Technology",
+    "Technology Band",
+    "Collection",
+    "Campaign",
+    "Type",
+    "Raw Session Id",
+    "MNC",
+    "CGI",
+    "TAC",
+    "UL EARFCN",
+)
 
 SCANNER_RENAME = {
     "NB RSRP": "RSRP",
@@ -662,33 +683,35 @@ def _sectors_near(lat: float, lon: float, km: float = 8.5) -> list[dict]:
     return list(best.values())
 
 
-def _blank_segments(samples: pd.DataFrame, spot: pd.Series) -> list[dict]:
-    """Driven stretches inside the circle where the map has no plot.
+def _blank_search_box(spot: pd.Series) -> tuple[float, float, float, float, float, float]:
+    """Lat/lon centre and half-axes for blank search around a bad spot.
 
-    A normal sample is a few metres from the next one. A jump of 80 m to 1.6 km
-    at driving speed, on the same log, is a blank: the road was driven and
-    nothing was plotted. Those metres are part of this bad spot.
+    The tight drawn oval is too small: blanks that sit on the same map just
+    outside that oval must still count. Search at least 2.8 km from the spot
+    centre, and never smaller than the stored outline.
     """
-    if samples is None or samples.empty or "outline_width_km" not in getattr(spot, "index", []):
-        return []
-    if pd.isna(spot.get("outline_width_km")):
-        return []
-    need = ["Latitude", "Longitude", "Time"]
-    if any(col not in samples.columns for col in need):
-        return []
-    work = samples.dropna(subset=need).sort_values("Time")
+    lat0 = float(spot.get("outline_lat", spot["lat"]))
+    lon0 = float(spot.get("outline_lon", spot["lon"]))
+    km_lon = _km_per_deg_lon(lat0)
+    half_w = max(float(spot.get("outline_width_km") or 0) / 2.0, 2.8)
+    half_h = max(float(spot.get("outline_height_km") or 0) / 2.0, 2.8)
+    return lat0, lon0, half_w / km_lon, half_h / 111.32, half_w, half_h
+
+
+def _blank_gaps_from_track(
+    work: pd.DataFrame,
+    lat0: float,
+    lon0: float,
+    half_w: float,
+    half_h: float,
+) -> list[dict]:
+    """Gap list from one time-ordered track clipped to the search ellipse."""
     if len(work) < 2:
         return []
     lat = work["Latitude"].to_numpy(dtype=float)
     lon = work["Longitude"].to_numpy(dtype=float)
     time_s = pd.to_datetime(work["Time"]).to_numpy(dtype="datetime64[ns]").astype("int64") / 1e9
     source = work["Source"].to_numpy() if "Source" in work.columns else np.zeros(len(work))
-    lat0 = float(spot["outline_lat"])
-    lon0 = float(spot["outline_lon"])
-    half_w = float(spot["outline_width_km"]) / _km_per_deg_lon(lat0) / 2.0
-    half_h = float(spot["outline_height_km"]) / 111.32 / 2.0
-    if half_w <= 0 or half_h <= 0:
-        return []
     same = source[:-1] == source[1:]
     dt = time_s[1:] - time_s[:-1]
     dist_m = _equirect_km(lat[:-1], lon[:-1], lat[1:], lon[1:]) * 1000.0
@@ -696,18 +719,23 @@ def _blank_segments(samples: pd.DataFrame, spot: pd.Series) -> list[dict]:
     mid_lat = (lat[:-1] + lat[1:]) / 2.0
     mid_lon = (lon[:-1] + lon[1:]) / 2.0
     inside = ((mid_lon - lon0) / half_w) ** 2 + ((mid_lat - lat0) / half_h) ** 2 <= 1.0
+    # A blank is a hole on the driven road. Slow traffic (~5 km/h) still counts.
+    # Gaps longer than 2.8 km are a jump off the road, not a blank to circle.
     keep = (
         same
-        & (dt >= 8.0)
-        & (dt <= 150.0)
+        & (dt >= 5.0)
+        & (dt <= 1800.0)
         & (dist_m >= 80.0)
-        & (dist_m <= 1600.0)
-        & (speed >= 15.0)
-        & (speed <= 120.0)
+        & (dist_m <= 2800.0)
+        & (speed >= 4.0)
+        & (speed <= 130.0)
         & inside
     )
     idx = np.flatnonzero(keep)
-    order = idx[np.argsort(-dist_m[idx])]
+    rsrp = (
+        pd.to_numeric(work["RSRP"], errors="coerce").to_numpy(dtype=float)
+        if "RSRP" in work.columns else np.full(len(work), np.nan)
+    )
     return [
         {
             "lat": float(mid_lat[i]),
@@ -717,9 +745,72 @@ def _blank_segments(samples: pd.DataFrame, spot: pd.Series) -> list[dict]:
             "lat2": float(lat[i + 1]),
             "lon2": float(lon[i + 1]),
             "length_m": float(dist_m[i]),
+            "rsrp1": None if not np.isfinite(rsrp[i]) else float(rsrp[i]),
+            "rsrp2": None if not np.isfinite(rsrp[i + 1]) else float(rsrp[i + 1]),
         }
-        for i in order
+        for i in idx
     ]
+
+
+def _blank_segments(samples: pd.DataFrame, spot: pd.Series) -> list[dict]:
+    """Driven stretches near the bad spot where the map has no plot.
+
+    A jump of 80 m to 6 km at driving speed on the same log is a blank, including
+    holes that take up to 30 minutes. Those metres are part of this bad spot and
+    must be circled. Two passes run:
+
+    1. Full-track consecutive samples whose midpoint sits in the search box.
+    2. Map-neighbourhood samples only (points inside the search box, then sorted
+       by time). That catches a blank the map shows when the UE left the window
+       and came back — the stretch still has no plot on this bad-spot map.
+    """
+    if samples is None or samples.empty:
+        return []
+    need = ["Latitude", "Longitude", "Time"]
+    if any(col not in samples.columns for col in need):
+        return []
+    if "outline_width_km" not in getattr(spot, "index", []) or pd.isna(spot.get("outline_width_km")):
+        spot = pd.Series({
+            **dict(spot),
+            "outline_lat": float(spot["lat"]),
+            "outline_lon": float(spot["lon"]),
+            "outline_width_km": 5.6,
+            "outline_height_km": 5.6,
+        })
+    lat0, lon0, half_w, half_h, _w_km, _h_km = _blank_search_box(spot)
+    if half_w <= 0 or half_h <= 0:
+        return []
+    work = samples.dropna(subset=need).sort_values("Time")
+    if len(work) < 2:
+        return []
+    gaps = _blank_gaps_from_track(work, lat0, lon0, half_w, half_h)
+    # Neighbourhood pass: only samples inside the search box.
+    local = work[
+        ((work["Longitude"].astype(float) - lon0) / half_w) ** 2
+        + ((work["Latitude"].astype(float) - lat0) / half_h) ** 2
+        <= 1.0
+    ].sort_values("Time")
+    gaps.extend(_blank_gaps_from_track(local, lat0, lon0, half_w, half_h))
+    # Deduplicate nearly identical gaps (same ends within ~40 m).
+    unique: list[dict] = []
+    for gap in sorted(gaps, key=lambda item: -float(item["length_m"])):
+        dup = False
+        for kept in unique:
+            if (
+                _equirect_km(gap["lat1"], gap["lon1"], kept["lat1"], kept["lon1"]) * 1000.0 < 40.0
+                and _equirect_km(gap["lat2"], gap["lon2"], kept["lat2"], kept["lon2"]) * 1000.0 < 40.0
+            ):
+                dup = True
+                break
+            if (
+                _equirect_km(gap["lat1"], gap["lon1"], kept["lat2"], kept["lon2"]) * 1000.0 < 40.0
+                and _equirect_km(gap["lat2"], gap["lon2"], kept["lat1"], kept["lon1"]) * 1000.0 < 40.0
+            ):
+                dup = True
+                break
+        if not dup:
+            unique.append(gap)
+    return unique
 
 
 def _not_required(reason: str) -> str:
@@ -944,44 +1035,254 @@ def _azimuth_gap(left: float, right: float) -> float:
     return abs(_signed_deg(left, right))
 
 
-def _new_site_azimuths(site_lat: float, site_lon: float, face: float) -> list[tuple[float, float]]:
-    """One sector on the bad spot, two toward the higher population, gaps at least 45°.
+def _cover_bearings_for_new_site(
+    site_lat: float,
+    site_lon: float,
+    red_lat: float,
+    red_lon: float,
+    blanks: list[dict] | None = None,
+    red_points: list[tuple[float, float]] | None = None,
+) -> list[tuple[float, str, float]]:
+    """Bearings the new site must cover, heaviest first.
 
-    Returns (azimuth, people per km²) with the bad-spot sector first. Equal spacing
-    is used only when the population grid has no people to choose between.
+    A blank and a poor road that face different ways stay as two bearings.
+    They are not averaged into one direction. Each item is
+    (bearing, kind, weight). kind is "blank" or "bad".
+    """
+    points: list[tuple[float, str, float]] = []
+    for gap in blanks or []:
+        length = float(gap.get("length_m") or 0)
+        if length < 80:
+            continue
+        b1 = _bearing_deg(site_lat, site_lon, float(gap["lat1"]), float(gap["lon1"])) % 360.0
+        b2 = _bearing_deg(site_lat, site_lon, float(gap["lat2"]), float(gap["lon2"])) % 360.0
+        # One bearing per hole. A wide hole uses the mean of its two ends so
+        # both ends sit inside that sector. Only a bend past 70° is split.
+        if _azimuth_gap(b1, b2) <= 70.0:
+            sx = math.sin(math.radians(b1)) + math.sin(math.radians(b2))
+            cy = math.cos(math.radians(b1)) + math.cos(math.radians(b2))
+            aim = math.degrees(math.atan2(sx, cy)) % 360.0
+            points.append((aim, "blank", length))
+        else:
+            points.append((b1, "blank", length * 0.5))
+            points.append((b2, "blank", length * 0.5))
+    if red_points:
+        for lat, lon in red_points:
+            br = _bearing_deg(site_lat, site_lon, float(lat), float(lon)) % 360.0
+            points.append((br, "bad", 160.0))
+    elif red_lat or red_lon:
+        points.append((
+            _bearing_deg(site_lat, site_lon, red_lat, red_lon) % 360.0, "bad", 160.0,
+        ))
+    clusters: list[dict] = []
+    for br, kind, weight in sorted(points, key=lambda item: -item[2]):
+        host = next((c for c in clusters if _azimuth_gap(br, c["bearing"]) <= 40.0), None)
+        if host is None:
+            clusters.append({
+                "bearing": br,
+                "kind": kind,
+                "weight": weight,
+                "sx": math.sin(math.radians(br)) * weight,
+                "cy": math.cos(math.radians(br)) * weight,
+            })
+            continue
+        host["weight"] += weight
+        host["sx"] += math.sin(math.radians(br)) * weight
+        host["cy"] += math.cos(math.radians(br)) * weight
+        host["bearing"] = math.degrees(math.atan2(host["sx"], host["cy"])) % 360.0
+        if kind == "blank":
+            host["kind"] = "blank"
+    clusters.sort(key=lambda item: -item["weight"])
+    return [(float(c["bearing"]), str(c["kind"]), float(c["weight"])) for c in clusters]
+
+
+def _new_site_azimuths(
+    site_lat: float,
+    site_lon: float,
+    face: float,
+    cover: list[tuple[float, str]] | None = None,
+) -> list[tuple[float, float, str]]:
+    """Up to two sectors on blank/bad road first; the rest toward population.
+
+    Returns (azimuth, people per km², aim_tag). aim_tag is "blank", "bad", or "population".
+    Gaps stay at least 45°.
     """
     face = face % 360.0
-    face_pop = _wedge_population(site_lat, site_lon, face)
-    candidates = []
+    clusters: list[tuple[float, str, float]] = []
+    for item in cover or []:
+        if len(item) >= 3:
+            clusters.append((float(item[0]) % 360.0, str(item[1]), float(item[2])))
+        else:
+            clusters.append((float(item[0]) % 360.0, str(item[1]), 1.0))
+    if not clusters:
+        clusters = [(face, "bad", 1.0)]
+    # Two sectors on the bad area. One corridor (blank and road on the same
+    # side) gets a pair 60° apart. Two corridors get one sector each.
+    first_br, first_kind, first_w = clusters[0]
+    second = next((
+        item for item in clusters[1:]
+        if _azimuth_gap(item[0], first_br) >= 50.0 and (item[2] >= 150.0 or item[2] >= first_w * 0.25)
+    ), None)
+    if second is None:
+        chosen = [
+            ((first_br - 30.0) % 360.0, first_kind),
+            ((first_br + 30.0) % 360.0, first_kind),
+        ]
+    else:
+        chosen = [
+            (first_br, first_kind),
+            (second[0] % 360.0, second[1]),
+        ]
+
+    blocked = [az for az, _k in chosen]
+    pop_candidates = []
     for deg in range(0, 360, 5):
-        if _azimuth_gap(face, deg) < NEW_SITE_MIN_GAP_DEG:
+        if any(_azimuth_gap(deg, az) < NEW_SITE_MIN_GAP_DEG for az in blocked):
             continue
-        candidates.append((float(deg), _wedge_population(site_lat, site_lon, deg)))
-    best: tuple[float, float, float] | None = None
-    for index, (az1, pop1) in enumerate(candidates):
-        for az2, pop2 in candidates[index + 1 :]:
-            if _azimuth_gap(az1, az2) < NEW_SITE_MIN_GAP_DEG:
-                continue
-            score = pop1 + pop2
-            if best is None or score > best[0]:
-                best = (score, az1, az2)
-    if best is None or best[0] <= 0:
-        offsets = (0.0, 120.0, 240.0)
-        return [( (face + offset) % 360.0, _wedge_population(site_lat, site_lon, (face + offset) % 360.0)) for offset in offsets]
-    second, third = best[1], best[2]
+        pop_candidates.append((float(deg), _wedge_population(site_lat, site_lon, deg)))
+    while len(chosen) < 3:
+        if pop_candidates:
+            pop_candidates.sort(key=lambda item: -item[1])
+            az, _pop = pop_candidates[0]
+            chosen.append((az, "population"))
+            blocked.append(az)
+            pop_candidates = [
+                item for item in pop_candidates
+                if _azimuth_gap(item[0], az) >= NEW_SITE_MIN_GAP_DEG
+            ]
+        else:
+            # Equal spacing fallback when the grid has no free wedge.
+            probe = (chosen[-1][0] + 120.0) % 360.0
+            for _ in range(24):
+                if all(_azimuth_gap(probe, az) >= NEW_SITE_MIN_GAP_DEG for az in blocked):
+                    break
+                probe = (probe + 15.0) % 360.0
+            chosen.append((probe, "population"))
+            blocked.append(probe)
+
     return [
-        (face, face_pop),
-        (second, _wedge_population(site_lat, site_lon, second)),
-        (third, _wedge_population(site_lat, site_lon, third)),
+        (az, _wedge_population(site_lat, site_lon, az), kind)
+        for az, kind in chosen[:3]
     ]
 
 
-def _new_site_text(lat: float, lon: float, red_lat: float, red_lon: float, sectors: list[dict]) -> tuple[str, str]:
+def _neighbor_retune_for_new_site(
+    site_lat: float, site_lon: float, sectors: list[dict],
+) -> list[dict]:
+    """Azimuth and tilt on L900 neighbors so their beam meets the new site.
+
+    A sector that already faces the new site is kept on that bearing and tilted
+    to the boundary at about two thirds of the distance. A sector within 55°
+    is turned toward the new site, at most 25°, unless that turn would cross
+    another sector or leave a much busier bearing.
+    """
+    actions = []
+    for site in _sites_around(sectors, site_lat, site_lon):
+        if site["dist"] < 0.4 or site["dist"] > 7.0:
+            continue
+        l900 = [
+            rec for rec in site["recs"]
+            if str(rec.get("layer") or "") == "L900" and rec.get("azimuth") is not None
+        ]
+        if not l900:
+            continue
+        bearing = float(site["bearing"])
+        rec = min(l900, key=lambda item: abs(_signed_deg(float(item["azimuth"]), bearing)))
+        signed = _signed_deg(float(rec["azimuth"]), bearing)
+        off = abs(signed)
+        if off > 55.0:
+            continue
+        turn = math.copysign(min(off, 25.0), signed) if off >= 10.0 else 0.0
+        new_az = (float(rec["azimuth"]) + turn) % 360.0
+        others = [
+            float(other["azimuth"]) for other in site["recs"]
+            if other is not rec and other.get("azimuth") is not None
+        ]
+        if any(_azimuth_gap(new_az, az) < NEW_SITE_MIN_GAP_DEG for az in others):
+            turn = 0.0
+            new_az = float(rec["azimuth"])
+        if abs(turn) >= 8.0:
+            old_pop = _wedge_population(float(rec["lat"]), float(rec["lon"]), float(rec["azimuth"]))
+            new_pop = _wedge_population(float(rec["lat"]), float(rec["lon"]), new_az)
+            if new_pop + 50.0 < old_pop * 0.75:
+                turn = 0.0
+        edge_km = max(0.4, float(site["dist"]) * 0.65)
+        desired = _ground_tilt_deg(rec.get("height") or site.get("height"), edge_km)
+        current = rec.get("etilt")
+        delta = 0.0
+        if current is not None:
+            delta = float(desired) - float(current)
+            delta = min(4.0, max(-2.0, delta))
+            if abs(delta) < 1.0:
+                delta = 0.0
+        if abs(turn) < 8.0 and abs(delta) < 1.0:
+            continue
+        item = {
+            "rec": rec,
+            "dist": site["dist"],
+            "off": off,
+            "delta": delta,
+            "turn": turn,
+            "old_pop": None,
+            "new_pop": None,
+            "overshoot": False,
+            "site": site["name"],
+        }
+        action = _tune_action(item)
+        action["action"] = "Retune for new site"
+        # Same whole degree the suggestion prints (half a degree rounds up).
+        for key in ("p_azimuth", "p_et", "p_mt"):
+            if action.get(key) is None:
+                continue
+            action[key] = float(math.floor(float(action[key]) + 0.5))
+        changed = (
+            (action.get("azimuth") is not None and action.get("p_azimuth") is not None
+             and _azimuth_gap(float(action["azimuth"]), float(action["p_azimuth"])) >= 0.5)
+            or (action.get("et") is not None and action.get("p_et") is not None
+                and abs(float(action["et"]) - float(action["p_et"])) >= 0.5)
+            or (action.get("mt") is not None and action.get("p_mt") is not None
+                and abs(float(action["mt"]) - float(action["p_mt"])) >= 0.5)
+        )
+        if not changed:
+            continue
+        actions.append(action)
+        if len(actions) >= 4:
+            break
+    return actions
+
+
+def _neighbor_retune_sentence(action: dict) -> str:
+    """One neighbor change: azimuth, tilt, or both."""
+    bits = []
+    old_az, new_az = action.get("azimuth"), action.get("p_azimuth")
+    if old_az is not None and new_az is not None and _azimuth_gap(float(old_az), float(new_az)) >= 0.5:
+        bits.append(f"azimuth {_deg_text(float(old_az))}° to {_deg_text(float(new_az))}°")
+    old_et, new_et = action.get("et"), action.get("p_et")
+    if old_et is not None and new_et is not None and abs(float(new_et) - float(old_et)) >= 0.5:
+        bits.append(f"E_tilt {_deg_text(float(old_et))}° to {_deg_text(float(new_et))}°")
+    if not bits:
+        return ""
+    who = f"{action.get('sector') or ''} L900".strip()
+    return f"{action.get('site')} {who}: " + ", ".join(bits) + ", so the beam meets the new site."
+
+
+def _new_site_text(
+    lat: float,
+    lon: float,
+    red_lat: float,
+    red_lon: float,
+    sectors: list[dict],
+    blanks: list[dict] | None = None,
+    red_points: list[tuple[float, float]] | None = None,
+) -> tuple[str, str]:
     site_lat = lat + 0.18 / 111.32
     site_lon = lon
     face = _bearing_deg(site_lat, site_lon, red_lat, red_lon)
-    planned = _new_site_azimuths(site_lat, site_lon, face)
-    azimuths = [az for az, _pop in planned]
+    cover = _cover_bearings_for_new_site(
+        site_lat, site_lon, red_lat, red_lon, blanks=blanks, red_points=red_points,
+    )
+    planned = _new_site_azimuths(site_lat, site_lon, face, cover=cover)
+    azimuths = [az for az, _pop, _kind in planned]
     near = min(
         (float(_equirect_km(rec["lat"], rec["lon"], site_lat, site_lon)) for rec in sectors),
         default=5.0,
@@ -992,9 +1293,11 @@ def _new_site_text(lat: float, lon: float, red_lat: float, red_lon: float, secto
     gaps = [((ordered[(i + 1) % 3] - az) % 360.0) for i, az in enumerate(ordered)]
     gap_text = ", ".join(f"{gap:.0f}°" for gap in gaps)
     sentences = []
-    for index, (az, pop) in enumerate(planned):
-        tilt = face_tilt if index == 0 else outer_tilt
-        if index == 0:
+    for index, (az, pop, kind) in enumerate(planned):
+        tilt = face_tilt if kind in ("blank", "bad") and index < 2 else outer_tilt
+        if kind == "blank":
+            aim = "aims at the blank road"
+        elif kind == "bad":
             aim = "aims at the bad spot"
         else:
             aim = f"aims toward the higher population, {_people(pop)}"
@@ -1009,7 +1312,8 @@ def _new_site_text(lat: float, lon: float, red_lat: float, red_lon: float, secto
     )
     where = f"New site {site_lat:.5f}, {site_lon:.5f}"
     actions = []
-    for index, az in enumerate(azimuths):
+    for index, (az, _pop, kind) in enumerate(planned):
+        tilt = face_tilt if kind in ("blank", "bad") and index < 2 else outer_tilt
         actions.append({
             "site": where,
             "sector": f"S{index + 1}",
@@ -1020,10 +1324,15 @@ def _new_site_text(lat: float, lon: float, red_lat: float, red_lon: float, secto
             "mt": None,
             "p_height": 30.0,
             "p_azimuth": _ep_num(az),
-            "p_et": float(face_tilt if index == 0 else outer_tilt),
+            "p_et": float(tilt),
             "p_mt": 0.0,
             "action": "New 3-sector site",
         })
+    neighbors = _neighbor_retune_for_new_site(site_lat, site_lon, sectors)
+    notes = [line for line in (_neighbor_retune_sentence(action) for action in neighbors) if line]
+    if notes:
+        text += " Neighbor sites are retuned so their coverage meets the new site. " + " ".join(notes)
+        actions.extend(neighbors)
     return "New site", text, _proposal_draw(
         "new", site_lat, site_lon, azimuths, red_lat, red_lon, "New site",
     ), actions
@@ -1037,13 +1346,16 @@ def _choose_coverage_fix(
     target_lon: float,
     red_lat: float,
     red_lon: float,
+    blanks: list[dict] | None = None,
+    red_points: list[tuple[float, float]] | None = None,
 ) -> dict:
     """Pick one final solution from the distance rules.
 
     A null inside 1.5 km is always a 4th L900 sector. Downtilt is limited to 2°.
     When the spot needs more downtilt, a 4th sector within 1 km is used instead.
     A 4th sector also replaces a new site when a host inside 3 km can aim at the
-    bad spot. A new 3-sector site is kept only when no such host exists.
+    bad spot. A new 3-sector site is kept only when no such host exists. New-site
+    azimuths cover blank/bad road first (up to two sectors), then population.
     """
     nearby = [site for site in sites if site["dist"] <= TUNE_KM]
     nulls = [site for site in sites if site["in_null"]]
@@ -1247,7 +1559,10 @@ def _choose_coverage_fix(
             f"{saver['name']} is inside 3 km, so a new 3-sector site is not added.",
         )
 
-    new_site, new_text, new_draw, new_actions = _new_site_text(target_lat, target_lon, red_lat, red_lon, sectors)
+    new_site, new_text, new_draw, new_actions = _new_site_text(
+        target_lat, target_lon, red_lat, red_lon, sectors,
+        blanks=blanks, red_points=red_points,
+    )
     if nearest is None:
         far = "No sector was found inside the L900 reach."
     elif nearest["dist"] > TUNE_KM:
@@ -1267,9 +1582,24 @@ def _choose_coverage_fix(
         )
     else:
         fourth = f"A 4th sector was not the chosen step. {usable_null['name']} is {usable_null['dist']:.1f} km away."
+    neighbor_notes = [
+        line for action in new_actions
+        if action.get("action") == "Retune for new site"
+        for line in [_neighbor_retune_sentence(action)]
+        if line
+    ]
+    tilt_step = (
+        "Final. " + " ".join(neighbor_notes)
+        if neighbor_notes else _not_required(far)
+    )
+    azimuth_step = (
+        "Final. Neighbor azimuths are turned toward the new site so the beams meet. "
+        + " ".join(neighbor_notes)
+        if neighbor_notes else _not_required(far + f" Population on the spot is {_people(spot_pop)}.")
+    )
     return pack("new", new_site, new_text, steps_for(
-        _not_required(far),
-        _not_required(far + f" Population on the spot is {_people(spot_pop)}."),
+        tilt_step,
+        azimuth_step,
         _not_required(fourth),
         "Final. " + new_text,
     ), new_draw, new_actions)
@@ -1775,8 +2105,9 @@ def _number_actions(text: str) -> str:
             points[-1] = points[-1].rstrip(".") + ". " + sentence
         else:
             points.append(sentence)
-    if len(points) < 2:
+    if not points:
         return text.strip()
+    # Always number suggestion lines so Excel and PPT match the same list style.
     lines = [f"{number}. {sentence}" for number, sentence in enumerate(points, start=1)]
     lines.extend(tail)
     return "\n".join(lines)
@@ -1964,7 +2295,7 @@ def _offbeam_pockets(samples: pd.DataFrame, column: str, spot: pd.Series, beams:
             "red": _run_length_m(run),
             "blank": 0.0,
         })
-    for gap in _blank_segments(samples, spot):
+    for gap in _report_blanks(samples, spot, column):
         points.append({
             "lat": (float(gap["lat1"]) + float(gap["lat2"])) / 2.0,
             "lon": (float(gap["lon1"]) + float(gap["lon2"])) / 2.0,
@@ -2455,7 +2786,7 @@ def bad_spot_advice(samples: pd.DataFrame, column: str, spot: pd.Series, mode: s
     at the bad spot. A new 3-sector site is kept only past that. The side table
     shows all four steps. The final one is marked.
     """
-    blanks = _blank_segments(samples, spot)
+    blanks = _report_blanks(samples, spot, column)
     blank_m = sum(item["length_m"] for item in blanks)
     bins = _red_bins_inside(samples, column, spot)
     runs = _red_runs(bins) if bins else []
@@ -2478,10 +2809,10 @@ def bad_spot_advice(samples: pd.DataFrame, column: str, spot: pd.Series, mode: s
     finding_lines = []
     if blank_m >= 80:
         finding_lines.append(
-            f"Blank, no plot, {blank_m:,.0f} m inside this circle is counted as part of this bad spot."
+            f"Blank, no plot, {blank_m:,.0f} m on this map is counted as part of this bad spot."
         )
     else:
-        finding_lines.append("No driven blank inside this circle. The poor road is the red plot.")
+        finding_lines.append("No driven blank on this map. The poor road is the red plot.")
     def serving_bits(chosen: list[dict]) -> list[str]:
         served: dict[tuple, dict] = {}
         for item in chosen:
@@ -2525,8 +2856,10 @@ def bad_spot_advice(samples: pd.DataFrame, column: str, spot: pd.Series, mode: s
             f"Nearest sector is {sites[0]['name']} at {sites[0]['dist']:.1f} km. "
             f"{sum(site['dist'] <= TUNE_KM for site in sites)} site(s) are inside 2.5 km."
         )
+    red_points = [(float(item["lat"]), float(item["lon"])) for item in (bins or [])]
     choice = _choose_coverage_fix(
         sites, sectors, spot_pop, target_lat, target_lon, red_lat, red_lon,
+        blanks=blanks, red_points=red_points,
     )
     choice = _separate_fourth_sector(choice, sites, spot_pop)
     choice = _turn_neighbor_to_long_end(
@@ -2654,7 +2987,7 @@ def _spot_sections(
     poor_m = float(spot.get("length_m") or 0)
     geo = [
         f"1. Poor run {poor_m:.0f} m."
-        + (f" Blank inside the circle {blank_m:,.0f} m." if blank_m >= 80 else " No driven blank inside the circle."),
+        + (f" Blank on this map {blank_m:,.0f} m." if blank_m >= 80 else " No driven blank on this map."),
         f"2. Centre {lat:.5f}, {lon:.5f}. WorldPop 2020 {_people(spot_pop)}.",
     ]
     nearest_bits = []
@@ -2682,7 +3015,10 @@ def _spot_sections(
             + f" {near_bit} No host inside 3 km can take a 4th sector."
         )
         cause += "\n2. The logged servers are side-lobe or overshoot signals. No cell holds the road."
-        cause += "\n3. Tilt cannot turn a beam or close a hole this far from the nearest site. A new 3-sector L900 site is the fix."
+        cause += (
+            "\n3. Two new sectors aim at the blank and the poor road. The third aims at population. "
+            "Neighbor L900 sectors that face the new site are retuned in azimuth and tilt so the beams meet."
+        )
     elif kind == "fourth":
         cause = (
             f"1. The poor run is {poor_m:.0f} m"
@@ -4063,7 +4399,7 @@ def min_consecutive_m(column: str) -> float:
 # a later edit that retunes a rule fails the report check instead of passing quietly.
 # Spot counts are circles and discrete areas per sheet.
 # Idle stays on the published Borga_Idle_V2.0 result. Active follows
-# Borga_Active_mode_11Nov26.7z: Robi M-PCell only, strongest RSRP at each location.
+# Data_active_session ID_Bogra.xlsb: Robi M-PCell only, strongest RSRP at each location.
 LOGIC_LOCK = {
     "active_operator": "Robi",
     "sweep_s": 4.0,
@@ -4086,7 +4422,7 @@ LOGIC_LOCK = {
     # keep these circle counts. RSRQ and SINR rules still colour the KPI maps.
     "counts": {
         "Bad Spot RSRP": (26, 0),
-        "Bad Spot RSRP_Active": (99, 0),
+        "Bad Spot RSRP_Active": (97, 0),
     },
 }
 
@@ -4952,7 +5288,6 @@ def _record_circle_pixels(
     save_dpi = float(MAP_DPI)
     circles = []
     for i, (_, spot) in enumerate(spots.iterrows()):
-        n = name_start + i
         use_ax = axes[i] if axes is not None else ax
         cx, cy, w, h, _angle, _style = _spot_outline(spot)
         x0, y_lo = use_ax.transData.transform((cx - w / 2.0, cy - h / 2.0))
@@ -4966,8 +5301,11 @@ def _record_circle_pixels(
 
         left, right = to_saved_x(x0), to_saved_x(x1)
         top, bottom = to_saved_y_top(y_hi), to_saved_y_top(y_lo)
+        # Primary keeps Circle N. Extra satellite ovals use Circle Na, Nb, …
+        # so they do not collide with the next bad-spot number.
+        label = f"Circle {name_start}" if i == 0 else f"Circle {name_start}{chr(ord('a') + i)}"
         circles.append({
-            "name": f"Circle {n}",
+            "name": label,
             "x": float(min(left, right)),
             "y": float(min(top, bottom)),
             "w": float(abs(right - left)),
@@ -5170,7 +5508,7 @@ def _bad_road_segments(samples: pd.DataFrame, spot: pd.Series) -> list[tuple[tup
     for left, right in zip(points, points[1:]):
         if float(_equirect_km(left[0], left[1], right[0], right[1])) * 1000.0 <= 450.0:
             segments.append((left, right))
-    for gap in _blank_segments(samples, spot):
+    for gap in _report_blanks(samples, spot, "RSRP"):
         segments.append(((gap["lat1"], gap["lon1"]), (gap["lat2"], gap["lon2"])))
     extended = []
     for start, end in segments:
@@ -6118,6 +6456,537 @@ def with_tight_outline(
     return display
 
 
+# One pocket circle stays under this diameter. Wider poor+blank road is split
+# into as many circles as needed so every red sample and blank is covered.
+POCKET_CIRCLE_MAX_KM = 3.2
+POCKET_CIRCLE_PAD_KM = 0.12
+POCKET_CIRCLE_MIN_KM = 0.40
+# Drawn bad-spot circles stay ~1 km across so they hug the road and do not
+# spill across empty fields or stack on a neighbour.
+CIRCLE_MAX_RAD_KM = 0.48
+CIRCLE_SEED_SPACING_KM = 1.05
+CIRCLE_OVERLAP_MARGIN = 1.05
+
+
+def _cover_points_for_circles(
+    samples: pd.DataFrame, spot: pd.Series, column: str,
+) -> list[tuple[float, float]]:
+    """Lat/lon points that must sit inside a bad-spot circle: red road + blanks."""
+    points: list[tuple[float, float]] = []
+    inside = _samples_inside_outline(samples, spot)
+    if inside is not None and not inside.empty and column in inside.columns:
+        values = pd.to_numeric(inside[column], errors="coerce")
+        cut = (
+            min(float(BAD_SPOT_RULES[column]["threshold"]), -115.0)
+            if column == "RSRP"
+            else float(BAD_SPOT_RULES[column]["threshold"])
+        )
+        red = inside.loc[values < cut].dropna(subset=["Latitude", "Longitude"])
+        for lat, lon in zip(
+            red["Latitude"].astype(float).to_numpy(),
+            red["Longitude"].astype(float).to_numpy(),
+        ):
+            points.append((float(lat), float(lon)))
+    for gap in _blank_segments(samples, spot):
+        if float(gap.get("length_m") or 0) < 80:
+            continue
+        points.append((float(gap["lat1"]), float(gap["lon1"])))
+        points.append((float(gap["lat2"]), float(gap["lon2"])))
+        points.append((float(gap["lat"]), float(gap["lon"])))
+    if points:
+        return points
+    return [(float(spot["lat"]), float(spot["lon"]))]
+
+
+def _cluster_cover_points(
+    points: list[tuple[float, float]], max_diam_km: float = POCKET_CIRCLE_MAX_KM,
+) -> list[list[tuple[float, float]]]:
+    """Greedy pockets along the long axis of the cover points. No cluster count cap.
+
+    Points are projected onto the principal direction of the stretch, sorted, and
+    packed into runs whose bounding diagonal stays under max_diam_km. That keeps
+    every red sample and blank covered without one oversized oval.
+    """
+    if not points:
+        return []
+    if len(points) == 1:
+        return [points]
+    # Thin dense red clouds so clustering stays fast; blank ends stay.
+    if len(points) > 80:
+        step = max(1, len(points) // 60)
+        points = points[::step] + [points[-1]]
+    lat0 = float(np.mean([p[0] for p in points]))
+    lon0 = float(np.mean([p[1] for p in points]))
+    km_lon = _km_per_deg_lon(lat0)
+    xy = np.array(
+        [((lon - lon0) * km_lon, (lat - lat0) * 111.32) for lat, lon in points],
+        dtype=float,
+    )
+    # Principal axis from covariance; fall back to x when the stretch is tiny.
+    if len(xy) >= 2:
+        cov = np.cov(xy.T)
+        vals, vecs = np.linalg.eigh(cov)
+        axis = vecs[:, int(np.argmax(vals))]
+    else:
+        axis = np.array([1.0, 0.0])
+    order = np.argsort(xy @ axis)
+    clusters: list[list[tuple[float, float]]] = []
+    current: list[int] = []
+
+    def bbox_diag(members: list[int]) -> float:
+        part = xy[members]
+        dx = float(part[:, 0].max() - part[:, 0].min())
+        dy = float(part[:, 1].max() - part[:, 1].min())
+        return math.hypot(dx, dy)
+
+    for index in order.tolist():
+        trial = current + [index]
+        if current and bbox_diag(trial) > max_diam_km:
+            clusters.append([points[i] for i in current])
+            current = [index]
+        else:
+            current = trial
+    if current:
+        clusters.append([points[i] for i in current])
+    return clusters
+
+
+def _outline_from_points(
+    template: pd.Series, points: list[tuple[float, float]], *, dotted: bool, contain: bool = False,
+) -> pd.Series:
+    """Tight oval around a pocket of cover points (red road or blank).
+
+    contain=True draws a real circle that holds every point. A fitted ellipse
+    leaves the ends of a diagonal blank outside the oval.
+    """
+    lats = [p[0] for p in points]
+    lons = [p[1] for p in points]
+    lat0 = float((min(lats) + max(lats)) / 2.0)
+    lon0 = float((min(lons) + max(lons)) / 2.0)
+    pad = POCKET_CIRCLE_PAD_KM
+    if contain:
+        km_lon = _km_per_deg_lon(lat0)
+        rad = max(
+            math.hypot((lat - lat0) * 111.32, (lon - lon0) * km_lon)
+            for lat, lon in points
+        )
+        # Cap at ~1 km across so a long blank does not paint empty fields.
+        rad = min(max(rad + pad, POCKET_CIRCLE_MIN_KM / 2.0), CIRCLE_MAX_RAD_KM)
+        width = height = 2.0 * rad
+    else:
+        height = max((max(lats) - min(lats)) * 111.32 + 2.0 * pad, POCKET_CIRCLE_MIN_KM)
+        width = max(
+            (max(lons) - min(lons)) * _km_per_deg_lon(lat0) + 2.0 * pad,
+            POCKET_CIRCLE_MIN_KM,
+        )
+        height = min(height, POCKET_CIRCLE_MAX_KM + 0.4)
+        width = min(width, POCKET_CIRCLE_MAX_KM + 0.4)
+    row = template.copy()
+    row["outline_lat"] = lat0
+    row["outline_lon"] = lon0
+    row["outline_width_km"] = float(width)
+    row["outline_height_km"] = float(height)
+    row["kind"] = "discrete" if dotted else str(template.get("kind") or "consecutive")
+    return row
+
+
+def _blank_polyline(gap: dict, steps: int = 9) -> list[tuple[float, float]]:
+    """Points along a blank from one driven end to the other."""
+    lat1, lon1 = float(gap["lat1"]), float(gap["lon1"])
+    lat2, lon2 = float(gap["lat2"]), float(gap["lon2"])
+    return [
+        (lat1 + t * (lat2 - lat1), lon1 + t * (lon2 - lon1))
+        for t in np.linspace(0.0, 1.0, steps)
+    ]
+
+
+def _covered_by_rows(lat: float, lon: float, rows: list[pd.Series], limit: float = 1.0) -> bool:
+    for row in rows:
+        box = {
+            "outline_lat": float(row["outline_lat"]),
+            "outline_lon": float(row["outline_lon"]),
+            "outline_width_km": float(row["outline_width_km"]),
+            "outline_height_km": float(row["outline_height_km"]),
+        }
+        if _outline_radius(lat, lon, box) <= limit:
+            return True
+    return False
+
+
+def _near_poor(lat: float, lon: float, poor_points: list[tuple[float, float]], km: float = 0.75) -> bool:
+    if not poor_points:
+        return False
+    step = max(1, len(poor_points) // 40)
+    return any(
+        _equirect_km(lat, lon, plat, plon) <= km
+        for plat, plon in poor_points[::step]
+    )
+
+
+def _actionable_blanks(blanks: list[dict], poor_points: list[tuple[float, float]]) -> list[dict]:
+    """Keep a hole that is actually bad: a weak end, or a gap beside the poor run.
+
+    A short gap in good RSRP, away from the red road, is not a bad spot.
+    A short hole far from every poor sample is also dropped, even if one end
+    is a little weak — that is what put a circle on empty land.
+    """
+    kept = []
+    for gap in blanks:
+        length = float(gap.get("length_m") or 0)
+        if length < 80:
+            continue
+        ends = [gap.get("rsrp1"), gap.get("rsrp2")]
+        weak = any(value is not None and float(value) < -115.0 for value in ends)
+        beside = _near_poor(float(gap["lat"]), float(gap["lon"]), poor_points, km=0.80)
+        if beside:
+            kept.append(gap)
+            continue
+        # Far from the poor road: a clearly weak hole of 200 m or more still counts.
+        if weak and length >= 200:
+            kept.append(gap)
+    return kept
+
+
+def _report_blanks(samples: pd.DataFrame, spot: pd.Series, column: str = "RSRP") -> list[dict]:
+    """Blanks that count on this bad spot: a weak end, or a hole beside the poor run."""
+    gaps = _blank_segments(samples, spot)
+    poor: list[tuple[float, float]] = []
+    inside = _samples_inside_outline(samples, spot)
+    if inside is not None and not inside.empty and column in getattr(inside, "columns", []):
+        values = pd.to_numeric(inside[column], errors="coerce")
+        hit = inside.loc[values < float(BAD_SPOT_RULES[column]["threshold"])]
+        hit = hit.dropna(subset=["Latitude", "Longitude"])
+        poor = list(zip(hit["Latitude"].astype(float), hit["Longitude"].astype(float)))
+    return _actionable_blanks(gaps, poor)
+
+
+def _chain_straight_blanks(blanks: list[dict]) -> list[list[dict]]:
+    """Join gaps that sit on one straight road so they share one circle."""
+    if not blanks:
+        return []
+    parent = list(range(len(blanks)))
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def link(left: int, right: int) -> None:
+        parent[find(left)] = find(right)
+
+    for i, left in enumerate(blanks):
+        for j in range(i + 1, len(blanks)):
+            right = blanks[j]
+            # Closest ends within 0.5 km, and the two gaps point the same way.
+            ends_l = ((left["lat1"], left["lon1"]), (left["lat2"], left["lon2"]))
+            ends_r = ((right["lat1"], right["lon1"]), (right["lat2"], right["lon2"]))
+            near = min(
+                _equirect_km(a[0], a[1], b[0], b[1])
+                for a in ends_l for b in ends_r
+            )
+            if near > 0.70:
+                continue
+            bear_l = _bearing_deg(left["lat1"], left["lon1"], left["lat2"], left["lon2"])
+            bear_r = _bearing_deg(right["lat1"], right["lon1"], right["lat2"], right["lon2"])
+            turn = min(
+                _azimuth_gap(bear_l, bear_r),
+                _azimuth_gap(bear_l, (bear_r + 180) % 360),
+            )
+            # A few hundred metres on the same straight road still joins when
+            # a short gap's bearing wobbles.
+            if near > 0.40 and turn > 55.0:
+                continue
+            link(i, j)
+    groups: dict[int, list[dict]] = {}
+    for index, gap in enumerate(blanks):
+        groups.setdefault(find(index), []).append(gap)
+    return list(groups.values())
+
+
+def _merge_close_circles(
+    template: pd.Series, groups: list[list[tuple[float, float]]],
+) -> list[list[tuple[float, float]]]:
+    """One circle on a short straight pocket. Centres within 0.45 km join."""
+    if len(groups) < 2:
+        return groups
+    parent = list(range(len(groups)))
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def center(points: list[tuple[float, float]]) -> tuple[float, float]:
+        return (
+            float(np.mean([p[0] for p in points])),
+            float(np.mean([p[1] for p in points])),
+        )
+
+    for i in range(len(groups)):
+        ci = center(groups[i])
+        for j in range(i + 1, len(groups)):
+            cj = center(groups[j])
+            if _equirect_km(ci[0], ci[1], cj[0], cj[1]) <= 0.45:
+                parent[find(i)] = find(j)
+    merged: dict[int, list[tuple[float, float]]] = {}
+    for index, points in enumerate(groups):
+        merged.setdefault(find(index), []).extend(points)
+    out = []
+    max_diam = 2.0 * CIRCLE_MAX_RAD_KM
+    for points in merged.values():
+        lat0 = float(np.mean([p[0] for p in points]))
+        lon0 = float(np.mean([p[1] for p in points]))
+        km_lon = _km_per_deg_lon(lat0)
+        span = max(
+            math.hypot((lat - lat0) * 111.32, (lon - lon0) * km_lon)
+            for lat, lon in points
+        )
+        if span * 2.0 <= max_diam:
+            out.append(points)
+            continue
+        out.extend(_chunk_along_road(points, max_span_km=max_diam * 0.90))
+    return _union_circle_groups(out, max_km=0.45, max_span_km=CIRCLE_MAX_RAD_KM)
+
+
+def _union_circle_groups(
+    groups: list[list[tuple[float, float]]], max_km: float, max_span_km: float,
+) -> list[list[tuple[float, float]]]:
+    """Join groups whose centres are close and whose combined reach stays small."""
+    if len(groups) < 2:
+        return groups
+    parent = list(range(len(groups)))
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def center(points: list[tuple[float, float]]) -> tuple[float, float]:
+        return (
+            float(np.mean([p[0] for p in points])),
+            float(np.mean([p[1] for p in points])),
+        )
+
+    def span(points: list[tuple[float, float]]) -> float:
+        lat0 = float(np.mean([p[0] for p in points]))
+        lon0 = float(np.mean([p[1] for p in points]))
+        km_lon = _km_per_deg_lon(lat0)
+        return max(
+            math.hypot((lat - lat0) * 111.32, (lon - lon0) * km_lon)
+            for lat, lon in points
+        )
+
+    for i in range(len(groups)):
+        ci = center(groups[i])
+        for j in range(i + 1, len(groups)):
+            cj = center(groups[j])
+            if _equirect_km(ci[0], ci[1], cj[0], cj[1]) > max_km:
+                continue
+            if span(groups[i] + groups[j]) <= max_span_km:
+                parent[find(i)] = find(j)
+    merged: dict[int, list[tuple[float, float]]] = {}
+    for index, points in enumerate(groups):
+        merged.setdefault(find(index), []).extend(points)
+    return list(merged.values())
+
+
+def _chunk_along_road(
+    points: list[tuple[float, float]], max_span_km: float = 1.40,
+) -> list[list[tuple[float, float]]]:
+    """Split a long road pocket into pieces that each fit in one circle."""
+    if len(points) <= 1:
+        return [points] if points else []
+    lat0 = float(np.mean([p[0] for p in points]))
+    lon0 = float(np.mean([p[1] for p in points]))
+    km_lon = _km_per_deg_lon(lat0)
+    xy = np.array([((lon - lon0) * km_lon, (lat - lat0) * 111.32) for lat, lon in points])
+    axis = 0 if float(np.ptp(xy[:, 0])) >= float(np.ptp(xy[:, 1])) else 1
+    order = np.argsort(xy[:, axis])
+    chunks: list[list[tuple[float, float]]] = []
+    chunk: list[tuple[float, float]] = []
+    anchor = None
+    for index in order.tolist():
+        point = points[index]
+        if anchor is None:
+            anchor = point
+        if chunk and _equirect_km(anchor[0], anchor[1], point[0], point[1]) > max_span_km:
+            chunks.append(chunk)
+            chunk = [point]
+            anchor = point
+        else:
+            chunk.append(point)
+    if chunk:
+        chunks.append(chunk)
+    return chunks
+
+
+def _pack_non_overlapping(
+    groups: list[list[tuple[float, float]]],
+) -> list[list[tuple[float, float]]]:
+    """Pack cover points into circles that do not sit on top of each other.
+
+    Seeds are placed about 1 km apart along the road. Every point joins the
+    nearest seed. Drawn circles stay about 1 km across, so neighbours touch
+    at most lightly and do not stack.
+    """
+    points: list[tuple[float, float]] = []
+    seen: set[tuple[float, float]] = set()
+    for group in groups:
+        for point in group:
+            key = (round(point[0], 5), round(point[1], 5))
+            if key in seen:
+                continue
+            seen.add(key)
+            points.append(point)
+    if not points:
+        return []
+    if len(points) == 1:
+        return [points]
+    lat0 = float(np.mean([p[0] for p in points]))
+    lon0 = float(np.mean([p[1] for p in points]))
+    km_lon = _km_per_deg_lon(lat0)
+    xy = np.array([((lon - lon0) * km_lon, (lat - lat0) * 111.32) for lat, lon in points])
+    axis = 0 if float(np.ptp(xy[:, 0])) >= float(np.ptp(xy[:, 1])) else 1
+    order = np.argsort(xy[:, axis]).tolist()
+    seeds: list[int] = []
+    last_pt = None
+    for index in order:
+        point = points[index]
+        if last_pt is None or _equirect_km(last_pt[0], last_pt[1], point[0], point[1]) >= CIRCLE_SEED_SPACING_KM:
+            seeds.append(index)
+            last_pt = point
+    if not seeds:
+        seeds = [order[0]]
+    buckets: list[list[tuple[float, float]]] = [[] for _ in seeds]
+    seed_pts = [points[i] for i in seeds]
+    for point in points:
+        near_i = min(
+            range(len(seed_pts)),
+            key=lambda i: _equirect_km(point[0], point[1], seed_pts[i][0], seed_pts[i][1]),
+        )
+        buckets[near_i].append(point)
+    return [bucket for bucket in buckets if bucket]
+
+
+def _shrink_non_overlapping(rows: list[pd.Series]) -> list[pd.Series]:
+    """Keep every circle on its pocket; shrink so neighbours never overlap."""
+    if len(rows) < 2:
+        return rows
+    # North-to-south first so a long road gets a stable sequence.
+    ordered = sorted(rows, key=lambda row: (-float(row["outline_lat"]), float(row["outline_lon"])))
+    kept: list[pd.Series] = []
+    min_rad = POCKET_CIRCLE_MIN_KM / 2.0
+    for row in ordered:
+        lat = float(row["outline_lat"])
+        lon = float(row["outline_lon"])
+        rad = float(row["outline_width_km"]) / 2.0
+        skip = False
+        for other in kept:
+            d = _equirect_km(lat, lon, float(other["outline_lat"]), float(other["outline_lon"]))
+            need = (rad + float(other["outline_width_km"]) / 2.0) * CIRCLE_OVERLAP_MARGIN
+            if d >= need:
+                continue
+            # Shrink this circle so it just clears the neighbour.
+            max_rad = d / CIRCLE_OVERLAP_MARGIN - float(other["outline_width_km"]) / 2.0
+            if max_rad < min_rad:
+                skip = True
+                break
+            rad = min(rad, max_rad)
+        if skip:
+            continue
+        out = row.copy()
+        out["outline_width_km"] = float(2.0 * rad)
+        out["outline_height_km"] = float(2.0 * rad)
+        kept.append(out)
+    return kept
+
+
+def satellite_circle_spots(
+    samples: pd.DataFrame, spot: pd.Series, column: str = "RSRP",
+) -> pd.DataFrame:
+    """Circles on the poor road and on bad blanks. One circle per straight stretch.
+
+    A circle sits on plotted poor samples or on a blank beside that road.
+    Gaps in good RSRP, empty land, and overlapping ovals are not kept.
+    """
+    template = with_tight_outline(samples, spot, column, cover_blanks=False)
+    threshold = float(BAD_SPOT_RULES[column]["threshold"])
+    poor_points: list[tuple[float, float]] = []
+    inside = _samples_inside_outline(samples, spot)
+    if inside is not None and not inside.empty and column in inside.columns:
+        values = pd.to_numeric(inside[column], errors="coerce")
+        poor = inside.loc[values < threshold].dropna(subset=["Latitude", "Longitude"])
+        poor_points = list(zip(poor["Latitude"].astype(float), poor["Longitude"].astype(float)))
+
+    chunk_km = 2.0 * CIRCLE_MAX_RAD_KM * 0.90
+    groups: list[list[tuple[float, float]]] = []
+    if len(poor_points) <= 1:
+        # Cap the fallback oval the same way as every other pocket.
+        fallback = template.copy()
+        rad = min(float(fallback["outline_width_km"]) / 2.0, CIRCLE_MAX_RAD_KM)
+        fallback["outline_width_km"] = float(2.0 * rad)
+        fallback["outline_height_km"] = float(2.0 * rad)
+        groups.append([(float(fallback["outline_lat"]), float(fallback["outline_lon"]))])
+        template = fallback
+    else:
+        # Short pockets keep one oval on a poor run without crossing fields.
+        clusters = _cluster_cover_points(poor_points, 0.85)
+        clusters = sorted(clusters, key=len, reverse=True) or [poor_points]
+        for cluster in clusters:
+            groups.extend(_chunk_along_road(cluster, max_span_km=chunk_km))
+
+    blanks = _actionable_blanks(_blank_segments(samples, spot), poor_points)
+    for chain in _chain_straight_blanks(blanks):
+        points: list[tuple[float, float]] = []
+        for gap in chain:
+            points.extend(_blank_polyline(gap, steps=7))
+        outlines = [
+            _outline_from_points(template, group, dotted=False, contain=True) for group in groups
+        ]
+        uncovered = [
+            point for point in points
+            if not _covered_by_rows(point[0], point[1], outlines, 0.98)
+        ]
+        if not uncovered:
+            continue
+        groups.extend(_chunk_along_road(uncovered, max_span_km=chunk_km))
+
+    groups = _merge_close_circles(template, groups)
+    groups = _pack_non_overlapping(groups)
+
+    # Drop a circle that sits on empty land: no poor sample and no blank point inside.
+    # Also require the centre itself to sit near a cover point (not mid-field).
+    blank_pts = [pt for gap in blanks for pt in _blank_polyline(gap, steps=5)]
+    cover_pts = poor_points + blank_pts
+    candidates = []
+    for index, points in enumerate(groups):
+        if len(points) == 1 and index == 0 and len(poor_points) <= 1:
+            candidates.append(template)
+            continue
+        row = _outline_from_points(template, points, dotted=(index > 0), contain=True)
+        has_poor = any(_covered_by_rows(lat, lon, [row], 1.0) for lat, lon in poor_points)
+        has_blank = any(_covered_by_rows(lat, lon, [row], 1.0) for lat, lon in blank_pts)
+        if not has_poor and not has_blank:
+            continue
+        clat = float(row["outline_lat"])
+        clon = float(row["outline_lon"])
+        # Centre must sit on the road pocket — reject mid-field drift.
+        if cover_pts:
+            near = min(_equirect_km(clat, clon, plat, plon) for plat, plon in cover_pts)
+            if near > 0.35:
+                continue
+        candidates.append(row)
+    rows = _shrink_non_overlapping(candidates)
+    for index, row in enumerate(rows):
+        row["kind"] = "discrete" if index > 0 else str(template.get("kind") or "consecutive")
+    if not rows:
+        rows = [template]
+    return pd.DataFrame(rows)
+
+
 def plot_idle_area_map(idle: pd.DataFrame, active: pd.DataFrame, spot: pd.Series, path: Path) -> Path:
     """Idle RSRP on the same window as the active map. The circle hugs the red samples."""
     (west, east, south, north), _plan = _serial_spot_extent(active, spot, "RSRP", "Active")
@@ -6336,7 +7205,7 @@ def plot_bad_spot_serial_maps(
         ax.set_ylim(zext[2], zext[3])
         ax.set_aspect("equal", adjustable="box")
         kind = str(spot.get("kind", "consecutive"))
-        blanks = _blank_segments(df, spot)
+        blanks = _report_blanks(df, spot, column)
         blank_m = sum(gap["length_m"] for gap in blanks)
         if kind == "discrete":
             caption = f"Discrete {float(spot['area_km2']):.1f} km²"
@@ -6378,7 +7247,7 @@ def plot_bad_spot_serial_maps(
                 zorder=25,
             )
         add_map_scale_bar(ax, boxed=False)
-        one = work.iloc[[i - 1]].reset_index(drop=True)
+        one = satellite_circle_spots(df, work.iloc[i - 1], column)
         _save_map(fig, path, ax=ax, spots=one, name_start=i)
         paths.append(path)
     return paths
@@ -6547,14 +7416,113 @@ def _cgi_eci(value: object) -> object:
     return int(token)
 
 
-def _parse_active_time(series: pd.Series) -> pd.Series:
-    """Parse either a full timestamp or a clock with no date."""
+def _collection_anchor_date(value: object) -> pd.Timestamp | pd.NaT:
+    """Calendar day from a Collection label such as SYS-1_21-05-26 or 20-05-26."""
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return pd.NaT
+    match = re.search(r"(\d{2})-(\d{2})-(\d{2})\s*$", str(value).strip())
+    if not match:
+        return pd.NaT
+    day, month, year = (int(part) for part in match.groups())
+    return pd.Timestamp(year=2000 + year, month=month, day=day)
+
+
+def _parse_active_time(series: pd.Series, collection: pd.Series | None = None) -> pd.Series:
+    """Parse Excel serials, full timestamps, or a clock with no date."""
+    numeric = pd.to_numeric(series, errors="coerce")
+    numeric_share = float(numeric.notna().mean()) if len(series) else 0.0
+    if numeric_share > 0.9:
+        serial = numeric.astype(float)
+        full = ACTIVE_EXCEL_EPOCH + pd.to_timedelta(serial, unit="D")
+        if collection is None or float((serial >= 1).mean()) > 0.9:
+            return full
+        # Sheet d1 stores time-of-day only (serial < 1). Anchor with Collection.
+        anchors = collection.map(_collection_anchor_date)
+        clock = anchors + pd.to_timedelta(serial, unit="D")
+        return full.where(serial >= 1, clock)
+
     raw = series.astype("string").str.strip()
     clock = raw.str.match(r"^\d{1,2}:\d{2}:\d{2}\s*[AaPp][Mm]$", na=False)
     if float(clock.mean()) > 0.9:
         parsed = pd.to_datetime(raw.where(clock), format="%I:%M:%S %p", errors="coerce")
         return ACTIVE_CLOCK_ANCHOR + (parsed - parsed.dt.normalize())
     return pd.to_datetime(series, errors="coerce")
+
+
+def ensure_active_xlsb() -> Path:
+    """Return the Active xlsb, joining multi-part zip pieces when needed."""
+    if ACTIVE_XLSB.exists() and ACTIVE_XLSB.stat().st_size > 0:
+        return ACTIVE_XLSB
+    if not all(part.exists() for part in ACTIVE_ZIP_PARTS):
+        missing = [part.name for part in ACTIVE_ZIP_PARTS if not part.exists()]
+        sys.exit(
+            "Missing Active Session-ID archive. Need "
+            f"{ACTIVE_XLSB.name} or zip parts {', '.join(p.name for p in ACTIVE_ZIP_PARTS)}. "
+            f"Missing: {', '.join(missing)}"
+        )
+    import zipfile
+
+    joined = EXTRACT_DIR / "Data_active_session_ID_Bogra.zip"
+    EXTRACT_DIR.mkdir(parents=True, exist_ok=True)
+    print(f"Joining {len(ACTIVE_ZIP_PARTS)} Active zip parts -> {joined.name}")
+    with open(joined, "wb") as out:
+        for part in ACTIVE_ZIP_PARTS:
+            out.write(part.read_bytes())
+    with zipfile.ZipFile(joined) as zf:
+        names = [name for name in zf.namelist() if name.lower().endswith(".xlsb")]
+        if not names:
+            sys.exit(f"{joined.name} has no .xlsb member")
+        member = names[0]
+        print(f"Extracting {member} -> {ACTIVE_XLSB.name}")
+        ACTIVE_XLSB.write_bytes(zf.read(member))
+    return ACTIVE_XLSB
+
+
+def load_active_xlsb(path: Path) -> pd.DataFrame:
+    """Load every sheet of the Active Session-ID xlsb into one frame."""
+    from pyxlsb import open_workbook
+
+    print(f"Loading active xlsb {path.name} ...")
+    frames: list[pd.DataFrame] = []
+    with open_workbook(str(path)) as workbook:
+        for sheet_name in workbook.sheets:
+            with workbook.get_sheet(sheet_name) as sheet:
+                rows = sheet.rows()
+                header = [cell.v for cell in next(rows)]
+                data = [[cell.v for cell in row] for row in rows]
+            frame = pd.DataFrame(data, columns=header)
+            frame["Source"] = sheet_name
+            print(f"  {sheet_name}: {len(frame):,} rows")
+            frames.append(frame)
+    if not frames:
+        sys.exit(f"{path.name} has no sheets")
+    df = pd.concat(frames, ignore_index=True)
+    df = df.loc[:, ~df.columns.astype(str).str.startswith("Unnamed")].copy()
+    if "Home Operator" in df.columns and "Operator" not in df.columns:
+        df = df.rename(columns={"Home Operator": "Operator"})
+    if "Cell Id" not in df.columns:
+        if "CGI" not in df.columns:
+            sys.exit(f"{path.name} has no Cell Id and no CGI")
+        df["Cell Id"] = df["CGI"].map(_cgi_eci)
+    missing = [column for column in COLUMNS if column not in df.columns]
+    if missing:
+        sys.exit(f"{path.name} is missing columns: {missing}")
+    collection = df["Collection"] if "Collection" in df.columns else None
+    df["Time"] = _parse_active_time(df["Time"], collection)
+    for col in ("RSRP", "RSRQ", "SINR", "Longitude", "Latitude", "DL EARFCN"):
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    df["Cell Id"] = pd.to_numeric(df["Cell Id"], errors="coerce").astype("Int64")
+    df["DL EARFCN"] = df["DL EARFCN"].astype("Int64")
+    if "Raw Session Id" in df.columns:
+        df["Raw Session Id"] = pd.to_numeric(df["Raw Session Id"], errors="coerce").astype("Int64")
+    if "Operator" in df.columns:
+        df["Operator"] = df["Operator"].astype("string").str.strip()
+    keep = [column for column in df.columns if column in set(COLUMNS) | set(ACTIVE_EXTRA_COLUMNS) | {"Source"}]
+    df = df[keep].copy()
+    df["Band"] = df["DL EARFCN"].map(earfcn_to_band)
+    df["Layer"] = df["DL EARFCN"].map(earfcn_to_layer)
+    print(f"  xlsb total {len(df):,} rows")
+    return df
 
 
 def earfcn_to_layer(earfcn: object) -> str:
@@ -6801,17 +7769,18 @@ def load_active_csv(path: Path) -> pd.DataFrame:
     missing = [c for c in COLUMNS if c not in df.columns]
     if missing:
         sys.exit(f"{path.name} is missing columns: {missing}")
-    keep = [c for c in df.columns if c in set(COLUMNS) | {
-        "Operator", "Data Technology", "Technology Band", "Collection", "Campaign", "Type",
-    }]
+    keep = [c for c in df.columns if c in set(COLUMNS) | set(ACTIVE_EXTRA_COLUMNS)]
     df = df[keep].copy()
     if "Operator" in df.columns:
         df["Operator"] = df["Operator"].astype("string").str.strip()
-    df["Time"] = _parse_active_time(df["Time"])
+    collection = df["Collection"] if "Collection" in df.columns else None
+    df["Time"] = _parse_active_time(df["Time"], collection)
     for col in ("RSRP", "RSRQ", "SINR", "Longitude", "Latitude", "DL EARFCN"):
         df[col] = pd.to_numeric(df[col], errors="coerce")
     df["Cell Id"] = pd.to_numeric(df["Cell Id"], errors="coerce").astype("Int64")
     df["DL EARFCN"] = df["DL EARFCN"].astype("Int64")
+    if "Raw Session Id" in df.columns:
+        df["Raw Session Id"] = pd.to_numeric(df["Raw Session Id"], errors="coerce").astype("Int64")
     df["Source"] = path.name
     df["Band"] = df["DL EARFCN"].map(earfcn_to_band)
     df["Layer"] = df["DL EARFCN"].map(earfcn_to_layer)
@@ -6820,16 +7789,24 @@ def load_active_csv(path: Path) -> pd.DataFrame:
 
 
 def merge_active() -> pd.DataFrame:
-    if not ACTIVE_ARCHIVE.exists():
-        sys.exit(f"Missing active log: {ACTIVE_ARCHIVE.name}")
-    print(f"Extracting {ACTIVE_ARCHIVE.name} -> {ACTIVE_DIR}")
-    extract_7z(ACTIVE_ARCHIVE, EXTRACT_DIR)
-    files = active_csv_files()
-    if not files:
-        sys.exit(f"Extraction finished but no CSV files were found in {ACTIVE_DIR}")
-    print(f"  {len(files)} active CSV files")
-    frames = [load_active_csv(path) for path in files]
-    merged = pd.concat(frames, ignore_index=True)
+    """Merge Active Mode samples from the Session-ID xlsb (or a legacy CSV 7z)."""
+    legacy_7z = ROOT / "Borga_Active_mode_11Nov26.7z"
+    if ACTIVE_XLSB.exists() or all(part.exists() for part in ACTIVE_ZIP_PARTS):
+        xlsb = ensure_active_xlsb()
+        merged = load_active_xlsb(xlsb)
+    elif legacy_7z.exists():
+        print(f"Extracting legacy {legacy_7z.name} -> {EXTRACT_DIR / 'Borga_Active_mode_11Nov26'}")
+        extract_7z(legacy_7z, EXTRACT_DIR)
+        files = _numbered_csvs(EXTRACT_DIR / "Borga_Active_mode_11Nov26")
+        if not files:
+            sys.exit(f"Extraction finished but no CSV files were found in {EXTRACT_DIR / 'Borga_Active_mode_11Nov26'}")
+        print(f"  {len(files)} active CSV files")
+        merged = pd.concat([load_active_csv(path) for path in files], ignore_index=True)
+    else:
+        sys.exit(
+            f"Missing active log: need {ACTIVE_XLSB.name} (or zip parts) "
+            f"or legacy {legacy_7z.name}"
+        )
     merged = merged.drop_duplicates(subset=["Time", "Operator", "Cell Id", "DL EARFCN", "RSRP"], keep="first")
     sort_cols = ["Time", "Source"]
     if "Operator" in merged.columns:

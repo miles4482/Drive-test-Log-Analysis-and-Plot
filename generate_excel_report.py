@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 import hashlib
 import math
+import os
 import re
 import shutil
 import xml.etree.ElementTree as ET
@@ -91,7 +92,7 @@ from merge_and_analyze import (
 
 # Raise this on every report write. The versioned filename is the name that
 # gets downloaded, so a new Excel or web report must not reuse the previous number.
-REPORT_VERSION = "1.96"
+REPORT_VERSION = "2.32"
 SVG_DIR = PLOTS_DIR / "svg"
 SVG_FALLBACK_SCALE = 3.0
 SVG_BLIP_EXT_URI = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}"
@@ -104,6 +105,9 @@ SVG_LAYERS: dict[Path, Path] = {}
 BAD_SPOT_TABLE_MAX = 300
 REPORT_XLSX = OUTPUT_DIR / "Bogura_DriveTest_Report.xlsx"
 VERSIONED_XLSX = OUTPUT_DIR / f"Bogura_DriveTest_Report_v{REPORT_VERSION}.xlsx"
+
+# Locked Active bad-spot circle count (LOGIC_LOCK). Idle-area helpers use this.
+ACTIVE_BAD_SPOT_N = LOGIC_LOCK["counts"]["Bad Spot RSRP_Active"][0]
 
 NAVY = "1B4F72"
 WHITE = "FFFFFF"
@@ -347,6 +351,7 @@ def embed_circle_shapes(path: Path) -> int:
                 next_shape += 1
                 placed += 1
         if extras:
+            drawing = _bind_drawing_prefixes(drawing)
             drawing = drawing.replace("</wsDr>", "".join(extras) + "</wsDr>")
             parts[drawing_name] = drawing.encode("utf-8")
     if placed:
@@ -357,6 +362,33 @@ def embed_circle_shapes(path: Path) -> int:
         tmp.replace(path)
     spread_circle_anchors(path)
     return placed
+
+
+def _bind_root_prefixes(xml: str, root_tag: str, prefixes: dict[str, str]) -> str:
+    """Declare prefixes on the root element when a fragment added below uses them.
+
+    Fresh openpyxl parts declare a: / r: only on the elements that use them, so
+    an appended fragment with a: or r: is unbound and Excel calls the file corrupt.
+    """
+    match = re.match(rf"(<{root_tag}\b)([^>]*?)(/?>)", xml)
+    if match is None:
+        raise SystemExit(f"<{root_tag}> root not found")
+    attrs = match.group(2)
+    extra = "".join(
+        f' xmlns:{prefix}="{uri}"' for prefix, uri in prefixes.items() if f"xmlns:{prefix}=" not in attrs
+    )
+    return xml[: match.end(2)] + extra + xml[match.end(2):]
+
+
+def _bind_drawing_prefixes(drawing: str) -> str:
+    return _bind_root_prefixes(
+        drawing,
+        "wsDr",
+        {
+            "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+            "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+        },
+    )
 
 
 def _circle_anchor(circle, shape_id, col, col_off, row, row_off, pic_cx, pic_cy, img_w, img_h) -> str:
@@ -2288,6 +2320,9 @@ def _render_mode(df: pd.DataFrame, tag: str, extent, mode_label: str | None) -> 
     strongest RSRP, then the strongest band in each scanner sweep is kept.
     Active auto mode keeps one Cell Id and one band per latitude and longitude,
     the strongest RSRP, and RSRQ and SINR stay on that row.
+
+    Set REUSE_IDLE_PLOTS=1 to keep existing Idle PNGs (Idle log unchanged) and only
+    recompute spot tables — used when Active is retargeted to a new archive.
     """
     suffix = f"_{tag}" if tag else ""
     if tag == "active":
@@ -2296,6 +2331,38 @@ def _render_mode(df: pd.DataFrame, tag: str, extent, mode_label: str | None) -> 
     else:
         base = strongest_fix(df)
         map_df = best_server(base)
+
+    reuse_idle = (not tag) and os.environ.get("REUSE_IDLE_PLOTS") == "1"
+    if reuse_idle:
+        rsrp_spots = find_bad_spots(map_df, "RSRP")
+        rsrq_spots = find_bad_spots(map_df, "RSRQ")
+        sinr_spots = find_bad_spots(map_df, "SINR")
+        print(
+            f"Reusing Idle plot PNGs; RSRP {len(rsrp_spots)} / "
+            f"RSRQ {len(rsrq_spots)} / SINR {len(sinr_spots)} poor runs",
+            flush=True,
+        )
+        rsrp_band = {layer: PLOTS_DIR / f"excel_route_rsrp_{layer}.png" for layer in REPORT_LAYERS}
+        rsrq_band = {layer: PLOTS_DIR / f"excel_route_rsrq_{layer}.png" for layer in REPORT_LAYERS}
+        sinr_band = {layer: PLOTS_DIR / f"excel_route_sinr_{layer}.png" for layer in REPORT_LAYERS}
+        rsrp_zooms = sorted(PLOTS_DIR.glob("excel_bad_spots_rsrp_spot_[0-9][0-9].png"))
+        if len(rsrp_zooms) < len(rsrp_spots):
+            # Fall back to drawing Idle RSRP serials when the cache is incomplete.
+            rsrp_zooms = plot_bad_spot_serial_maps(
+                map_df, rsrp_spots, PLOTS_DIR, "excel_bad_spots_rsrp_spot",
+                "RSRP", rsrp_map_class(map_df["RSRP"]), MAP_RSRP_LABELS, MAP_RSRP_COLORS,
+                basemap_style="satellite", route_casing=True, mode="Idle",
+            )
+        return {
+            "map_df": map_df,
+            "rsrp_band": rsrp_band, "rsrq_band": rsrq_band, "sinr_band": sinr_band,
+            "rsrp_spots": rsrp_spots, "rsrq_spots": rsrq_spots, "sinr_spots": sinr_spots,
+            "rsrp_bad": PLOTS_DIR / "excel_bad_spots_rsrp.png",
+            "rsrq_bad": PLOTS_DIR / "excel_bad_spots_rsrq.png",
+            "sinr_bad": PLOTS_DIR / "excel_bad_spots_sinr.png",
+            "rsrp_zooms": rsrp_zooms, "rsrq_zooms": [], "sinr_zooms": [],
+        }
+
     plot_rsrp_coverage_map(map_df, PLOTS_DIR / f"excel_route_rsrp{suffix}.png", extent=extent, mode_label=mode_label)
     plot_rsrq_coverage_map(map_df, PLOTS_DIR / f"excel_route_rsrq{suffix}.png", extent=extent, mode_label=mode_label)
     plot_sinr_coverage_map(map_df, PLOTS_DIR / f"excel_route_sinr{suffix}.png", extent=extent, mode_label=mode_label)
@@ -2318,9 +2385,21 @@ def _render_mode(df: pd.DataFrame, tag: str, extent, mode_label: str | None) -> 
             part, PLOTS_DIR / f"excel_route_sinr_{layer}{suffix}.png",
             layer=layer, extent=extent, mode_label=mode_label,
         )
+    # RSRP spots drive Bad Spot sheets. RSRQ/SINR spot enumeration on the Active
+    # strongest-location track is extremely expensive (tens of thousands of poor
+    # bins); KPI sheets only need the coloured route, so skip those spot lists.
     rsrp_spots = find_bad_spots(map_df, "RSRP")
-    rsrq_spots = find_bad_spots(map_df, "RSRQ")
-    sinr_spots = find_bad_spots(map_df, "SINR")
+    if tag == "active":
+        rsrq_spots = pd.DataFrame()
+        sinr_spots = pd.DataFrame()
+        print(
+            f"RSRP active: {len(rsrp_spots)} poor runs; "
+            "RSRQ/SINR spot lists skipped (KPI route maps only)",
+            flush=True,
+        )
+    else:
+        rsrq_spots = find_bad_spots(map_df, "RSRQ")
+        sinr_spots = find_bad_spots(map_df, "SINR")
     title_bit = f" — {mode_label}" if mode_label else ""
     bad_maps = {}
     zoom_maps = {}
@@ -2331,9 +2410,11 @@ def _render_mode(df: pd.DataFrame, tag: str, extent, mode_label: str | None) -> 
     ):
         key = kpi.lower()
         spots = {"RSRP": rsrp_spots, "RSRQ": rsrq_spots, "SINR": sinr_spots}[kpi]
-        total = int(spots.attrs.get("total_consecutive", len(spots))) if spots is not None else 0
-        discrete = int(spots.attrs.get("total_discrete", 0)) if spots is not None else 0
-        print(f"{kpi} {tag or 'idle'}: {total} poor runs, {discrete} discrete", flush=True)
+        total = int(spots.attrs.get("total_consecutive", len(spots))) if spots is not None and len(spots) else 0
+        discrete = int(spots.attrs.get("total_discrete", 0)) if spots is not None and len(spots) else 0
+        if not (tag == "active" and kpi != "RSRP"):
+            print(f"{kpi} {tag or 'idle'}: {total} poor runs, {discrete} discrete", flush=True)
+
         extra = {}
         mode_name = "Active" if tag == "active" else "Idle"
         if kpi != "SINR":
@@ -2343,13 +2424,19 @@ def _render_mode(df: pd.DataFrame, tag: str, extent, mode_label: str | None) -> 
             extent=extent, title=f"Combined view — {kpi}{title_bit}", shapes=False, outlines=False,
             **extra,
         )
-        zoom_maps[kpi] = plot_bad_spot_serial_maps(
-            map_df, spots, PLOTS_DIR, f"excel_bad_spots_{key}_spot{suffix}",
-            kpi, classify(map_df[kpi]), labels, colors,
-            basemap_style="satellite",
-            route_casing=True,
-            mode=mode_name,
-        )
+        # Only RSRP bad-spot sheets ship serial maps. RSRQ/SINR keep the combined
+        # overview on the KPI sheets; skipping their zooms saves hours on rebuild.
+        if kpi == "RSRP":
+            zoom_maps[kpi] = plot_bad_spot_serial_maps(
+                map_df, spots, PLOTS_DIR, f"excel_bad_spots_{key}_spot{suffix}",
+                kpi, classify(map_df[kpi]), labels, colors,
+                basemap_style="satellite",
+                route_casing=True,
+                mode=mode_name,
+            )
+        else:
+            zoom_maps[kpi] = []
+
     rsrp_bad, rsrq_bad, sinr_bad = bad_maps["RSRP"], bad_maps["RSRQ"], bad_maps["SINR"]
     rsrp_zooms, rsrq_zooms, sinr_zooms = zoom_maps["RSRP"], zoom_maps["RSRQ"], zoom_maps["SINR"]
     return {
@@ -2627,12 +2714,13 @@ def _append_missing_bad_spot_maps(
     return drawing, rels
 
 
-def refresh_bad_spot_pies(src: Path | None = None) -> Path:
+def refresh_bad_spot_pies(src: Path | None = None, *, active_only: bool = False) -> Path:
     """Redraw the serial bad-spot maps and swap them into the current workbook.
 
     Combined views, KPI sheets, and the circle count stay as they are. Each serial
-    map keeps one movable circle, placed again from the new picture. Spots that
-    were not drawn before get a new map below the last one.
+    map gets every pocket circle as a movable shape. Spots that were not drawn
+    before get a new map below the last one. active_only skips Idle when the
+    workbook has no Bad Spot RSRP sheet (Session-ID Active package).
     """
     import io
     from PIL import Image
@@ -2663,7 +2751,8 @@ def refresh_bad_spot_pies(src: Path | None = None) -> Path:
     MAP_CIRCLE_PIXELS.clear()
     zoom_for_sheet: dict[str, list[Path]] = {}
     plans_for_sheet: dict[str, list[dict]] = {}
-    for tag, frame in (("", idle_track), ("active", active_track)):
+    frames = (("active", active_track),) if active_only else (("", idle_track), ("active", active_track))
+    for tag, frame in frames:
         suffix = f"_{tag}" if tag else ""
         for kpi, classify, labels, colors in (
             ("RSRP", rsrp_map_class, MAP_RSRP_LABELS, MAP_RSRP_COLORS),
@@ -2696,7 +2785,11 @@ def refresh_bad_spot_pies(src: Path | None = None) -> Path:
         parts = {name: zf.read(name) for name in names}
     drawings = _sheet_drawings(parts)
     sheet_xml = _worksheet_xml(parts)
-    for sheet, paths in zoom_for_sheet.items():
+    for sheet, paths in list(zoom_for_sheet.items()):
+        if sheet not in drawings:
+            print(f"  skip {sheet}: sheet not in workbook", flush=True)
+            zoom_for_sheet.pop(sheet, None)
+            continue
         drawing_name = drawings[sheet]
         rels_name = drawing_name.replace("drawings/", "drawings/_rels/") + ".rels"
         rels = parts[rels_name].decode("utf-8")
@@ -2711,15 +2804,17 @@ def refresh_bad_spot_pies(src: Path | None = None) -> Path:
         for block in re.findall(r"<oneCellAnchor>.*?</oneCellAnchor>", drawing, flags=re.S):
             if "<pic>" not in block:
                 continue
-            # Idle-area maps sit under each Active serial map; do not treat them
-            # as Active serial pictures when swapping in a fresh Active redraw.
+            # Idle-area and Scanner maps sit on the same drawing; only the Active
+            # (or Idle) serial Image N pictures are replaced here.
             if re.search(r'name="Idle area \d+"', block):
+                continue
+            if re.search(r'name="Scanner Image \d+"', block):
                 continue
             row = int(re.search(r"<row>(\d+)</row>", block).group(1))
             pictures.append((row, block))
         pictures.sort()
         serial = pictures[1:]
-        if len(paths) < len(serial):
+        if len(paths) != len(serial):
             raise SystemExit(f"{sheet}: {len(serial)} pictures, {len(paths)} new maps")
         # Drop movable circles that sit on Active serial maps only. Leave Idle
         # area pictures untouched; their anchors have no ellipse shapes.
@@ -2801,7 +2896,7 @@ def refresh_bad_spot_pies(src: Path | None = None) -> Path:
 
 
 def _write_circle_index() -> None:
-    """Pixel box of each bad-spot circle, so the summary deck can draw the same oval."""
+    """Pixel boxes of every bad-spot circle, so the summary deck paints the same ovals."""
     import json
 
     payload = {}
@@ -2809,20 +2904,26 @@ def _write_circle_index() -> None:
         circles = geom.get("circles") or []
         if not circles:
             continue
-        circle = circles[0]
         payload[Path(png).name] = {
             "width": geom["size"][0],
             "height": geom["size"][1],
-            "x": circle["x"],
-            "y": circle["y"],
-            "w": circle["w"],
-            "h": circle["h"],
-            "dotted": bool(circle.get("dotted")),
+            "circles": [
+                {
+                    "x": circle["x"],
+                    "y": circle["y"],
+                    "w": circle["w"],
+                    "h": circle["h"],
+                    "dotted": bool(circle.get("dotted")),
+                    "name": circle.get("name") or "",
+                }
+                for circle in circles
+            ],
         }
     dest = PLOTS_DIR / "bad_spot_circles.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(payload))
-    print(f"Wrote {dest} ({len(payload)} circles)", flush=True)
+    n_circles = sum(len(item["circles"]) for item in payload.values())
+    print(f"Wrote {dest} ({len(payload)} maps, {n_circles} circles)", flush=True)
 
 
 def place_active_idle_area_maps(src: Path, dest: Path, pngs: list[Path], clean_from: Path) -> Path:
@@ -2835,8 +2936,8 @@ def place_active_idle_area_maps(src: Path, dest: Path, pngs: list[Path], clean_f
     import io
     from PIL import Image
 
-    if len(pngs) != 99:
-        raise SystemExit(f"expected 99 idle-area maps, got {len(pngs)}")
+    if len(pngs) != ACTIVE_BAD_SPOT_N:
+        raise SystemExit(f"expected {ACTIVE_BAD_SPOT_N} idle-area maps, got {len(pngs)}")
     with zipfile.ZipFile(src) as zf:
         names = zf.namelist()
         parts = {name: zf.read(name) for name in names}
@@ -2862,8 +2963,8 @@ def place_active_idle_area_maps(src: Path, dest: Path, pngs: list[Path], clean_f
             pictures.append((row, cx))
     pictures.sort()
     serial = pictures[1:]
-    if len(serial) != 99:
-        raise SystemExit(f"active sheet has {len(serial)} serial maps, expected 99")
+    if len(serial) != ACTIVE_BAD_SPOT_N:
+        raise SystemExit(f"active sheet has {len(serial)} serial maps, expected {ACTIVE_BAD_SPOT_N}")
 
     sheet_path = _sheet_part_path(parts, "Bad Spot RSRP_Active")
     xml = parts[sheet_path].decode("utf-8")
@@ -2947,8 +3048,8 @@ def refresh_idle_area_maps(src: Path, dest: Path, pngs: list[Path], notes: list[
     import io
     from PIL import Image
 
-    if len(pngs) != 99 or len(notes) != 99:
-        raise SystemExit(f"expected 99 idle maps and notes, got {len(pngs)} and {len(notes)}")
+    if len(pngs) != ACTIVE_BAD_SPOT_N or len(notes) != ACTIVE_BAD_SPOT_N:
+        raise SystemExit(f"expected {ACTIVE_BAD_SPOT_N} idle maps and notes, got {len(pngs)} and {len(notes)}")
     with zipfile.ZipFile(src) as zf:
         names = zf.namelist()
         parts = {name: zf.read(name) for name in names}
@@ -2983,13 +3084,30 @@ def refresh_idle_area_maps(src: Path, dest: Path, pngs: list[Path], notes: list[
     sheet_path = _sheet_part_path(parts, "Bad Spot RSRP_Active")
     xml = parts[sheet_path].decode("utf-8")
     headers = _title_rows(xml)
-    if len(headers) != 99:
-        raise SystemExit(f"found {len(headers)} active bad-spot titles, expected 99")
+    if len(headers) != ACTIVE_BAD_SPOT_N:
+        raise SystemExit(f"found {len(headers)} active bad-spot titles, expected {ACTIVE_BAD_SPOT_N}")
 
-    # Neon packages already carry Idle-vs-active note rows under each Active map.
-    # Replace those cells in place; do not insert (that would collide with advice).
+    # Refresh Idle-vs-active notes on the existing note rows (column F+, just after
+    # each idle RSRP map within the spot band). Do not insert — that would collide
+    # with advice / the next map.
+    note_headers: dict[int, int] = {}
+    for match in re.finditer(
+        r'<c r="[F-J](\d+)"[^>]*>\s*<is>\s*<t(?: xml:space="preserve")?>Idle vs active</t>',
+        xml,
+    ):
+        row = int(match.group(1))
+        # Map each note to the nearest Active bad-spot title above it.
+        above = [headers[n] for n in headers if headers[n] < row]
+        if not above:
+            continue
+        number = max(
+            (n for n in headers if headers[n] == max(above)),
+            default=None,
+        )
+        if number is not None and number not in note_headers:
+            note_headers[number] = row
     for number, (coverage, serving) in enumerate(notes, start=1):
-        start = headers[number] + 42
+        start = note_headers.get(number, headers[number] + 42)
         body = start + 1
         xml = _replace_inline_text(xml, start, "Idle vs active")
         xml = _replace_inline_text(xml, body, coverage + "\n" + serving)
@@ -3014,8 +3132,8 @@ def refit_idle_area_scale(src: Path, dest: Path, pngs: list[Path]) -> Path:
     import io
     from PIL import Image
 
-    if len(pngs) != 99:
-        raise SystemExit(f"expected 99 idle maps, got {len(pngs)}")
+    if len(pngs) != ACTIVE_BAD_SPOT_N:
+        raise SystemExit(f"expected {ACTIVE_BAD_SPOT_N} idle maps, got {len(pngs)}")
     with zipfile.ZipFile(src) as zf:
         names = zf.namelist()
         parts = {name: zf.read(name) for name in names}
@@ -3044,7 +3162,7 @@ def refit_idle_area_scale(src: Path, dest: Path, pngs: list[Path]) -> Path:
             active_cx.append((row, int(re.search(r'<ext cx="(\d+)"', block).group(1))))
     active_cx.sort()
     serial = active_cx[1:]
-    if len(serial) != 99 or len(idle_index) != 99:
+    if len(serial) != ACTIVE_BAD_SPOT_N or len(idle_index) != ACTIVE_BAD_SPOT_N:
         raise SystemExit(f"pictures active {len(serial)} idle {len(idle_index)}")
 
     aspects: dict[int, float] = {}
@@ -3072,8 +3190,8 @@ def refit_idle_area_scale(src: Path, dest: Path, pngs: list[Path]) -> Path:
         row = int(re.match(r'<row r="(\d+)"', xml[start:]).group(1))
         if 's="5"' in xml[start:match.start()]:
             headers[int(match.group(1))] = row
-    if len(headers) != 99:
-        raise SystemExit(f"found {len(headers)} titles")
+    if len(headers) != ACTIVE_BAD_SPOT_N:
+        raise SystemExit(f"found {len(headers)} titles, expected {ACTIVE_BAD_SPOT_N}")
 
     # The comparison note occupies header+42 through header+48. The wider idle
     # picture starts on the next free row so it does not cover that note.
@@ -3095,12 +3213,13 @@ def refit_idle_area_scale(src: Path, dest: Path, pngs: list[Path]) -> Path:
     )
 
     content_rows = [int(row) for row in re.findall(r'<row r="(\d+)"', xml)]
-    tail = [row for row in content_rows if row > headers[99] + 48]
-    bounds = {number: headers[number + 1] for number in range(1, 99)}
+    n_spots = ACTIVE_BAD_SPOT_N
+    tail = [row for row in content_rows if row > headers[n_spots] + 48]
+    bounds = {number: headers[number + 1] for number in range(1, n_spots)}
     if tail:
-        bounds[99] = tail[0]
+        bounds[n_spots] = tail[0]
 
-    for number in range(99, 0, -1):
+    for number in range(n_spots, 0, -1):
         nxt = bounds.get(number)
         if nxt is None:
             continue
@@ -3515,8 +3634,8 @@ def publish_report_v182(
     import io
     from PIL import Image
 
-    if len(idle_pngs) != 99 or len(notes) != 99 or len(active_scales) != 99:
-        raise SystemExit("v1.82 expects 99 idle maps, notes and circle scales")
+    if len(idle_pngs) != ACTIVE_BAD_SPOT_N or len(notes) != ACTIVE_BAD_SPOT_N or len(active_scales) != ACTIVE_BAD_SPOT_N:
+        raise SystemExit(f"v1.82 expects {ACTIVE_BAD_SPOT_N} idle maps, notes and circle scales")
     with zipfile.ZipFile(src) as zf:
         names = zf.namelist()
         parts = {name: zf.read(name) for name in names}
@@ -3525,8 +3644,8 @@ def publish_report_v182(
     idle_sheet = _sheet_part_path(parts, "Bad Spot RSRP")
     xml = parts[active_sheet].decode("utf-8")
     headers = _title_rows(xml)
-    if len(headers) != 99:
-        raise SystemExit(f"found {len(headers)} active titles, expected 99")
+    if len(headers) != ACTIVE_BAD_SPOT_N:
+        raise SystemExit(f"found {len(headers)} active titles, expected {ACTIVE_BAD_SPOT_N}")
     for number, (coverage, serving) in enumerate(notes, start=1):
         xml = _replace_inline_text(xml, headers[number] + 42, "Idle vs active")
         xml = _replace_inline_text(xml, headers[number] + 43, coverage + "\n" + serving)
@@ -3558,7 +3677,7 @@ def publish_report_v182(
             active_size.append((row, int(ext.group(1)), int(ext.group(2))))
     active_size.sort()
     serial = active_size[1:]
-    if len(serial) != 99 or len(idle_index) != 99:
+    if len(serial) != ACTIVE_BAD_SPOT_N or len(idle_index) != ACTIVE_BAD_SPOT_N:
         raise SystemExit(f"pictures active {len(serial)} idle {len(idle_index)}")
 
     new_cy: dict[int, int] = {}
@@ -3588,11 +3707,12 @@ def publish_report_v182(
     )
     row_emu = 15 * 12700
     content_rows = [int(row) for row in re.findall(r'<row r="(\d+)"', xml)]
-    tail = [row for row in content_rows if row > headers[99] + 48]
-    bounds = {number: headers[number + 1] for number in range(1, 99)}
+    n_spots = ACTIVE_BAD_SPOT_N
+    tail = [row for row in content_rows if row > headers[n_spots] + 48]
+    bounds = {number: headers[number + 1] for number in range(1, n_spots)}
     if tail:
-        bounds[99] = tail[0]
-    for number in range(99, 0, -1):
+        bounds[n_spots] = tail[0]
+    for number in range(n_spots, 0, -1):
         nxt = bounds.get(number)
         if nxt is None:
             continue
@@ -4244,6 +4364,16 @@ def publish_report_v196(src: Path, dest: Path) -> Path:
     return path
 
 
+def publish_report_v197(src: Path, dest: Path) -> Path:
+    """One Bad Spot sheet (Active then Scanner), Cover executive summary, multi-circle."""
+    from publish_report_v197 import publish
+
+    path = publish(src, dest)
+    if dest.resolve() != REPORT_XLSX.resolve():
+        shutil.copy2(dest, REPORT_XLSX)
+    return path
+
+
 def publish_report_v191(src: Path, dest: Path) -> Path:
     """Gemini 4 Neon executive restyle across every sheet, preserving maps and circles.
 
@@ -4552,7 +4682,8 @@ def _advice_sheet_rows(header: int, plan: dict) -> tuple[dict[int, str], list[st
     """Four description blocks beside one bad-spot map.
 
     The block stays inside the rows reserved for this spot, so the next map
-    and its movable circle are left where they are.
+    and its movable circle are left where they are. Parameter change uses
+    three colour groups (identity / Existing / New Plan) plus a Solutions column.
     """
     title = header + 2
     sections = plan.get("sections") or {}
@@ -4562,8 +4693,13 @@ def _advice_sheet_rows(header: int, plan: dict) -> tuple[dict[int, str], list[st
         ("Root Cause Analysis", sections.get("rca") or plan.get("finding") or ""),
         ("Suggestions", sections.get("suggestions") or plan.get("final") or ""),
     )
-    spans = (8, 5, 5, 6)
+    # Compact spans so the block fits when serial maps sit ~31–40 rows apart
+    # (fresh Active Session-ID rebuild packs tighter than the old 41-row stride).
+    spans = (5, 3, 3, 4)
     changes = plan.get("changes") or []
+    # Style indices from _add_advice_styles: identity / Existing / New Plan / Solutions.
+    style_id, style_exist, style_new, style_sol = _ADVICE_COLOR_STYLES
+    plan_solution = _SOLUTION_NAME.get(str(plan.get("kind") or ""), str(plan.get("badge") or plan.get("kind") or ""))
 
     def cell(ref: str, style: int, text: str | None = None) -> str:
         if text is None:
@@ -4591,56 +4727,65 @@ def _advice_sheet_rows(header: int, plan: dict) -> tuple[dict[int, str], list[st
         merges.append(f"I{row}:I{row + span}")
         merges.append(f"J{row}:P{row + span}")
         row += span + 1
-    # The next bad-spot title is 41 rows down. The table stays in the gap.
-    table_at = header + 32
+    # Parameter table sits after the description; keep clear of the next title.
+    table_at = header + 22
     rows[table_at] = styled_row(table_at, [
-        cell(f"I{table_at}", 32, "Parameter change"),
-        cell(f"J{table_at}", 32),
-        cell(f"K{table_at}", 32),
-        cell(f"L{table_at}", 32, "Existing"),
-        cell(f"M{table_at}", 32),
-        cell(f"N{table_at}", 32),
-        cell(f"O{table_at}", 32),
-        cell(f"P{table_at}", 32, "New Plan"),
-        cell(f"Q{table_at}", 32),
-        cell(f"R{table_at}", 32),
-        cell(f"S{table_at}", 32),
+        cell(f"I{table_at}", style_id, "Parameter change"),
+        cell(f"J{table_at}", style_id),
+        cell(f"K{table_at}", style_id),
+        cell(f"L{table_at}", style_exist, "Existing"),
+        cell(f"M{table_at}", style_exist),
+        cell(f"N{table_at}", style_exist),
+        cell(f"O{table_at}", style_exist),
+        cell(f"P{table_at}", style_new, "New Plan"),
+        cell(f"Q{table_at}", style_new),
+        cell(f"R{table_at}", style_new),
+        cell(f"S{table_at}", style_new),
+        cell(f"T{table_at}", style_sol, "Solutions"),
     ])
     merges.append(f"I{table_at}:K{table_at}")
     merges.append(f"L{table_at}:O{table_at}")
     merges.append(f"P{table_at}:S{table_at}")
-    labels = ("Site", "Cell", "Sector", "Height", "Azimuth", "ET", "MT", "Height", "Azimuth", "ET", "MT")
+    labels = (
+        ("Site", style_id), ("Cell", style_id), ("Sector", style_id),
+        ("Height", style_exist), ("Azimuth", style_exist), ("ET", style_exist), ("MT", style_exist),
+        ("Height", style_new), ("Azimuth", style_new), ("ET", style_new), ("MT", style_new),
+        ("Solutions", style_sol),
+    )
     head = table_at + 1
     rows[head] = styled_row(head, [
-        cell(f"{get_column_letter(9 + index)}{head}", 36, text)
-        for index, text in enumerate(labels)
+        cell(f"{get_column_letter(9 + index)}{head}", style, text)
+        for index, (text, style) in enumerate(labels)
     ])
-    shown = changes[:7]
+    shown = changes[:5]
     if not shown:
         note = head + 1
         rows[note] = styled_row(note, [
             cell(f"I{note}", 37, "No azimuth or tilt change."),
+            cell(f"T{note}", 37, plan_solution),
         ])
         merges.append(f"I{note}:S{note}")
         return rows, merges
     for offset, item in enumerate(shown):
         data = head + 1 + offset
+        solution = str(item.get("action") or plan_solution)
         values = (
-            item.get("site") or "",
-            item.get("cell") or "",
-            item.get("sector") or "",
-            _sheet_number(item.get("height")),
-            _sheet_number(item.get("azimuth")),
-            _sheet_number(item.get("et")),
-            _sheet_number(item.get("mt")),
-            _sheet_number(item.get("p_height")),
-            _sheet_number(item.get("p_azimuth")),
-            _sheet_number(item.get("p_et")),
-            _sheet_number(item.get("p_mt")),
+            (item.get("site") or "", style_id),
+            (item.get("cell") or "", style_id),
+            (item.get("sector") or "", style_id),
+            (_sheet_number(item.get("height")), style_exist),
+            (_sheet_number(item.get("azimuth")), style_exist),
+            (_sheet_number(item.get("et")), style_exist),
+            (_sheet_number(item.get("mt")), style_exist),
+            (_sheet_number(item.get("p_height")), style_new),
+            (_sheet_number(item.get("p_azimuth")), style_new),
+            (_sheet_number(item.get("p_et")), style_new),
+            (_sheet_number(item.get("p_mt")), style_new),
+            (solution, style_sol),
         )
         rows[data] = styled_row(data, [
-            cell(f"{get_column_letter(9 + index)}{data}", 37, text)
-            for index, text in enumerate(values)
+            cell(f"{get_column_letter(9 + index)}{data}", style, text)
+            for index, (text, style) in enumerate(values)
         ])
     return rows, merges
 
@@ -4655,10 +4800,68 @@ def _sheet_number(value) -> str:
     return f"{number:.1f}"
 
 
+def _drop_stray_parameter_tables(xml: str, headers: list[tuple[int, int]]) -> str:
+    """Keep one Parameter change table per Active spot; drop leftover copies.
+
+    Older grafts left a second table at header+33. On a tight gap that leftover
+    lands on the next spot's header+1 and survives the normal strip window.
+    Match the I-column title cell only (not body text that mentions the words).
+    Within each Active spot range keep the last title and drop earlier copies
+    plus their label/data rows. Scanner tables below the Circle index stay.
+    """
+    circle = re.search(
+        r'<c r="A(\d+)"[^>]*>\s*<is><t(?:\s[^>]*)?>Circle 1</t>',
+        xml,
+    )
+    limit = int(circle.group(1)) if circle else 10**9
+    pc_rows = sorted(
+        int(match.group(1))
+        for match in re.finditer(
+            r'<c r="I(\d+)"[^>]*>\s*<is><t(?:\s[^>]*)?>Parameter change</t>',
+            xml,
+        )
+        if int(match.group(1)) < limit
+    )
+    drop: set[int] = set()
+    for index, (header, _number) in enumerate(headers):
+        next_header = headers[index + 1][0] if index + 1 < len(headers) else limit
+        # Skip the Bad Spot title row itself; only look at description/table rows.
+        here = [row for row in pc_rows if header < row < next_header]
+        if len(here) <= 1:
+            continue
+        for row in here[:-1]:
+            drop.add(row)
+            drop.update(range(row + 1, min(row + 8, next_header, limit)))
+
+    if not drop:
+        return xml
+
+    def keep_row(match: re.Match) -> str:
+        number = int(re.search(r'\br="(\d+)"', match.group(0)).group(1))
+        return "" if number in drop else match.group(0)
+
+    xml = re.sub(r"<row\b.*?</row>", keep_row, xml, flags=re.S)
+
+    def keep_merge(match: re.Match) -> str:
+        rows = [int(value) for value in re.findall(r"\d+", match.group(0))]
+        return "" if any(row in drop for row in rows) else match.group(0)
+
+    xml = re.sub(r"<mergeCell\b[^>]*/>", keep_merge, xml)
+    count = len(re.findall(r"<mergeCell\b", xml))
+    xml = re.sub(r'<mergeCells count="\d+"', f'<mergeCells count="{count}"', xml, count=1)
+    return xml
+
+
 def _strip_advice_rows(xml: str, headers: list[tuple[int, int]]) -> str:
     """Remove a previous suggestion block so the new table can take its rows."""
-    # Through the parameter table, and short of the next bad-spot title.
-    drop = {row for header, _number in headers for row in range(header + 2, header + 41)}
+    # Clear every row from the description title through the row before the next
+    # Bad Spot header. That removes both the coloured Parameter change table and
+    # the leftover second copy older grafts left at header+33. Cap the last spot
+    # at +40 so the Circle index table below the maps is left alone.
+    drop: set[int] = set()
+    for index, (header, _number) in enumerate(headers):
+        next_header = headers[index + 1][0] if index + 1 < len(headers) else header + 40
+        drop.update(range(header + 2, next_header))
 
     def keep_row(match: re.Match) -> str:
         number = int(re.search(r'\br="(\d+)"', match.group(0)).group(1))
@@ -4701,40 +4904,57 @@ def _insert_sheet_rows(xml: str, rows: dict[int, str], merges: list[str]) -> str
     return xml
 
 
+# Style indices for Parameter change colour groups (updated by _add_advice_styles).
+_ADVICE_COLOR_STYLES = (38, 39, 40, 41)
+
+
 def _add_advice_styles(styles: str) -> str:
-    if "<cellXfs count=\"38\">" in styles:
+    """Ensure Parameter-change colour fills/xfs exist; works on fresh and legacy books."""
+    global _ADVICE_COLOR_STYLES
+
+    fill_match = re.search(r'<fills count="(\d+)">', styles)
+    if fill_match is None:
+        raise SystemExit("Workbook fills were not found")
+    fill_count = int(fill_match.group(1))
+    if "FFD6EAF8" not in styles:
+        styles = styles.replace(f'<fills count="{fill_count}">', f'<fills count="{fill_count + 4}">', 1)
+        styles = styles.replace(
+            "</fills>",
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFD6EAF8"/><bgColor indexed="64"/></patternFill></fill>'
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFD5F5E3"/><bgColor indexed="64"/></patternFill></fill>'
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFFDEBD0"/><bgColor indexed="64"/></patternFill></fill>'
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFE8DAEF"/><bgColor indexed="64"/></patternFill></fill>'
+            "</fills>",
+            1,
+        )
+        fill_count += 4
+    id_fill, exist_fill, new_fill, sol_fill = fill_count - 4, fill_count - 3, fill_count - 2, fill_count - 1
+
+    xf_match = re.search(r'<cellXfs count="(\d+)">', styles)
+    if xf_match is None:
+        raise SystemExit("Workbook cellXfs were not found")
+    xf_count = int(xf_match.group(1))
+
+    # Already have the four coloured xfs appended on a prior pass.
+    if f'fillId="{id_fill}"' in styles and f'fillId="{sol_fill}"' in styles and xf_count >= 42:
+        _ADVICE_COLOR_STYLES = (xf_count - 4, xf_count - 3, xf_count - 2, xf_count - 1)
         return styles
-    if "<cellXfs count=\"35\">" not in styles:
-        if "<fonts count=\"8\">" not in styles or "<cellXfs count=\"32\">" not in styles:
-            raise SystemExit("Workbook styles are not the expected set; refusing to append advice styles")
-        styles = styles.replace("<fonts count=\"8\">", "<fonts count=\"9\">", 1)
-        styles = styles.replace(
-            "</fonts>",
-            '<font><name val="Calibri"/><b val="1"/><color rgb="001B4F72"/><sz val="11"/></font></fonts>',
-            1,
-        )
-        styles = styles.replace("<cellXfs count=\"32\">", "<cellXfs count=\"35\">", 1)
-        styles = styles.replace(
-            "</cellXfs>",
-            '<xf numFmtId="0" fontId="8" fillId="5" borderId="0" applyAlignment="1" xfId="0">'
-            '<alignment horizontal="center" vertical="center"/></xf>'
-            '<xf numFmtId="0" fontId="8" fillId="0" borderId="0" applyAlignment="1" xfId="0">'
-            '<alignment horizontal="left" vertical="top" wrapText="1"/></xf>'
-            '<xf numFmtId="0" fontId="6" fillId="0" borderId="0" applyAlignment="1" xfId="0">'
-            '<alignment horizontal="left" vertical="top" wrapText="1"/></xf>'
-            "</cellXfs>",
-            1,
-        )
-    styles = styles.replace("<cellXfs count=\"35\">", "<cellXfs count=\"38\">", 1)
-    added = (
-        '<xf numFmtId="0" fontId="8" fillId="5" borderId="1" applyAlignment="1" xfId="0">'
+
+    font_id = "8" if re.search(r'<fonts count="(\d+)">', styles) and int(re.search(r'<fonts count="(\d+)">', styles).group(1)) > 8 else "0"
+    colored = (
+        f'<xf numFmtId="0" fontId="{font_id}" fillId="{id_fill}" borderId="1" applyFill="1" applyAlignment="1" xfId="0">'
         '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
-        '<xf numFmtId="0" fontId="8" fillId="0" borderId="1" applyAlignment="1" xfId="0">'
-        '<alignment horizontal="center" vertical="top" wrapText="1"/></xf>'
-        '<xf numFmtId="0" fontId="6" fillId="0" borderId="1" applyAlignment="1" xfId="0">'
-        '<alignment horizontal="left" vertical="top" wrapText="1"/></xf>'
+        f'<xf numFmtId="0" fontId="{font_id}" fillId="{exist_fill}" borderId="1" applyFill="1" applyAlignment="1" xfId="0">'
+        '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+        f'<xf numFmtId="0" fontId="{font_id}" fillId="{new_fill}" borderId="1" applyFill="1" applyAlignment="1" xfId="0">'
+        '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+        f'<xf numFmtId="0" fontId="{font_id}" fillId="{sol_fill}" borderId="1" applyFill="1" applyAlignment="1" xfId="0">'
+        '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
     )
-    return styles.replace("</cellXfs>", added + "</cellXfs>", 1)
+    styles = styles.replace(f'<cellXfs count="{xf_count}">', f'<cellXfs count="{xf_count + 4}">', 1)
+    styles = styles.replace("</cellXfs>", colored + "</cellXfs>", 1)
+    _ADVICE_COLOR_STYLES = (xf_count, xf_count + 1, xf_count + 2, xf_count + 3)
+    return styles
 
 
 def _inline_cell(ref: str, style: int, text: str) -> str:
@@ -4776,8 +4996,8 @@ def _add_solution_columns(xml: str, plans: list[dict]) -> str:
         body = match.group(3)
         lines = str(plan.get("final") or "").count("\n") + 1
         height = max(52, min(16 * lines + 8, 120))
-        if "ht=" in attrs:
-            attrs = re.sub(r'ht="[\d.]+"', f'ht="{height}"', attrs)
+        if re.search(r'\bht="', attrs):
+            attrs = re.sub(r'\bht="[\d.]+"', f'ht="{height}"', attrs)
         else:
             attrs += f' ht="{height}" customHeight="1"'
         pieces.append(xml[last:match.start()])
@@ -4787,7 +5007,7 @@ def _add_solution_columns(xml: str, plans: list[dict]) -> str:
             (f"Q{row_n}", 37, str(plan.get("final", ""))),
         )
         if f'r="Q{row_n}"' not in body:
-            if "ht=" not in attrs:
+            if not re.search(r'\bht="', attrs):
                 attrs += ' ht="52" customHeight="1"'
             body += "".join(_inline_cell(ref, style, text) for ref, style, text in updates)
         else:
@@ -4946,7 +5166,7 @@ def _drop_workbook_sheets(parts: dict[str, bytes], sheet_names: tuple[str, ...])
     worksheets = []
     for name in sheet_names:
         match = re.search(
-            rf'<sheet name="{re.escape(name)}" sheetId="\d+" state="[^"]+" r:id="([^"]+)" />',
+            rf'<sheet\b[^>]*\bname="{re.escape(name)}"[^>]*\br:id="([^"]+)"[^>]*/>',
             wb_xml,
         )
         if match is None:
@@ -5023,17 +5243,11 @@ def _drop_cover_summary(xml: str) -> str:
 
 
 def _graft_cover_summary(xml: str, idle_plans: list[dict], active_plans: list[dict]) -> str:
-    """Idle and Active bad-spot counts and the final solution for every spot."""
+    """Executive summary for bad spots — counts and narrative, no per-spot list."""
     xml = _drop_cover_summary(xml)
     rows: list[str] = []
     merges: list[str] = []
     row = _COVER_SUMMARY_ROW
-    bar = [_inline_cell(f"A{row}", 5, "BAD Spot Summary")]
-    for col in range(2, 21):
-        bar.append(f'<c r="{get_column_letter(col)}{row}" s="5" t="n" />')
-    rows.append(f'<row r="{row}" ht="22" customHeight="1">{"".join(bar)}</row>')
-    merges.append(f"A{row}:T{row}")
-    row += 2
 
     def counts_of(plans: list[dict]) -> dict[str, int]:
         counts = {"tune": 0, "fourth": 0, "new": 0, "ep": 0}
@@ -5045,11 +5259,36 @@ def _graft_cover_summary(xml: str, idle_plans: list[dict], active_plans: list[di
 
     idle_counts = counts_of(idle_plans)
     active_counts = counts_of(active_plans)
+    bar = [_inline_cell(f"A{row}", 5, "Executive Summary — Bad Spots")]
+    for col in range(2, 21):
+        bar.append(f'<c r="{get_column_letter(col)}{row}" s="5" t="n" />')
+    rows.append(f'<row r="{row}" ht="22" customHeight="1">{"".join(bar)}</row>')
+    merges.append(f"A{row}:T{row}")
+    row += 2
+
+    exec_text = (
+        f"Active Mode (UE) first: {len(active_plans)} bad spots on the Robi M-PCell track "
+        f"(tilt/azimuth {active_counts['tune']}, 4th sector {active_counts['fourth']}, "
+        f"new site {active_counts['new']}, EP check {active_counts['ep']}). "
+        f"Scanner (Idle) second: {len(idle_plans)} bad spots "
+        f"(tilt/azimuth {idle_counts['tune']}, 4th sector {idle_counts['fourth']}, "
+        f"new site {idle_counts['new']}, EP check {idle_counts['ep']}). "
+        "Scanner coverage does not reflect actual UE coverage; Active Mode solutions are the "
+        "primary action list. Scanner solutions stay in the Scanner Bad Spot section only. "
+        "Each Active spot shows an Idle RSRP comparison map so the difference is visible. "
+        "Detail maps and parameter tables are on Bad Spot RSRP_Active."
+    )
+    rows.append(
+        f'<row r="{row}" ht="72" customHeight="1">'
+        f'{_inline_cell(f"A{row}", 37, exec_text)}</row>'
+    )
+    merges.append(f"A{row}:T{row}")
+    row += 2
     rows.append(
         f'<row r="{row}" ht="18" customHeight="1">'
         f'{_inline_cell(f"A{row}", 7, "Solution")}'
         f'{_inline_cell(f"B{row}", 7, "Active")}'
-        f'{_inline_cell(f"C{row}", 7, "Idle")}</row>'
+        f'{_inline_cell(f"C{row}", 7, "Scanner")}</row>'
     )
     row += 1
     for label, key in (
@@ -5069,39 +5308,6 @@ def _graft_cover_summary(xml: str, idle_plans: list[dict], active_plans: list[di
             f'{_inline_cell(f"C{row}", style, idle_value)}</row>'
         )
         row += 1
-    row += 1
-    rows.append(
-        f'<row r="{row}" ht="18" customHeight="1">'
-        f'{_inline_cell(f"A{row}", 7, "Mode")}'
-        f'{_inline_cell(f"B{row}", 7, "Bad spot")}'
-        f'{_inline_cell(f"C{row}", 7, "Site")}'
-        f'{_inline_cell(f"D{row}", 7, "Sector")}'
-        f'{_inline_cell(f"E{row}", 7, "Serving cell")}'
-        f'{_inline_cell(f"F{row}", 7, "Population")}'
-        f'{_inline_cell(f"G{row}", 7, "Solution")}'
-        f'{_inline_cell(f"H{row}", 7, "Final solution")}</row>'
-    )
-    merges.append(f"H{row}:T{row}")
-    row += 1
-    for mode, plans in (("Active", active_plans), ("Idle", idle_plans)):
-        for index, plan in enumerate(plans, 1):
-            sector, _proposed_cell = _plan_sector_cell(plan)
-            cell = str(plan.get("serving") or "")
-            lines = str(plan.get("final") or "").count("\n") + 1
-            height = max(36, min(16 * lines + 8, 110))
-            rows.append(
-                f'<row r="{row}" ht="{height}" customHeight="1">'
-                f'{_inline_cell(f"A{row}", 20, mode)}'
-                f'{_inline_cell(f"B{row}", 20, f"Bad spot {index}")}'
-                f'{_inline_cell(f"C{row}", 20, str(plan.get("site") or ""))}'
-                f'{_inline_cell(f"D{row}", 37, sector)}'
-                f'{_inline_cell(f"E{row}", 37, cell)}'
-                f'{_inline_cell(f"F{row}", 20, str(plan.get("population") or ""))}'
-                f'{_inline_cell(f"G{row}", 20, _SOLUTION_NAME.get(str(plan.get("kind") or ""), ""))}'
-                f'{_inline_cell(f"H{row}", 37, str(plan.get("final") or ""))}</row>'
-            )
-            merges.append(f"H{row}:T{row}")
-            row += 1
     last = row - 1
     xml = xml.replace("</sheetData>", "".join(rows) + "</sheetData>", 1)
     xml = re.sub(
@@ -5153,12 +5359,12 @@ def _place_cover_summary_beside_route(xml: str, idle_plans: list[dict], active_p
         xml = xml[: match.start()] + match.group(1) + body + match.group(3) + xml[match.end() :]
 
     title = {col: f'<c r="{col}74" s="5" t="n" />' for col in "QRST"}
-    title["P"] = _inline_cell("P74", 5, "Bad Spot Summary across Mode")
+    title["P"] = _inline_cell("P74", 5, "Executive Summary — Bad Spots")
     write(74, title)
     write(76, {
         "P": _inline_cell("P76", 7, "Solution"),
         "Q": _inline_cell("Q76", 7, "Active"),
-        "R": _inline_cell("R76", 7, "Idle"),
+        "R": _inline_cell("R76", 7, "Scanner"),
     })
     data_rows = (
         (77, "Tilt and azimuth", idle_counts["tune"], active_counts["tune"], 20),
@@ -5321,12 +5527,20 @@ def _ep_sheet_xml(actions: list[dict]) -> bytes:
 def _ensure_ep_sheet(parts: dict[str, bytes]) -> None:
     workbook = parts["xl/workbook.xml"].decode("utf-8")
     if 'name="EP Details"' not in workbook:
-        workbook = workbook.replace(
-            '<sheet name="_ChartData"',
-            f'<sheet name="EP Details" sheetId="15" state="visible" r:id="{_EP_RID}" />'
-            '<sheet name="_ChartData"',
-            1,
+        # Fresh openpyxl sheets carry xmlns:r on each tag, not on <workbook>; bind
+        # r: on the root so the inserted r:id is not an unbound prefix.
+        workbook = _bind_root_prefixes(
+            workbook,
+            "workbook",
+            {"r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"},
         )
+        chart = re.search(r'<sheet\b[^>]*\bname="_ChartData"[^>]*/>', workbook)
+        if chart is None:
+            raise SystemExit("Could not find _ChartData sheet to insert EP Details before it")
+        insert = (
+            f'<sheet name="EP Details" sheetId="15" state="visible" r:id="{_EP_RID}"/>'
+        )
+        workbook = workbook[: chart.start()] + insert + workbook[chart.start() :]
         parts["xl/workbook.xml"] = workbook.encode("utf-8")
     rels = parts["xl/_rels/workbook.xml.rels"].decode("utf-8")
     if f'Id="{_EP_RID}"' not in rels:
@@ -5537,6 +5751,8 @@ def write_bad_spot_advice(
     drawings_before = {
         name: parts[name] for name in names if name.startswith("xl/drawings/")
     }
+    # Append colour styles first so _advice_sheet_rows picks the right xf indices.
+    parts["xl/styles.xml"] = _add_advice_styles(parts["xl/styles.xml"].decode("utf-8")).encode("utf-8")
     sheet_xml = _worksheet_xml(parts)
     for sheet, pairs in advice_for.items():
         if sheet not in write_sheets:
@@ -5554,8 +5770,11 @@ def write_bad_spot_advice(
             raise SystemExit(f"{sheet}: {len(headers)} headers, {len(pairs)} advice rows")
         ordered = sorted(row for row, _number in headers)
         for earlier, later in zip(ordered, ordered[1:]):
-            if later - earlier < 41:
-                raise SystemExit(f"{sheet}: bad spots at rows {earlier} and {later} are too close for the parameter table")
+            if later - earlier < 31:
+                raise SystemExit(
+                    f"{sheet}: bad spots at rows {earlier} and {later} are too close "
+                    f"for the compact parameter table (gap {later - earlier}, need ≥ 31)"
+                )
         map_plans = pairs
         rows: dict[int, str] = {}
         merges: list[str] = []
@@ -5567,16 +5786,17 @@ def write_bad_spot_advice(
             rows.update(added_rows)
             merges.extend(added_merges)
         xml = _insert_sheet_rows(xml, rows, merges)
+        xml = _drop_stray_parameter_tables(xml, headers)
         xml = _add_solution_columns(xml, pairs)
         xml = _drop_on_sheet_summary(xml)
         for old, new in zip(_ADVICE_NOTE_OLD, _ADVICE_NOTE_NEW):
-            if old not in xml:
-                if new not in xml:
-                    raise SystemExit(f"{sheet}: missing note sentence {old!r}")
-                continue
-            xml = xml.replace(old, new)
+            if old in xml:
+                xml = xml.replace(old, new)
+            # Fresh builds may omit the legacy note; per-spot advice rows are enough.
         written = xml.count(">Serving Cells details<")
-        if written != len(headers):
+        # Scanner section on the same sheet keeps its own Serving Cells blocks, so
+        # the sheet total can exceed the Active header count.
+        if written < len(headers):
             raise SystemExit(
                 f"{sheet}: wrote Serving Cells details {written} times for {len(headers)} bad spots"
             )
@@ -5607,7 +5827,6 @@ def write_bad_spot_advice(
         + _ep_rows("Idle", advice_for["Bad Spot RSRP"])
     )
     _ensure_ep_sheet(parts)
-    parts["xl/styles.xml"] = _add_advice_styles(parts["xl/styles.xml"].decode("utf-8")).encode("utf-8")
     for name, body in drawings_before.items():
         if parts.get(name) != body:
             raise SystemExit(f"Drawing changed while adding advice: {name}")
