@@ -86,66 +86,44 @@ On B1 and B3, PA, PB, and reference signal match. The band difference is **B41**
 
 **Frame structure.** Both are TDD **sa2** on **B41**. The difference is special subframe **ssp7 (Robi)** versus **ssp5 (GP)**, also on B41.
 
-**MIMO & TX.** Antenna ports differ. Robi is mostly **2Tx**. GP is mostly **4Tx**. On B1 and B3 both are mostly 2Tx. The band difference is **B41**: Robi stays **2Tx** and **tm4**, GP uses **4Tx** and **tm2**. Max MIMO layers are **fourLayers** on both. CQI and RI beta offsets match.
+**MIMO & TX.** Antenna ports differ. Robi is mostly **2Tx**. GP is mostly **4Tx**. Max MIMO layers are **fourLayers** on both. The band with the highest difference is **B41**: Robi stays **2Tx** and **tm4**, GP uses **4Tx** and **tm2**. On B1 and B3 both are mostly 2Tx and tm4. CQI and RI beta offsets match.
 
 <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">
 <thead>
 <tr>
-<th></th>
-<th colspan="3">Robi</th>
-<th colspan="3">GP</th>
-</tr>
-<tr>
-<th>Band</th>
-<th>Antenna</th>
-<th>Codebook</th>
-<th>TM</th>
-<th>Antenna</th>
-<th>Codebook</th>
-<th>TM</th>
+<th>Parameter</th>
+<th>Robi</th>
+<th>GP</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>B1</td>
-<td>2Tx</td>
-<td>n2TxAntenna_tm4</td>
-<td>tm4</td>
-<td>2Tx</td>
-<td>n2TxAntenna_tm4</td>
-<td>tm4</td>
+<td>antennaPortsCount</td>
+<td>an2 [280, 78%]<br>an4 [74, 21%]<br>an1 [6, 2%]</td>
+<td><strong>an4 [284, 56%]</strong><br>an2 [221, 44%]</td>
 </tr>
 <tr>
-<td>B3</td>
-<td>2Tx</td>
-<td>n2TxAntenna_tm4</td>
-<td>tm4</td>
-<td>2Tx</td>
-<td>n2TxAntenna_tm4</td>
-<td>tm4</td>
+<td>codebookSubsetRestriction</td>
+<td>n2TxAntenna_tm4 [141, 72%]<br>n4TxAntenna_tm4 [54, 28%]</td>
+<td><strong>n4TxAntenna_tm4 [152, 59%]</strong><br>n2TxAntenna_tm4 [104, 40%]<br>n2TxAntenna_tm3 [1, 0%]</td>
 </tr>
 <tr>
-<td>B41</td>
-<td>2Tx</td>
-<td>n4TxAntenna_tm4</td>
-<td>tm4</td>
-<td><strong>4Tx</strong></td>
-<td>n4TxAntenna_tm4</td>
-<td><strong>tm2</strong></td>
+<td>maxLayersMIMO_r10</td>
+<td>fourLayers [88, 100%]</td>
+<td>fourLayers [372, 100%]</td>
 </tr>
 <tr>
-<td>B8</td>
-<td>—</td>
-<td>n2TxAntenna_tm4</td>
-<td>—</td>
-<td>—</td>
-<td>—</td>
-<td>—</td>
+<td>transmissionMode</td>
+<td>tm4 [195, 73%]<br>tm2 [60, 22%]<br>tm1 [13, 5%]</td>
+<td>tm4 [256, 63%]<br>tm2 [127, 31%]<br>tm7 [25, 6%]<br>tm3 [1, 0%]</td>
+</tr>
+<tr>
+<td>transmissionMode_r10</td>
+<td>tm4 [346, 95%]<br>tm2 [13, 4%]<br>tm1 [6, 2%]</td>
+<td>tm4 [439, 74%]<br>tm2 [155, 26%]<br>tm3 [1, 0%]</td>
 </tr>
 </tbody>
 </table>
-
-TM is `transmissionMode_r10`. On B41, GP `transmissionMode_r10` is tm2 on 70% of samples and tm4 on 29%. On B1, GP codebook is nearly split: n2TxAntenna_tm4 51% and n4TxAntenna_tm4 49%.
 
 **Other sections.** DRX is longer on Robi. Security algorithms match (**eea2 / eia2**). q-RxLevMin is **−128 dBm** on both. Paging is **rf128** on both.
 
