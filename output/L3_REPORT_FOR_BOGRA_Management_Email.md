@@ -86,7 +86,68 @@ On B1 and B3, PA, PB, and reference signal match. The band difference is **B41**
 
 **Frame structure.** Both are TDD **sa2** on **B41**. The difference is special subframe **ssp7 (Robi)** versus **ssp5 (GP)**, also on B41.
 
-**Other sections.** DRX is longer on Robi. Antenna is 2Tx on Robi and 4Tx on GP. Security algorithms match (**eea2 / eia2**). q-RxLevMin is **−128 dBm** on both. Paging is **rf128** on both.
+**MIMO & TX.** Antenna ports differ. Robi is mostly **2Tx**. GP is mostly **4Tx**. On B1 and B3 both are mostly 2Tx. The band difference is **B41**: Robi stays **2Tx** and **tm4**, GP uses **4Tx** and **tm2**. Max MIMO layers are **fourLayers** on both. CQI and RI beta offsets match.
+
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">
+<thead>
+<tr>
+<th></th>
+<th colspan="3">Robi</th>
+<th colspan="3">GP</th>
+</tr>
+<tr>
+<th>Band</th>
+<th>Antenna</th>
+<th>Codebook</th>
+<th>TM</th>
+<th>Antenna</th>
+<th>Codebook</th>
+<th>TM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B1</td>
+<td>2Tx</td>
+<td>n2TxAntenna_tm4</td>
+<td>tm4</td>
+<td>2Tx</td>
+<td>n2TxAntenna_tm4</td>
+<td>tm4</td>
+</tr>
+<tr>
+<td>B3</td>
+<td>2Tx</td>
+<td>n2TxAntenna_tm4</td>
+<td>tm4</td>
+<td>2Tx</td>
+<td>n2TxAntenna_tm4</td>
+<td>tm4</td>
+</tr>
+<tr>
+<td>B41</td>
+<td>2Tx</td>
+<td>n4TxAntenna_tm4</td>
+<td>tm4</td>
+<td><strong>4Tx</strong></td>
+<td>n4TxAntenna_tm4</td>
+<td><strong>tm2</strong></td>
+</tr>
+<tr>
+<td>B8</td>
+<td>—</td>
+<td>n2TxAntenna_tm4</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+
+TM is `transmissionMode_r10`. On B41, GP `transmissionMode_r10` is tm2 on 70% of samples and tm4 on 29%. On B1, GP codebook is nearly split: n2TxAntenna_tm4 51% and n4TxAntenna_tm4 49%.
+
+**Other sections.** DRX is longer on Robi. Security algorithms match (**eea2 / eia2**). q-RxLevMin is **−128 dBm** on both. Paging is **rf128** on both.
 
 ## 2. Section table
 
@@ -103,7 +164,7 @@ Order: Power, then Idle, Mobility, Frame, then the other sections.
 | Scheduling request | 2 | 1 | 0 | 0 | 1 |
 | Logical channel | 4 | 0 | 0 | 0 | 4 |
 | RLC and PDCP | 11 | 0 | 0 | 0 | 11 |
-| CQI and MIMO | 9 | 2 | 0 | 0 | 7 |
+| MIMO & TX | 9 | 2 | 0 | 0 | 7 |
 | Carrier Aggregation | 4 | 2 | 0 | 0 | 2 |
 | RACH and PRACH | 3 | 1 | 0 | 0 | 2 |
 | SRS | 10 | 3 | 0 | 0 | 7 |
@@ -1643,63 +1704,63 @@ Every section, with every value line from the comparison sheet.
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">ms0 [177, 70%]<br>ms50 [55, 22%]<br>ms200 [22, 9%]</td>
 </tr>
 <tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI and MIMO</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">MIMO & TX</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Antenna / TM</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">antennaPortsCount</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">an2 [280, 78%]<br>an4 [74, 21%]<br>an1 [6, 2%]</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">an4 [284, 56%]<br>an2 [221, 44%]</td>
 </tr>
 <tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI and MIMO</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">MIMO & TX</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Antenna / TM</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">codebookSubsetRestriction</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">n2TxAntenna_tm4 [141, 72%]<br>n4TxAntenna_tm4 [54, 28%]</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">n4TxAntenna_tm4 [152, 59%]<br>n2TxAntenna_tm4 [104, 40%]<br>n2TxAntenna_tm3 [1, 0%]</td>
 </tr>
 <tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI and MIMO</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">MIMO & TX</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Antenna / TM</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">maxLayersMIMO_r10</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">fourLayers [88, 100%]</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">fourLayers [372, 100%]</td>
 </tr>
 <tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI and MIMO</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">MIMO & TX</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Antenna / TM</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">transmissionMode</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">tm4 [195, 73%]<br>tm2 [60, 22%]<br>tm1 [13, 5%]</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">tm4 [256, 63%]<br>tm2 [127, 31%]<br>tm7 [25, 6%]<br>tm3 [1, 0%]</td>
 </tr>
 <tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI and MIMO</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">MIMO & TX</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Antenna / TM</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">transmissionMode_r10</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">tm4 [346, 95%]<br>tm2 [13, 4%]<br>tm1 [6, 2%]</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">tm4 [439, 74%]<br>tm2 [155, 26%]<br>tm3 [1, 0%]</td>
 </tr>
 <tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI and MIMO</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">MIMO & TX</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">Antenna / TM</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">ue_TransmitAntennaSelection</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">release [633, 100%]</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">release [1004, 100%]</td>
 </tr>
 <tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI and MIMO</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">MIMO & TX</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI / PUSCH Dedicated</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">betaOffset_ACK_Index</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">9 [86, 82%]<br>11 [19, 18%]</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">9 [68, 100%]</td>
 </tr>
 <tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI and MIMO</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">MIMO & TX</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI / PUSCH Dedicated</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">betaOffset_CQI_Index</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">12 [105, 100%]</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">12 [68, 100%]</td>
 </tr>
 <tr>
-<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI and MIMO</td>
+<td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">MIMO & TX</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">CQI / PUSCH Dedicated</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">betaOffset_RI_Index</td>
 <td style="border:1px solid #ccc; padding:2px 4px; vertical-align:top; font-size:10px;">5 [105, 100%]</td>
