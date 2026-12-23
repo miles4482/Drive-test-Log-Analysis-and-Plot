@@ -1,4 +1,4 @@
-# L3 REPORT FOR BOGRA — v9
+# L3 REPORT FOR BOGRA — v10
 
 Robi vs Grameenphone parameter comparison, plus on-net VoLTE call setup time for Robi, Grameenphone, and Banglalink.
 Call setup time is the caller's SIP INVITE to 180 Ringing. Power stays first on the Comparison sheet.
@@ -15,9 +15,11 @@ Call setup time is the caller's SIP INVITE to 180 Ringing. Power stays first on 
 | v6 | `output/L3_REPORT_FOR_BOGRA_v6.xlsx` | Power first on Comparison and Differences. |
 | v7 | `output/L3_REPORT_FOR_BOGRA_v7.xlsx` | VoLTE call setup time and the Robi actions. |
 | v8 | `output/L3_REPORT_FOR_BOGRA_v8.xlsx` | Setup time split into segments against Banglalink. |
-| v9 | `output/L3_REPORT_FOR_BOGRA_v9.xlsx` | SIB7 GERAN kept out of the LTE idle rows. Current. |
+| v9 | `output/L3_REPORT_FOR_BOGRA_v9.xlsx` | SIB7 GERAN kept out of the LTE idle rows. |
+| v10 | `output/L3_REPORT_FOR_BOGRA_v10.xlsx` | Robi Band value and GP Band Value beside each operator value. Current. |
 
-Parameters in v9: 250. Rows that differ: 64.
+Parameters in v10: 250. Rows that differ: 64.
+Band columns use SIB1 freqBandIndicator and the EARFCN of the carrier that carries the setting.
 
 ## Sections
 

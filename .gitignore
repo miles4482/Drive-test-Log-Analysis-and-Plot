@@ -18,6 +18,8 @@ output/*.xlsx
 !output/L3_REPORT_FOR_MYMENSINGH.md
 !output/L3_REPORT_FOR_MYMENSINGH_DATA.xlsx
 !output/L3_REPORT_FOR_MYMENSINGH_DATA.md
+!output/L3_REPORT_FOR_MYMENSINGH_DATA_v*.xlsx
+!output/L3_REPORT_FOR_MYMENSINGH_DATA_v*.md
 output/*.parquet
 output/*.csv.gz
 # One PNG per bad spot. The workbook embeds these; they are not published on their own.

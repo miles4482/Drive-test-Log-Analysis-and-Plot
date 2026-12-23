@@ -27,7 +27,7 @@ Data_active_session ID_Bogra.xlsb (d1…d15)  -->  output/Bogura_active_merged.c
 
 ## L3 REPORT FOR BOGRA (Robi vs GP)
 
-Current file is **v8**. Each publish is a new version. Previous workbooks stay in the repo.
+Current file is **v10**. Each publish is a new version. Previous workbooks stay in the repo.
 
 | Version | File | Contents |
 | --- | --- | --- |
@@ -39,8 +39,12 @@ Current file is **v8**. Each publish is a new version. Previous workbooks stay i
 | v6 | `output/L3_REPORT_FOR_BOGRA_v6.xlsx` | v5, with Power first on the Comparison sheet. |
 | v7 | `output/L3_REPORT_FOR_BOGRA_v7.xlsx` | v6 plus on-net VoLTE call setup time for Robi, Grameenphone, and Banglalink. |
 | v8 | `output/L3_REPORT_FOR_BOGRA_v8.xlsx` | Call setup split into segments. The slow Robi step is the caller voice bearer. |
+| v9 | `output/L3_REPORT_FOR_BOGRA_v9.xlsx` | SIB7 GERAN kept out of the LTE idle rows. |
+| v10 | `output/L3_REPORT_FOR_BOGRA_v10.xlsx` | Robi Band value and GP Band Value beside each operator value. |
 
-`output/L3_REPORT_FOR_BOGRA.xlsx` is a copy of v8.
+`output/L3_REPORT_FOR_BOGRA.xlsx` is a copy of v10.
+
+Mymensingh data Robi vs GP, current workbook: `output/L3_REPORT_FOR_MYMENSINGH_DATA_v2.xlsx`, with Robi Band value and GP Band Value. The earlier data workbook remains `output/L3_REPORT_FOR_MYMENSINGH_DATA.xlsx`.
 
 ## VoLTE call flow chart
 

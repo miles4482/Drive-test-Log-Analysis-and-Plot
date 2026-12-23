@@ -929,10 +929,154 @@ def extract_event_profiles(text: str) -> list[tuple[str, dict[str, str]]]:
     return profiles
 
 
+# Downlink EARFCN ranges, 3GPP TS 36.101. Used to name the band of a carrier.
+_EARFCN_BANDS = (
+    (1, 0, 599),
+    (2, 600, 1199),
+    (3, 1200, 1949),
+    (4, 1950, 2399),
+    (5, 2400, 2649),
+    (7, 2750, 3449),
+    (8, 3450, 3799),
+    (20, 6150, 6449),
+    (28, 9210, 9659),
+    (38, 37750, 38249),
+    (40, 38650, 39649),
+    (41, 39650, 41589),
+    (42, 41590, 43589),
+    (66, 66436, 67335),
+)
+
+_FREQ_PARAMS = {
+    "carrierFreq",
+    "dl_CarrierFreq",
+    "dl_CarrierFreq_r10",
+    "dl_CarrierFreq_r12",
+    "ul_CarrierFreq",
+}
+
+
+def _ie_int(raw: str) -> int | None:
+    match = re.match(r"-?\d+", str(raw).strip())
+    return int(match.group()) if match else None
+
+
+def earfcn_band(earfcn: int | None) -> str | None:
+    if earfcn is None:
+        return None
+    for band, low, high in _EARFCN_BANDS:
+        if low <= earfcn <= high:
+            return f"B{band}"
+    return None
+
+
+def _ul_earfcn_band(earfcn: int | None) -> str | None:
+    band = earfcn_band(earfcn)
+    if band or earfcn is None:
+        return band
+    # FDD uplink EARFCN sits 18000 above the downlink EARFCN on these bands.
+    if earfcn >= 18000:
+        return earfcn_band(earfcn - 18000)
+    return None
+
+
+def _rat_label(path: str) -> str | None:
+    """GERAN or UTRA from the ASN.1 path. 'eutra' contains the letters utra, so match a UTRA token."""
+    pl = path.lower()
+    if "sib7" in pl or "geran" in pl or "carrierfreqsinfo" in pl:
+        return "GERAN"
+    if "sib6" in pl or re.search(r"(?<!e)utra", pl):
+        return "UTRA"
+    return None
+
+
+def _message_band_context(leaves: list[tuple[str, str, str]], msg_name: str) -> dict:
+    """Carrier indexes inside one decoded message, plus SIB1 band and handover EARFCN."""
+    ctx = {
+        "sib1": None,
+        "ho": None,
+        "scell": {},
+        "inter": {},
+        "meas": {},
+        "geran_meas": set(),
+        "utra_meas": set(),
+    }
+    sib1 = msg_name.endswith("SystemInformationBlockType1")
+    for path, param, raw in leaves:
+        pl = path.lower()
+        if param == "freqBandIndicator" and (sib1 or "systeminformationblocktype1" in pl):
+            number = _ie_int(raw)
+            if number is not None:
+                ctx["sib1"] = f"B{number}"
+        if param == "dl_CarrierFreq" and "mobilitycontrolinfo" in pl and "scell" not in pl:
+            ctx["ho"] = _ie_int(raw)
+        scell = re.search(r"sCellToAddModList\w*\[(\d+)\]", path)
+        if scell and param in {"dl_CarrierFreq_r10", "dl_CarrierFreq_r13", "dl_CarrierFreq"}:
+            ctx["scell"][scell.group(1)] = _ie_int(raw)
+        inter = re.search(r"interFreqCarrierFreqList(?:Ext)?(?:_r12)?\[(\d+)\]", path)
+        if inter and param in {"dl_CarrierFreq", "dl_CarrierFreq_r12"}:
+            ctx["inter"][inter.group(1)] = _ie_int(raw)
+        meas = re.search(r"measObjectToAddModList\w*\[(\d+)\]", path)
+        if not meas:
+            continue
+        idx = meas.group(1)
+        rat = _rat_label(path)
+        if rat == "GERAN":
+            ctx["geran_meas"].add(idx)
+        elif rat == "UTRA":
+            ctx["utra_meas"].add(idx)
+        elif param == "carrierFreq":
+            ctx["meas"][idx] = _ie_int(raw)
+    return ctx
+
+
+def _band_for_leaf(param: str, path: str, raw: str, ctx: dict, serving: str | None) -> str:
+    """Band of one parameter sample. Neighbour and SCell carriers use their own EARFCN."""
+    pl = path.lower()
+    rat = _rat_label(path)
+    if rat:
+        return rat
+    if param == "freqBandIndicator":
+        number = _ie_int(raw)
+        return f"B{number}" if number is not None else (serving or "band not seen")
+    if param in _FREQ_PARAMS:
+        number = _ie_int(raw)
+        if param == "ul_CarrierFreq":
+            band = _ul_earfcn_band(number)
+        else:
+            band = earfcn_band(number)
+        if band:
+            return band
+        if number is not None:
+            return f"EARFCN {number}"
+        return serving or "band not seen"
+    meas = re.search(r"measObjectToAddModList\w*\[(\d+)\]", path)
+    if meas:
+        idx = meas.group(1)
+        if idx in ctx["geran_meas"]:
+            return "GERAN"
+        if idx in ctx["utra_meas"]:
+            return "UTRA"
+        if idx in ctx["meas"]:
+            return earfcn_band(ctx["meas"][idx]) or serving or "band not seen"
+    scell = re.search(r"sCellToAddModList\w*\[(\d+)\]", path)
+    if scell and scell.group(1) in ctx["scell"]:
+        return earfcn_band(ctx["scell"][scell.group(1)]) or serving or "band not seen"
+    inter = re.search(r"interFreqCarrierFreqList(?:Ext)?(?:_r12)?\[(\d+)\]", path)
+    if inter and inter.group(1) in ctx["inter"]:
+        return earfcn_band(ctx["inter"][inter.group(1)]) or serving or "band not seen"
+    if "mobilitycontrolinfo" in pl and ctx["ho"] is not None:
+        return earfcn_band(ctx["ho"]) or serving or "band not seen"
+    return serving or "band not seen"
+
+
 def scan(l3_dir: Path):
-    """Aggregate parameter value counters per operator."""
+    """Aggregate parameter value counters and band counters per operator."""
     # key: (section, group, param) -> op -> Counter(raw_value)
     values: dict[tuple[str, str, str], dict[str, Counter]] = defaultdict(
+        lambda: {op: Counter() for op in OPS}
+    )
+    bands: dict[tuple[str, str, str], dict[str, Counter]] = defaultdict(
         lambda: {op: Counter() for op in OPS}
     )
     msg_counts = {op: Counter() for op in OPS}
@@ -943,6 +1087,7 @@ def scan(l3_dir: Path):
     if not files:
         raise SystemExit(f"No L3 .txt files under {l3_dir}")
 
+    serving: dict[tuple[str, str, str], str] = {}
     for fp in files:
         for meta, text in iter_messages(fp):
             if meta["op"] not in OPS:
@@ -952,11 +1097,23 @@ def scan(l3_dir: Path):
                 continue
             if meta["name"] not in CONFIG_MESSAGES:
                 continue
-            for path, param, raw in extract_leaves(text):
+            leaves = extract_leaves(text)
+            ctx = _message_band_context(leaves, meta["name"])
+            session = (meta["file"], meta["sid"], meta["op"])
+            if ctx["sib1"]:
+                serving[session] = ctx["sib1"]
+            current = serving.get(session)
+            for path, param, raw in leaves:
                 if not keep_param(param):
                     continue
                 section, group = _classify(param, path + "/" + meta["name"])
-                values[(section, group, param)][meta["op"]][raw] += 1
+                key = (section, group, param)
+                values[key][meta["op"]][raw] += 1
+                bands[key][meta["op"]][_band_for_leaf(param, path, raw, ctx, current)] += 1
+            if ctx["ho"] is not None:
+                ho_band = earfcn_band(ctx["ho"])
+                if ho_band:
+                    serving[session] = ho_band
             if meta["name"] == "DCCH-RRCConnectionReconfiguration":
                 for event, fields in extract_event_profiles(text):
                     # Stable signature string for counting
@@ -979,7 +1136,7 @@ def scan(l3_dir: Path):
                     sig = "; ".join(ordered) if ordered else "(empty)"
                     event_profiles[event][meta["op"]][sig] += 1
 
-    return values, msg_counts, event_profiles
+    return values, msg_counts, event_profiles, bands
 
 
 def top_values(counter: Counter, n: int = 5) -> str:
@@ -1009,6 +1166,18 @@ def top_merged(param: str, counter: Counter, n: int = 5) -> str:
     if not counter:
         return "— (not seen)"
     return top_interpreted(param, counter, n)
+
+
+def top_bands(counter: Counter, n: int = 6) -> str:
+    """Band shares for one operator, in the same shape as the value cells."""
+    if not counter:
+        return "— (not seen)"
+    parts = []
+    total = sum(counter.values())
+    for band, cnt in counter.most_common(n):
+        pct = 100.0 * cnt / total
+        parts.append(f"{band}  [{cnt}, {pct:.0f}%]")
+    return "\n".join(parts)
 
 
 def dominant(counter: Counter) -> str:
@@ -1833,13 +2002,15 @@ def build_analyst_workbook(values, msg_counts, event_profiles, out_path: Path):
     return out_path, len(differ), len(shared), len(mixed)
 
 
-def _comparison_rows(values):
+def _comparison_rows(values, bands=None):
     rows = []
+    bands = bands or {}
     for (section, group, param), by_op in values.items():
         robi, gp = by_op["Robi"], by_op["Grameenphone"]
         if not robi and not gp:
             continue
         published = publish_section(section, group, param)
+        band_ops = bands.get((section, group, param), {})
         if param in _FRAME_GROUP:
             if section == "Mobility" or "mobility" in group.lower():
                 where = "handover"
@@ -1858,7 +2029,9 @@ def _comparison_rows(values):
                 "group": group,
                 "param": param,
                 "robi": top_merged(param, robi),
+                "robi_band": top_bands(band_ops.get("Robi", Counter())),
                 "gp": top_merged(param, gp),
+                "gp_band": top_bands(band_ops.get("Grameenphone", Counter())),
                 "status": status,
                 "nr": sum(robi.values()),
                 "ng": sum(gp.values()),
@@ -1882,12 +2055,15 @@ _COMPARE_HEADERS = [
     "Group",
     "Parameter",
     "Robi value",
+    "Robi Band value",
     "GP value",
+    "GP Band Value",
     "Status",
     "Robi samples",
     "GP samples",
     "Note",
 ]
+_STATUS_COL = _COMPARE_HEADERS.index("Status") + 1
 
 
 def _paint_header(ws, headers):
@@ -1918,15 +2094,15 @@ def _paint_compare_body(ws, start_row, end_row):
         "GP only": PatternFill("solid", fgColor="FFF2CC"),
     }
     for r in range(start_row, end_row + 1):
-        status = ws.cell(r, 6).value
+        status = ws.cell(r, _STATUS_COL).value
         for c in range(1, len(_COMPARE_HEADERS) + 1):
             cell = ws.cell(r, c)
             cell.font = Font(name="Calibri", size=10)
             cell.alignment = Alignment(wrap_text=True, vertical="top")
             cell.border = thin
         if status in status_fill:
-            ws.cell(r, 6).fill = status_fill[status]
-            ws.cell(r, 6).font = Font(name="Calibri", size=10, bold=True)
+            ws.cell(r, _STATUS_COL).fill = status_fill[status]
+            ws.cell(r, _STATUS_COL).font = Font(name="Calibri", size=10, bold=True)
 
 
 def _write_compare_sheet(ws, rows):
@@ -1936,14 +2112,16 @@ def _write_compare_sheet(ws, rows):
         ws.cell(i, 2, row["group"])
         ws.cell(i, 3, row["param"])
         ws.cell(i, 4, row["robi"])
-        ws.cell(i, 5, row["gp"])
-        ws.cell(i, 6, row["status"])
-        ws.cell(i, 7, row["nr"])
-        ws.cell(i, 8, row["ng"])
-        ws.cell(i, 9, row["note"])
+        ws.cell(i, 5, row.get("robi_band", "— (not seen)"))
+        ws.cell(i, 6, row["gp"])
+        ws.cell(i, 7, row.get("gp_band", "— (not seen)"))
+        ws.cell(i, 8, row["status"])
+        ws.cell(i, 9, row["nr"])
+        ws.cell(i, 10, row["ng"])
+        ws.cell(i, 11, row["note"])
     if rows:
         _paint_compare_body(ws, 2, 1 + len(rows))
-    widths = [22, 36, 28, 42, 42, 16, 14, 14, 55]
+    widths = [22, 36, 28, 42, 28, 42, 28, 16, 14, 14, 55]
     for i, width in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = width
 
@@ -2320,9 +2498,9 @@ def _sheet_name(prefix: str, section: str) -> str:
     return name[:31]
 
 
-def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | None = None):
+def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | None = None, bands=None):
     """v3: full parameter list (v1) plus engineering meaning (v2), named sections."""
-    rows = _comparison_rows(values)
+    rows = _comparison_rows(values, bands)
     wb = Workbook()
 
     cover = wb.active
@@ -2330,7 +2508,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
     cover.sheet_view.showGridLines = False
     cover["A1"] = "L3 REPORT FOR BOGRA"
     cover["A1"].font = Font(name="Calibri", size=20, bold=True, color="1F4E78")
-    cover["A2"] = "Version 9 — SIB7 GERAN kept out of the LTE idle rows"
+    cover["A2"] = "Version 10 — Robi Band value and GP Band Value on every comparison row"
     cover["A2"].font = Font(name="Calibri", size=13, color="595959")
     cover["A4"] = "Version"
     cover["B4"] = "What it contains"
@@ -2347,7 +2525,8 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         ("v6", "v5, with Power as the first section on Comparison and Differences.", "L3_REPORT_FOR_BOGRA_v6.xlsx"),
         ("v7", "v6, plus on-net VoLTE call setup time for Robi, Grameenphone, and Banglalink, and the two bearer actions for Robi.", "L3_REPORT_FOR_BOGRA_v7.xlsx"),
         ("v8", "v7, with call setup split into segments. The slow Robi step is the caller voice bearer.", "L3_REPORT_FOR_BOGRA_v8.xlsx"),
-        ("v9 (this file)", "v8, with SIB7 GERAN reselection kept out of the LTE serving and inter-frequency rows. GERAN q-RxLevMin 0 is −115 dBm.", "L3_REPORT_FOR_BOGRA_v9.xlsx"),
+        ("v9", "v8, with SIB7 GERAN reselection kept out of the LTE serving and inter-frequency rows. GERAN q-RxLevMin 0 is −115 dBm.", "L3_REPORT_FOR_BOGRA_v9.xlsx"),
+        ("v10 (this file)", "v9, with Robi Band value and GP Band Value beside each operator value. Serving band comes from SIB1 and handover EARFCN. A carrier, SCell, or inter-frequency row uses that EARFCN.", "L3_REPORT_FOR_BOGRA_v10.xlsx"),
     ]
     for i, (ver, what, fname) in enumerate(versions, 5):
         cover.cell(i, 1, ver)
@@ -2357,7 +2536,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
             cover.cell(i, col).alignment = Alignment(wrap_text=True, vertical="top")
             cover.cell(i, col).font = Font(name="Calibri", size=11)
         cover.row_dimensions[i].height = 36
-    cover["A15"] = (
+    cover["A16"] = (
         f"Source: Layer 3_Active Mode_Data_Robi_v1.7z. "
         f"Robi {sum(msg_counts['Robi'].values()):,} messages, "
         f"Grameenphone {sum(msg_counts['Grameenphone'].values()):,}. "
@@ -2365,10 +2544,13 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         "(RSRP index to dBm, a3-Offset and hysteresis to dB, q-RxLevMin to dBm), then the sample count and share. "
         "Frame structure holds subframeAssignment, specialSubframePatterns, tdd-SpecialSubframe-r11, "
         "ul-CyclicPrefixLength, and tdd-AckNackFeedbackMode, including the copies broadcast in SIB, "
-        "sent at handover, and configured on an SCell."
+        "sent at handover, and configured on an SCell. "
+        "Robi Band value and GP Band Value list the bands of those samples. "
+        "Serving settings use SIB1 freqBandIndicator, updated at handover from the target EARFCN. "
+        "A carrier frequency, an SCell setting, and an inter-frequency setting use the band of that EARFCN."
     )
-    cover["A15"].alignment = Alignment(wrap_text=True, vertical="top")
-    cover.merge_cells("A15:C17")
+    cover["A16"].alignment = Alignment(wrap_text=True, vertical="top")
+    cover.merge_cells("A16:C18")
     cover.column_dimensions["A"].width = 18
     cover.column_dimensions["B"].width = 88
     cover.column_dimensions["C"].width = 36
@@ -2406,7 +2588,7 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
     wb.save(out_path)
 
     lines = [
-        "# L3 REPORT FOR BOGRA — v9",
+        "# L3 REPORT FOR BOGRA — v10",
         "",
         "Robi vs Grameenphone parameter comparison, plus on-net VoLTE call setup time for Robi, Grameenphone, and Banglalink.",
         "Call setup time is the caller's SIP INVITE to 180 Ringing. Power stays first on the Comparison sheet.",
@@ -2423,9 +2605,11 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
         "| v6 | `output/L3_REPORT_FOR_BOGRA_v6.xlsx` | Power first on Comparison and Differences. |",
         "| v7 | `output/L3_REPORT_FOR_BOGRA_v7.xlsx` | VoLTE call setup time and the Robi actions. |",
         "| v8 | `output/L3_REPORT_FOR_BOGRA_v8.xlsx` | Setup time split into segments against Banglalink. |",
-        "| v9 | `output/L3_REPORT_FOR_BOGRA_v9.xlsx` | SIB7 GERAN kept out of the LTE idle rows. Current. |",
+        "| v9 | `output/L3_REPORT_FOR_BOGRA_v9.xlsx` | SIB7 GERAN kept out of the LTE idle rows. |",
+        "| v10 | `output/L3_REPORT_FOR_BOGRA_v10.xlsx` | Robi Band value and GP Band Value beside each operator value. Current. |",
         "",
-        f"Parameters in v9: {len(rows)}. Rows that differ: {len(diff_rows)}.",
+        f"Parameters in v10: {len(rows)}. Rows that differ: {len(diff_rows)}.",
+        "Band columns use SIB1 freqBandIndicator and the EARFCN of the carrier that carries the setting.",
         "",
         "## Sections",
         "",
@@ -2459,12 +2643,12 @@ def build_v3_workbook(values, msg_counts, out_path: Path, calls: list[dict] | No
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--l3-dir", type=Path, default=DEFAULT_L3_DIR)
-    ap.add_argument("--out", type=Path, default=ROOT / "output" / "L3_REPORT_FOR_BOGRA_v9.xlsx")
+    ap.add_argument("--out", type=Path, default=ROOT / "output" / "L3_REPORT_FOR_BOGRA_v10.xlsx")
     args = ap.parse_args()
     print(f"Scanning {args.l3_dir} ...")
-    values, msg_counts, _events = scan(args.l3_dir)
+    values, msg_counts, _events, bands = scan(args.l3_dir)
     calls = volte_calls(args.l3_dir)
-    out, n_rows, n_diff, sheets = build_v3_workbook(values, msg_counts, args.out, calls)
+    out, n_rows, n_diff, sheets = build_v3_workbook(values, msg_counts, args.out, calls, bands)
     latest = ROOT / "output" / "L3_REPORT_FOR_BOGRA.xlsx"
     latest.write_bytes(out.read_bytes())
     latest_md = ROOT / "output" / "L3_REPORT_FOR_BOGRA.md"

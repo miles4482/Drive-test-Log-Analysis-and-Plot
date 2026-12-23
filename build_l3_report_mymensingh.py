@@ -18,7 +18,7 @@ from openpyxl.utils import get_column_letter
 import build_l3_report_bogra as bog
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_OUT = ROOT / "output" / "L3_REPORT_FOR_MYMENSINGH.xlsx"
+DEFAULT_OUT = ROOT / "output" / "L3_REPORT_FOR_MYMENSINGH_DATA_v2.xlsx"
 
 # Settings called out on the Summary sheet, in report order.
 _SUMMARY_PARAMS = (
@@ -65,11 +65,11 @@ def _note(row: dict) -> str:
     return f"Robi dominant {_first(row['robi'])}. GP dominant {_first(row['gp'])}."
 
 
-def _rows(values):
+def _rows(values, bands=None):
     saved = dict(bog._WHY)
     bog._WHY.clear()
     try:
-        rows = bog._comparison_rows(values)
+        rows = bog._comparison_rows(values, bands)
     finally:
         bog._WHY.update(saved)
     for row in rows:
@@ -88,7 +88,7 @@ def _thin():
 
 def _write_summary(ws, rows, msg_counts, source: str, file_line: str):
     ws.sheet_view.showGridLines = False
-    ws["A1"] = f"L3 REPORT FOR MYMENSINGH — {source}"
+    ws["A1"] = f"L3 REPORT FOR MYMENSINGH — {source}" + (" v2" if source == "data" else "")
     ws["A1"].font = Font(name="Calibri", size=20, bold=True, color="1F4E78")
     ws["A2"] = "Robi vs Grameenphone. The target is the difference, not alignment."
     ws["A2"].font = Font(name="Calibri", size=12, color="595959")
@@ -101,7 +101,7 @@ def _write_summary(ws, rows, msg_counts, source: str, file_line: str):
         f"{len(rows)} parameters. {diff_n} rows are not the same dominant value."
     )
     ws["A3"].alignment = Alignment(wrap_text=True, vertical="top")
-    ws.merge_cells("A3:F3")
+    ws.merge_cells("A3:H3")
     ws.row_dimensions[3].height = 36
 
     headers = ("Section", "Parameters", "Different", "Robi only", "GP only", "Same")
@@ -133,7 +133,7 @@ def _write_summary(ws, rows, msg_counts, source: str, file_line: str):
 
     start = row_i + 2
     ws.cell(start, 1, "Main settings").font = Font(name="Calibri", size=14, bold=True, color="1F4E78")
-    focus_headers = ("Section", "Group", "Parameter", "Robi", "GP", "Status")
+    focus_headers = ("Section", "Group", "Parameter", "Robi", "Robi Band value", "GP", "GP Band Value", "Status")
     for col, header in enumerate(focus_headers, 1):
         cell = ws.cell(start + 1, col, header)
         cell.font = Font(name="Calibri", bold=True, color="FFFFFF")
@@ -161,12 +161,14 @@ def _write_summary(ws, rows, msg_counts, source: str, file_line: str):
                 row["group"],
                 row["param"],
                 _first(row["robi"]),
+                _first(row.get("robi_band", "")),
                 _first(row["gp"]),
+                _first(row.get("gp_band", "")),
                 row["status"],
             )
             for col, value in enumerate(values, 1):
                 cell = ws.cell(out_row, col, value)
-                cell.font = Font(name="Calibri", size=10, bold=(col == 6))
+                cell.font = Font(name="Calibri", size=10, bold=(col == 8))
                 cell.alignment = Alignment(wrap_text=True, vertical="top")
                 cell.border = thin
             fill = {
@@ -176,9 +178,9 @@ def _write_summary(ws, rows, msg_counts, source: str, file_line: str):
                 "GP only": "FFF2CC",
             }.get(row["status"])
             if fill:
-                ws.cell(out_row, 6).fill = PatternFill("solid", fgColor=fill)
+                ws.cell(out_row, 8).fill = PatternFill("solid", fgColor=fill)
             out_row += 1
-    widths = (22, 36, 28, 42, 42, 18)
+    widths = (22, 36, 28, 42, 28, 42, 28, 18)
     for i, width in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = width
     ws.freeze_panes = "A6"
@@ -216,8 +218,8 @@ def _profile_note(event_profiles) -> list[str]:
     return lines
 
 
-def build(values, msg_counts, out_path: Path, source: str, file_line: str):
-    rows = _rows(values)
+def build(values, msg_counts, out_path: Path, source: str, file_line: str, bands=None):
+    rows = _rows(values, bands)
     wb = Workbook()
     summary = wb.active
     summary.title = "Summary"
@@ -257,10 +259,11 @@ def _markdown(rows, msg_counts, source: str, file_line: str, event_profiles) -> 
     robi_n = sum(msg_counts["Robi"].values())
     gp_n = sum(msg_counts["Grameenphone"].values())
     lines = [
-        f"# L3 REPORT FOR MYMENSINGH — {source}",
+        f"# L3 REPORT FOR MYMENSINGH — {source}" + (" v2" if source == "data" else ""),
         "",
         f"Robi vs Grameenphone from {file_line}",
         "The target is the difference, not alignment.",
+        "Robi Band value and GP Band Value sit beside each operator value. Serving settings use SIB1 freqBandIndicator. A carrier, SCell, or inter-frequency setting uses that EARFCN.",
         "",
         f"Robi messages: {robi_n:,}. GP messages: {gp_n:,}.",
         f"Parameters: {len(rows)}. Rows that differ: {sum(r['status'] != 'Same (dominant)' for r in rows)}.",
@@ -296,7 +299,8 @@ def _markdown(rows, msg_counts, source: str, file_line: str, event_profiles) -> 
         for row in matches:
             lines.append(
                 f"- {row['section']} / {row['group']} / {row['param']}: "
-                f"Robi {_first(row['robi'])}; GP {_first(row['gp'])}; {row['status']}"
+                f"Robi {_first(row['robi'])} ({_first(row.get('robi_band', ''))}); "
+                f"GP {_first(row['gp'])} ({_first(row.get('gp_band', ''))}); {row['status']}"
             )
     lines += _profile_note(event_profiles)
     return "\n".join(lines)
@@ -310,9 +314,9 @@ def main():
     ap.add_argument("--zip-name", default="Layer-3_Mymensingh_Data.zip")
     args = ap.parse_args()
     print(f"Scanning {args.l3_dir} ...")
-    values, msg_counts, events = bog.scan(args.l3_dir)
+    values, msg_counts, events, bands = bog.scan(args.l3_dir)
     file_line = _file_line(args.l3_dir, args.zip_name)
-    rows, sheets = build(values, msg_counts, args.out, args.source, file_line)
+    rows, sheets = build(values, msg_counts, args.out, args.source, file_line, bands)
     md = args.out.with_suffix(".md")
     md.write_text(_markdown(rows, msg_counts, args.source, file_line, events))
     print(f"Wrote {args.out}")
