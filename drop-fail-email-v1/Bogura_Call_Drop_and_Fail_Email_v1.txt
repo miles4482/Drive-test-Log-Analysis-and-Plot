@@ -1,0 +1,636 @@
+Subject: Bogura drive test — Call Dropped and Failed Analysis
+
+Dear Management,
+
+Please find the Call Dropped and Failed Analysis for the Bogura drive test. This email covers that section only.
+
+Overview and summary
+The drive recorded 9 Robi VoLTE calls that dropped or failed. 3 calls dropped and 6 calls failed. 6 of the 9 calls went through SRVCC after poor LTE coverage.
+The cause mix is 4 calls of handover or SRVCC under bad RF (44%), 2 calls of handover or SRVCC interworking (22%), 1 radio link failure (11%), 1 IMS and coverage failure (11%), and 1 bad-coverage failure (11%).
+
+All dropped and failed calls
+
+1. Dropped · Session 313532612614 · 2026-05-14 13:00:09.221
+First side: First Dropped: B @ 13:01:19.884 → then A @ 13:01:20.108
+Short finding: B dropped first at 13:01:19.884, then A at 13:01:20.108. Both sides completed SRVCC. B then had GSM call re-establishment and Channel Release. A then had CC Disconnect and Channel Release.
+RCA from L3: B Handover Complete at 13:00:41.846, then Immediate Assignment for call re-establishment and Channel Release at 13:01:19.884. A Handover Complete at 13:01:08.786, then CC Disconnect at 13:01:20.108.
+
+2. Dropped · Session 163208757250 · 2026-05-15 10:55:50.021
+First side: First Dropped: A @ 10:56:48.318 → then B @ 10:56:52.375
+Short finding: A dropped first at 10:56:48.318 with SIP BYE, reason Channel type not implemented. B had completed SRVCC at 10:56:43.297, then had call re-establishment and Channel Release at 10:56:52.375.
+RCA from L3: B MobilityFromEUTRA and Handover Complete at 10:56:43.297. A SIP BYE at 10:56:48.318 with Channel type not implemented. B Immediate Assignment for call re-establishment, then Channel Release at 10:56:52.375.
+
+3. Dropped · Session 103079215160 · 2026-05-19 11:00:29.251
+First side: First Dropped: A @ 11:00:35.931 → then B @ 11:00:36.746
+Short finding: A dropped first at 11:00:35.931, 143 ms after Handover Complete. B dropped at 11:00:36.746. Both sides completed SRVCC while RSRP was -119 dBm.
+RCA from L3: B Handover Complete at 11:00:35.186. A Handover Complete at 11:00:35.788, then CC Disconnect at 11:00:35.931. B CC Disconnect at 11:00:36.746, then Channel Release on both sides.
+
+4. Failed · Session 313532612652 · 2026-05-14 13:35:34.247
+First side: First Failed: A @ 13:35:46.909 → then B @ 13:35:46.968
+Short finding: A failed first at 13:35:46.909 with CC Disconnect after SRVCC. A GSM RXLEV fell to -110 dBm with RXQUAL 7. B failed 59 ms later.
+RCA from L3: B Handover Complete at 13:35:41.729 and A Handover Complete at 13:35:42.109. A CC Disconnect at 13:35:46.909 and B CC Disconnect at 13:35:46.968, then Channel Release.
+
+5. Failed · Session 373662154796 · 2026-05-14 21:03:24.241
+First side: First Failed: A @ 21:04:05.517 → then B @ 21:04:05.924
+Short finding: A failed first at 21:04:05.517 with CC Disconnect after SRVCC and further GSM handovers. B failed at 21:04:05.924. GSM RXQUAL reached 7 on both sides.
+RCA from L3: A Handover Complete at 21:03:30.365 and B Handover Complete at 21:03:31.662. A later completed two more GSM handovers. A CC Disconnect at 21:04:05.517 and B CC Disconnect at 21:04:05.924.
+
+6. Failed · Session 103079215126 · 2026-05-19 10:27:09.227
+First side: First Failed: A @ 10:27:28.506 → then B @ 10:27:30.792
+Short finding: A failed first at 10:27:28.506 with CC Disconnect after both sides completed SRVCC. Later A received SIP INVITE Not Found, reason Channel type not implemented.
+RCA from L3: A Handover Complete at 10:27:13.995 and B Handover Complete at 10:27:15.117. A CC Disconnect at 10:27:28.506. A SIP INVITE Not Found at 10:27:32.275 with Channel type not implemented.
+
+7. Failed · Session 34359738372 · 2026-05-20 09:59:47.243
+First side: First Failed: B @ 09:59:54.298 → then A @ 10:00:03.640
+Short finding: B first at 09:59:54.298 with RRC re-establishment otherFailure, which completed. A re-establishment at 09:59:55.932 was rejected. A then sent SIP BYE at 10:00:03.640. A RSRQ reached -20 dB.
+RCA from L3: B RRCConnectionReestablishmentRequest otherFailure at 09:59:54.298, then re-establishment completed. A RRCConnectionReestablishmentRequest at 09:59:55.932 was rejected. A SIP BYE at 10:00:03.640.
+
+8. Failed · Session 34359738374 · 2026-05-20 10:00:13.713
+First side: First Failed: A @ 10:00:14.189 → then B @ 10:00:14.439
+Short finding: A failed at 10:00:14.189 with SIP BYE 503 Media Bearer Lost, 39 ms after SIP INVITE. Later RRCConnectionRelease, B Busy Here, and A SIP CANCEL. A start RSRP was -123.6 dBm.
+RCA from L3: A SIP INVITE at 10:00:14.150, then SIP BYE 503 Media Bearer Lost at 10:00:14.189. B SIP BYE 503 at 10:00:14.439. Later RRCConnectionRelease, B Busy Here, and A SIP CANCEL.
+
+9. Failed · Session 326417514504 · 2026-05-20 15:52:31.214
+First side: First Failed: A @ 15:52:40.873 → then B @ 15:52:41.537
+Short finding: A failed at 15:52:40.873 with SIP CANCEL before a stable VoLTE setup. A RSRP reached -122 dBm and RSRQ -20 dB. A had RRCConnectionRelease at 15:52:34.592 during setup.
+RCA from L3: A SIP INVITE at 15:52:31.707 with RSRP -121 dBm. A RRCConnectionRelease at 15:52:34.592. A SIP CANCEL at 15:52:40.873. B SIP CANCEL at 15:52:41.537 with RAR message timeout.
+
+Detail for each call
+
+Call 1 of 9 · Dropped · Session 313532612614
+When: 2026-05-14 13:00:09.221
+Drop / fail side: First Dropped: B @ 13:01:19.884 → then A @ 13:01:20.108
+Category: Handover / SRVCC under bad RF
+Location: 25.253598, 89.010003
+Min RSRP: A -124 dBm, B -118 dBm
+Min RSRQ: A -19.0 dB, B -15.5 dB
+Short finding: B dropped first at 13:01:19.884, then A at 13:01:20.108. Both sides completed SRVCC. B then had GSM call re-establishment and Channel Release. A then had CC Disconnect and Channel Release.
+RCA from L3: B Handover Complete at 13:00:41.846, then Immediate Assignment for call re-establishment and Channel Release at 13:01:19.884. A Handover Complete at 13:01:08.786, then CC Disconnect at 13:01:20.108.
+Root cause:
+• Poor LTE coverage (A min RSRP -124 dBm, B min RSRP -118 dBm) triggered SRVCC: GERAN measurement (event B2) → GSM-MR → MobilityFromEUTRA → 2G.
+• A: HO to GSM completed (Handover Complete @ 13:01:08.786)
+• A: on 2G serving RXLEV start -88 dBm@13:01:09.386 → worst -94 dBm@13:01:18.026 RXQUAL 7 → last -92 dBm@13:01:20.426 (GSM coverage/quality poor)
+• A: Dropped AFTER call already on GSM via Channel Release / Disconnect
+• B: HO to GSM completed (Handover Complete @ 13:00:41.846)
+• B: on 2G serving RXLEV start -92 dBm@13:00:42.099 → worst -102 dBm@13:00:44.980 RXQUAL 7 → last -92 dBm@13:01:23.204 (GSM coverage/quality poor)
+• B: Dropped AFTER call already on GSM via Call re-establishment then clear
+• Bad LTE coverage (RSRP A -124 dBm / B -118 dBm)
+• 2G measured before SRVCC (measObjectGERAN / GSM-MR in L3)
+• LTE→GSM HO completed (Handover Complete in L3)
+• Post-HO GSM RXLEV/RXQUAL poor → drop after call already on 2G
+• GSM Call re-establishment before Channel Release
+• Quality (low RSRQ/SINR)
+Solution:
+1) Improve LTE coverage on route cells (avoid late SRVCC under RSRP < −120 dBm).
+2) Start SRVCC earlier (threshold/margin) while RF still usable.
+3) Fix weak/poor 2G target cells (RXLEV/RXQUAL) so the GSM leg survives after SRVCC.
+4) For silence/timer: check MGW/IMS media anchoring on SRVCC.
+Layer 3 messages:
+  [A] 13:00:09.732 U SIP IMS SIP INVITE: Request
+  [A] 13:00:09.761 U LTE-RRC LTE-MR measResultPCell RSRP -99 dBm RSRQ -8.0 dB
+  [A] 13:00:09.878 D SIP IMS SIP INVITE: Trying
+  [B] 13:00:11.222 U LTE-RRC LTE-MR measResultPCell RSRP -98 dBm RSRQ -9.5 dB
+  [B] 13:00:24.106 U LTE-RRC LTE-MR measResultPCell RSRP -110 dBm RSRQ -12.5 dB
+  [A] 13:00:24.493 U LTE-RRC LTE-MR measResultPCell RSRP -110 dBm RSRQ -13.0 dB
+  [A] 13:00:31.373 U LTE-RRC LTE-MR measResultPCell RSRP -115 dBm RSRQ -17.0 dB
+  [B] 13:00:34.657 U LTE-RRC LTE-MR measResultPCell RSRP -115 dBm RSRQ -13.0 dB
+  [A] 13:00:38.170 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [B] 13:00:40.231 U LTE-RRC LTE-MR measResultPCell RSRP -118 dBm RSRQ -15.0 dB
+  [B] 13:00:40.285 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [B] 13:00:41.151 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1023 dcs1800 GSM RSSI idx 17 (~-93 dBm), LTE PCell RSRP -117 dBm
+  [B] 13:00:41.631 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1023 dcs1800 GSM RSSI idx 18 (~-92 dBm), LTE PCell RSRP -117 dBm
+  [B] 13:00:41.631 U LTE-RRC LTE-MR measResultPCell RSRP -117 dBm RSRQ -13.0 dB
+  [B] 13:00:41.712 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [B] 13:00:41.712 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [B] 13:00:41.735 D RR Handover Command
+  [A] 13:00:41.738 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [B] 13:00:41.846 U RR Handover Complete :: Normal event
+  [B] 13:00:42.099 U RR GSM-MR GSM serving RXLEV -92 dBm RXQUAL 7 (poor GSM)
+  [A] 13:00:42.502 U SIP IMS SIP INVITE: OK
+  [B] 13:00:43.060 U RR GSM-MR GSM serving RXLEV -98 dBm RXQUAL 7 (poor GSM)
+  [B] 13:00:43.540 U RR GSM-MR GSM serving RXLEV -102 dBm RXQUAL 7 (poor GSM)
+  [B] 13:00:44.980 U RR GSM-MR GSM serving RXLEV -102 dBm RXQUAL 7 (poor GSM)
+  [A] 13:01:05.867 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+10 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [A] 13:01:07.600 U LTE-RRC LTE-MR measResultPCell RSRP -123 dBm RSRQ -18.0 dB
+  [A] 13:01:08.121 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -123 dBm
+  [A] 13:01:08.601 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -124 dBm
+  [A] 13:01:08.601 U LTE-RRC LTE-MR measResultPCell RSRP -124 dBm RSRQ -18.5 dB
+  [A] 13:01:08.642 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [A] 13:01:08.642 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [A] 13:01:08.665 D RR Handover Command
+  [A] 13:01:08.786 U RR Handover Complete :: Normal event
+  [A] 13:01:09.386 U RR GSM-MR GSM serving RXLEV -88 dBm RXQUAL 6 (poor GSM)
+  [A] 13:01:18.026 U RR GSM-MR GSM serving RXLEV -94 dBm RXQUAL 7 (poor GSM)
+  [B] 13:01:19.662 D RR Immediate Assignment :: Call re-establishment; TCH/F was in use, or TCH/H was in use but the network does not set NECI bit to 1
+  [B] 13:01:19.884 D RR Channel Release :: Normal event
+  [A] 13:01:20.108 D CC Disconnect
+  [A] 13:01:20.426 U RR GSM-MR GSM serving RXLEV -92 dBm RXQUAL 7 (poor GSM)
+  [A] 13:01:20.546 D RR Channel Release :: Normal event
+  [A] 13:01:22.985 U LTE-RRC LTE-MR measResultPCell RSRP -107 dBm RSRQ -14.5 dB
+  [B] 13:01:23.204 U RR GSM-MR GSM serving RXLEV -92 dBm RXQUAL 4
+
+Call 2 of 9 · Dropped · Session 163208757250
+When: 2026-05-15 10:55:50.021
+Drop / fail side: First Dropped: A @ 10:56:48.318 → then B @ 10:56:52.375
+Category: Handover / SRVCC interworking
+Location: 23.957597, 89.387907
+Min RSRP: A -116 dBm, B -122 dBm
+Min RSRQ: A -13.5 dB, B -14.0 dB
+Short finding: A dropped first at 10:56:48.318 with SIP BYE, reason Channel type not implemented. B had completed SRVCC at 10:56:43.297, then had call re-establishment and Channel Release at 10:56:52.375.
+RCA from L3: B MobilityFromEUTRA and Handover Complete at 10:56:43.297. A SIP BYE at 10:56:48.318 with Channel type not implemented. B Immediate Assignment for call re-establishment, then Channel Release at 10:56:52.375.
+Root cause:
+• LTE coverage went poor (A min RSRP -116 dBm, B min RSRP -122 dBm) → SRVCC (MobilityFromEUTRA → GSM).
+• B: HO to GSM completed (Handover Complete @ 10:56:43.297)
+• B: on 2G serving RXLEV start -96 dBm@10:56:43.791 → worst -98 dBm@10:56:45.231 RXQUAL 7 → last -86 dBm@10:56:54.228 (GSM coverage/quality poor)
+• B: Dropped AFTER call already on GSM via Call re-establishment then clear
+• After the call was already on GSM, IMS cleared with SIP reason 'Channel type not implemented' — CS/IMS interworking mismatch (not only RF).
+• Degrading LTE coverage pushed SRVCC
+• 2G/GSM was measured (measObjectGERAN + GSM-MR) before SRVCC
+• LTE→GSM HO completed (Handover Complete in L3)
+• Post-HO GSM RXLEV/RXQUAL also poor
+• Poor RSRQ/SINR
+• B side No Service / re-establishment
+• IMS 'Channel type not implemented' after call already on GSM
+Solution:
+1) Audit SRVCC target BSC/MSC channel-type and AMR/codec mapping (Robi Bogura).
+2) Fix IMS↔CS interworking so SRVCC does not end with 'Channel type not implemented'.
+3) Retune A2/A5 SRVCC thresholds so HO is not late under RSRP < −120 dBm.
+4) Validate 2G target RXLEV/RXQUAL after SRVCC
+5) fix poor GSM cells on the route.
+Layer 3 messages:
+  [A] 10:55:50.599 U SIP IMS SIP INVITE: Request
+  [A] 10:55:50.794 D SIP IMS SIP INVITE: Trying
+  [A] 10:55:51.154 U LTE-RRC LTE-MR measResultPCell RSRP -93 dBm RSRQ -5.5 dB
+  [B] 10:55:52.956 D SIP IMS SIP INVITE: Request
+  [B] 10:55:53.015 U SIP IMS SIP INVITE: Session Progress
+  [B] 10:55:53.378 U LTE-RRC LTE-MR measResultPCell RSRP -89 dBm RSRQ -8.0 dB
+  [A] 10:55:53.692 D SIP IMS SIP INVITE: Session Progress
+  [B] 10:55:53.847 U SIP IMS SIP INVITE: Ringing
+  [A] 10:55:53.940 D SIP IMS SIP INVITE: Ringing
+  [B] 10:55:55.472 U SIP IMS SIP INVITE: OK
+  [A] 10:55:55.751 D SIP IMS SIP INVITE: OK
+  [B] 10:56:41.487 U LTE-RRC LTE-MR measResultPCell RSRP -118 dBm RSRQ -11.5 dB
+  [B] 10:56:41.654 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [A] 10:56:42.323 U LTE-RRC LTE-MR measResultPCell RSRP -115 dBm RSRQ -13.5 dB
+  [B] 10:56:42.332 U LTE-RRC LTE-MR measResultPCell RSRP -121 dBm RSRQ -14.0 dB
+  [A] 10:56:42.563 U LTE-RRC LTE-MR measResultPCell RSRP -116 dBm RSRQ -13.0 dB
+  [B] 10:56:42.652 U LTE-RRC LTE-MR measResultPCell RSRP -122 dBm RSRQ -14.0 dB
+  [B] 10:56:42.852 U LTE-RRC GSM-MR measResultListGERAN ARFCN 85 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -121 dBm
+  [B] 10:56:43.132 U LTE-RRC LTE-MR measResultPCell RSRP -112 dBm RSRQ -10.5 dB
+  [B] 10:56:43.133 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [B] 10:56:43.133 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [B] 10:56:43.155 D RR Handover Command
+  [B] 10:56:43.297 U RR Handover Complete :: Normal event
+  [A] 10:56:43.725 D SIP IMS SIP INVITE: Request
+  [A] 10:56:43.763 U SIP IMS SIP INVITE: OK
+  [B] 10:56:43.791 U RR GSM-MR GSM serving RXLEV -96 dBm RXQUAL 7 (poor GSM)
+  [B] 10:56:45.231 U RR GSM-MR GSM serving RXLEV -98 dBm RXQUAL 7 (poor GSM)
+  [A] 10:56:48.318 D SIP IMS SIP BYE: Request :: 66;text="Channel type not implemented"
+  [A] 10:56:48.347 U SIP IMS SIP BYE: OK
+  [A] 10:56:50.961 U LTE-RRC LTE-MR measResultPCell RSRP -103 dBm RSRQ -10.0 dB
+  [B] 10:56:51.042 D RR Immediate Assignment :: Call re-establishment; TCH/F was in use, or TCH/H was in use but the network does not set NECI bit to 1
+  [B] 10:56:52.375 D RR Channel Release :: Normal event
+  [B] 10:56:54.228 U RR GSM-MR GSM serving RXLEV -86 dBm RXQUAL 7 (poor GSM)
+
+Call 3 of 9 · Dropped · Session 103079215160
+When: 2026-05-19 11:00:29.251
+Drop / fail side: First Dropped: A @ 11:00:35.931 → then B @ 11:00:36.746
+Category: Handover / SRVCC under bad RF
+Location: 24.261092, 89.330218
+Min RSRP: A -119 dBm, B -119 dBm
+Min RSRQ: A -17.0 dB, B -14.5 dB
+Short finding: A dropped first at 11:00:35.931, 143 ms after Handover Complete. B dropped at 11:00:36.746. Both sides completed SRVCC while RSRP was -119 dBm.
+RCA from L3: B Handover Complete at 11:00:35.186. A Handover Complete at 11:00:35.788, then CC Disconnect at 11:00:35.931. B CC Disconnect at 11:00:36.746, then Channel Release on both sides.
+Root cause:
+• Poor LTE coverage (A min RSRP -119 dBm, B min RSRP -119 dBm) triggered SRVCC: GERAN measurement (event B2) → GSM-MR → MobilityFromEUTRA → 2G.
+• A: HO to GSM completed (Handover Complete @ 11:00:35.788)
+• A: on 2G serving RXLEV start -88 dBm@11:00:36.388 → worst -94 dBm@11:00:36.868 RXQUAL 7 → last -92 dBm@11:00:40.291 (GSM coverage/quality poor)
+• A: Dropped AFTER call already on GSM via Channel Release / Disconnect
+• B: HO to GSM completed (Handover Complete @ 11:00:35.186)
+• B: on 2G serving RXLEV start -84 dBm@11:00:35.481 → worst -92 dBm@11:00:40.294 RXQUAL 0 → last -92 dBm@11:00:40.294 (GSM RF not the main failure)
+• B: Dropped AFTER call already on GSM via Channel Release / Disconnect
+• 2G measured before SRVCC (measObjectGERAN / GSM-MR in L3)
+• LTE→GSM HO completed (Handover Complete in L3)
+• Post-HO GSM RXLEV/RXQUAL poor → drop after call already on 2G
+• Quality (low RSRQ/SINR)
+Solution:
+1) Improve LTE coverage on route cells (avoid late SRVCC under RSRP < −120 dBm).
+2) Start SRVCC earlier (threshold/margin) while RF still usable.
+3) Fix weak/poor 2G target cells (RXLEV/RXQUAL) so the GSM leg survives after SRVCC.
+4) For silence/timer: check MGW/IMS media anchoring on SRVCC.
+Layer 3 messages:
+  [A] 11:00:29.334 U LTE-RRC LTE-MR measResultPCell RSRP -113 dBm RSRQ -15.5 dB
+  [A] 11:00:29.614 U LTE-RRC LTE-MR measResultPCell RSRP -116 dBm RSRQ -17.0 dB
+  [A] 11:00:29.625 U SIP IMS SIP INVITE: Request
+  [A] 11:00:29.898 D SIP IMS SIP INVITE: Trying
+  [B] 11:00:31.226 U LTE-RRC LTE-MR measResultPCell RSRP -113 dBm RSRQ -11.5 dB
+  [B] 11:00:31.244 D SIP IMS SIP INVITE: Request
+  [B] 11:00:31.275 D SIP IMS SIP INVITE: Request
+  [B] 11:00:31.312 U SIP IMS SIP INVITE: Session Progress
+  [A] 11:00:32.001 D SIP IMS SIP INVITE: Session Progress
+  [B] 11:00:32.066 U LTE-RRC LTE-MR measResultPCell RSRP -117 dBm RSRQ -13.5 dB
+  [B] 11:00:32.268 U SIP IMS SIP INVITE: Ringing
+  [A] 11:00:32.481 D SIP IMS SIP INVITE: Ringing
+  [B] 11:00:33.573 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+11 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [A] 11:00:33.884 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [B] 11:00:33.924 U SIP IMS SIP INVITE: OK
+  [B] 11:00:34.236 U LTE-RRC LTE-MR measResultPCell RSRP -119 dBm RSRQ -14.5 dB
+  [A] 11:00:34.318 D SIP IMS SIP INVITE: OK
+  [B] 11:00:34.516 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 23 (~-87 dBm), LTE PCell RSRP -119 dBm
+  [A] 11:00:34.667 U LTE-RRC LTE-MR measResultPCell RSRP -119 dBm RSRQ -16.0 dB
+  [B] 11:00:34.996 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -119 dBm
+  [B] 11:00:34.996 U LTE-RRC LTE-MR measResultPCell RSRP -119 dBm RSRQ -14.0 dB
+  [B] 11:00:35.037 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [B] 11:00:35.037 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [B] 11:00:35.059 D RR Handover Command
+  [A] 11:00:35.067 U LTE-RRC GSM-MR measResultListGERAN ARFCN 54 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -119 dBm
+  [B] 11:00:35.186 U RR Handover Complete :: Normal event
+  [B] 11:00:35.481 U RR GSM-MR GSM serving RXLEV -84 dBm RXQUAL 7 (poor GSM)
+  [A] 11:00:35.547 U LTE-RRC GSM-MR measResultListGERAN ARFCN 54 dcs1800 GSM RSSI idx 17 (~-93 dBm), LTE PCell RSRP -118 dBm
+  [A] 11:00:35.547 U LTE-RRC LTE-MR measResultPCell RSRP -118 dBm RSRQ -16.0 dB
+  [A] 11:00:35.633 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [A] 11:00:35.633 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [A] 11:00:35.654 D RR Handover Command
+  [A] 11:00:35.788 U RR Handover Complete :: Normal event
+  [A] 11:00:35.931 U CC Disconnect
+  [A] 11:00:36.388 U RR GSM-MR GSM serving RXLEV -88 dBm RXQUAL 6 (poor GSM)
+  [B] 11:00:36.746 D CC Disconnect
+  [A] 11:00:36.868 U RR GSM-MR GSM serving RXLEV -94 dBm RXQUAL 7 (poor GSM)
+  [B] 11:00:37.189 D RR Channel Release :: Normal event
+  [A] 11:00:37.191 D RR Channel Release :: Normal event
+  [A] 11:00:40.291 U RR GSM-MR GSM serving RXLEV -92 dBm RXQUAL 0
+  [B] 11:00:40.294 U RR GSM-MR GSM serving RXLEV -92 dBm RXQUAL 0
+
+Call 4 of 9 · Failed · Session 313532612652
+When: 2026-05-14 13:35:34.247
+Drop / fail side: First Failed: A @ 13:35:46.909 → then B @ 13:35:46.968
+Category: Handover / SRVCC under bad RF
+Location: 25.240415, 89.080527
+Min RSRP: A -122 dBm, B -120 dBm
+Min RSRQ: A -17.0 dB, B -17.0 dB
+Short finding: A failed first at 13:35:46.909 with CC Disconnect after SRVCC. A GSM RXLEV fell to -110 dBm with RXQUAL 7. B failed 59 ms later.
+RCA from L3: B Handover Complete at 13:35:41.729 and A Handover Complete at 13:35:42.109. A CC Disconnect at 13:35:46.909 and B CC Disconnect at 13:35:46.968, then Channel Release.
+Root cause:
+• Poor LTE coverage (A min RSRP -122 dBm, B min RSRP -120 dBm) triggered SRVCC: GERAN measurement (event B2) → GSM-MR → MobilityFromEUTRA → 2G.
+• A: HO to GSM completed (Handover Complete @ 13:35:42.109)
+• A: on 2G serving RXLEV start -98 dBm@13:35:42.602 → worst -110 dBm@13:35:43.562 RXQUAL 7 → last -106 dBm@13:35:46.922 (GSM coverage/quality poor)
+• A: Dropped AFTER call already on GSM via Channel Release / Disconnect
+• B: HO to GSM completed (Handover Complete @ 13:35:41.729)
+• B: on 2G serving RXLEV start -94 dBm@13:35:42.061 → worst -110 dBm@13:35:43.501 RXQUAL 7 → last -88 dBm@13:35:50.146 (GSM coverage/quality poor)
+• B: Dropped AFTER call already on GSM via Channel Release / Disconnect
+• Bad LTE coverage (RSRP A -122 dBm / B -120 dBm)
+• 2G measured before SRVCC (measObjectGERAN / GSM-MR in L3)
+• LTE→GSM HO completed (Handover Complete in L3)
+• Post-HO GSM RXLEV/RXQUAL poor → drop after call already on 2G
+• Quality (low RSRQ/SINR)
+• Recovery on timer expiry
+Solution:
+1) Improve LTE coverage on route cells (avoid late SRVCC under RSRP < −120 dBm).
+2) Start SRVCC earlier (threshold/margin) while RF still usable.
+3) Fix weak/poor 2G target cells (RXLEV/RXQUAL) so the GSM leg survives after SRVCC.
+4) For silence/timer: check MGW/IMS media anchoring on SRVCC.
+Layer 3 messages:
+  [A] 13:35:34.950 U SIP IMS SIP INVITE: Request
+  [A] 13:35:34.996 U LTE-RRC LTE-MR measResultPCell RSRP -116 dBm RSRQ -13.0 dB
+  [A] 13:35:35.073 D SIP IMS SIP INVITE: Trying
+  [B] 13:35:37.528 U LTE-RRC LTE-MR measResultPCell RSRP -117 dBm RSRQ -14.5 dB
+  [B] 13:35:37.543 D SIP IMS SIP INVITE: Request
+  [B] 13:35:38.795 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+8 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [A] 13:35:39.044 U LTE-RRC LTE-MR measResultPCell RSRP -120 dBm RSRQ -15.5 dB
+  [A] 13:35:39.133 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+8 ARFCNs) | eventB2 LTE RSRP thr -116 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [A] 13:35:39.793 U LTE-RRC LTE-MR measResultPCell RSRP -122 dBm RSRQ -17.0 dB
+  [B] 13:35:40.091 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 18 (~-92 dBm), LTE PCell RSRP -120 dBm
+  [B] 13:35:40.091 U LTE-RRC LTE-MR measResultPCell RSRP -120 dBm RSRQ -16.0 dB
+  [A] 13:35:40.512 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 27 (~-83 dBm), LTE PCell RSRP -122 dBm
+  [B] 13:35:40.600 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm
+  [A] 13:35:40.993 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 27 (~-83 dBm), LTE PCell RSRP -121 dBm
+  [B] 13:35:41.080 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm
+  [A] 13:35:41.454 D SIP IMS SIP INVITE: Ringing
+  [A] 13:35:41.473 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -121 dBm
+  [B] 13:35:41.560 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 16 (~-94 dBm), LTE PCell RSRP -120 dBm
+  [B] 13:35:41.560 U LTE-RRC LTE-MR measResultPCell RSRP -120 dBm RSRQ -17.0 dB
+  [B] 13:35:41.616 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [B] 13:35:41.616 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [B] 13:35:41.638 D RR Handover Command
+  [B] 13:35:41.729 U RR Handover Complete :: Normal event
+  [A] 13:35:41.953 U LTE-RRC GSM-MR measResultListGERAN ARFCN 86 dcs1800 GSM RSSI idx 26 (~-84 dBm), LTE PCell RSRP -121 dBm
+  [A] 13:35:41.953 U LTE-RRC LTE-MR measResultPCell RSRP -121 dBm RSRQ -17.0 dB
+  [A] 13:35:41.994 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [A] 13:35:41.994 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [A] 13:35:42.015 D RR Handover Command
+  [B] 13:35:42.061 U RR GSM-MR GSM serving RXLEV -94 dBm RXQUAL 7 (poor GSM)
+  [A] 13:35:42.109 U RR Handover Complete :: Normal event
+  [B] 13:35:42.541 U RR GSM-MR GSM serving RXLEV -100 dBm RXQUAL 7 (poor GSM)
+  [A] 13:35:42.602 U RR GSM-MR GSM serving RXLEV -98 dBm RXQUAL 7 (poor GSM)
+  [B] 13:35:43.021 U RR GSM-MR GSM serving RXLEV -104 dBm RXQUAL 7 (poor GSM)
+  [A] 13:35:43.082 U RR GSM-MR GSM serving RXLEV -108 dBm RXQUAL 7 (poor GSM)
+  [B] 13:35:43.501 U RR GSM-MR GSM serving RXLEV -110 dBm RXQUAL 7 (poor GSM)
+  [A] 13:35:43.562 U RR GSM-MR GSM serving RXLEV -110 dBm RXQUAL 7 (poor GSM)
+  [A] 13:35:46.909 D CC Disconnect
+  [A] 13:35:46.922 U RR GSM-MR GSM serving RXLEV -106 dBm RXQUAL 7 (poor GSM)
+  [B] 13:35:46.968 D CC Disconnect
+  [A] 13:35:47.227 D RR Channel Release :: Normal event
+  [B] 13:35:47.286 D RR Channel Release :: Normal event
+  [B] 13:35:50.146 U RR GSM-MR GSM serving RXLEV -88 dBm RXQUAL 3
+
+Call 5 of 9 · Failed · Session 373662154796
+When: 2026-05-14 21:03:24.241
+Drop / fail side: First Failed: A @ 21:04:05.517 → then B @ 21:04:05.924
+Category: Handover / SRVCC under bad RF
+Location: 24.163865, 89.586048
+Min RSRP: A -120 dBm, B -118 dBm
+Min RSRQ: A -14.5 dB, B -15.5 dB
+Short finding: A failed first at 21:04:05.517 with CC Disconnect after SRVCC and further GSM handovers. B failed at 21:04:05.924. GSM RXQUAL reached 7 on both sides.
+RCA from L3: A Handover Complete at 21:03:30.365 and B Handover Complete at 21:03:31.662. A later completed two more GSM handovers. A CC Disconnect at 21:04:05.517 and B CC Disconnect at 21:04:05.924.
+Root cause:
+• Poor LTE coverage (A min RSRP -120 dBm, B min RSRP -118 dBm) triggered SRVCC: GERAN measurement (event B2) → GSM-MR → MobilityFromEUTRA → 2G.
+• A: HO to GSM completed (Handover Complete @ 21:03:30.365)
+• A: on 2G serving RXLEV start -90 dBm@21:03:30.840 → worst -98 dBm@21:03:48.421 RXQUAL 7 → last -86 dBm@21:04:05.998 (GSM coverage/quality poor)
+• A: Dropped AFTER call already on GSM via Channel Release / Disconnect
+• B: HO to GSM completed (Handover Complete @ 21:03:31.662)
+• B: on 2G serving RXLEV start -78 dBm@21:03:31.915 → worst -92 dBm@21:04:02.398 RXQUAL 7 → last -90 dBm@21:04:06.238 (GSM coverage/quality poor)
+• B: Dropped AFTER call already on GSM via Channel Release / Disconnect
+• 2G measured before SRVCC (measObjectGERAN / GSM-MR in L3)
+• LTE→GSM HO completed (Handover Complete in L3)
+• Post-HO GSM RXLEV/RXQUAL poor → drop after call already on 2G
+• Quality (low RSRQ/SINR)
+• Call dragged across multiple GSM HOs
+Solution:
+1) Improve LTE coverage on route cells (avoid late SRVCC under RSRP < −120 dBm).
+2) Start SRVCC earlier (threshold/margin) while RF still usable.
+3) Fix weak/poor 2G target cells (RXLEV/RXQUAL) so the GSM leg survives after SRVCC.
+4) For silence/timer: check MGW/IMS media anchoring on SRVCC.
+Layer 3 messages:
+  [A] 21:03:24.795 U SIP IMS SIP INVITE: Request
+  [A] 21:03:24.834 U LTE-RRC LTE-MR measResultPCell RSRP -113 dBm RSRQ -10.5 dB
+  [A] 21:03:24.933 D SIP IMS SIP INVITE: Trying
+  [B] 21:03:26.606 U LTE-RRC LTE-MR measResultPCell RSRP -118 dBm RSRQ -11.5 dB
+  [B] 21:03:26.629 D SIP IMS SIP INVITE: Request
+  [A] 21:03:26.741 U LTE-RRC LTE-MR measResultPCell RSRP -116 dBm RSRQ -11.5 dB
+  [B] 21:03:27.846 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+11 ARFCNs) | eventB2 LTE RSRP thr -114 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [A] 21:03:28.182 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+11 ARFCNs) | eventB2 LTE RSRP thr -114 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [A] 21:03:29.222 U LTE-RRC LTE-MR measResultPCell RSRP -120 dBm RSRQ -14.5 dB
+  [A] 21:03:29.702 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1022 dcs1800 GSM RSSI idx 31 (~-79 dBm), LTE PCell RSRP -120 dBm
+  [A] 21:03:30.183 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1022 dcs1800 GSM RSSI idx 31 (~-79 dBm), LTE PCell RSRP -120 dBm
+  [A] 21:03:30.223 U LTE-RRC LTE-MR measResultPCell RSRP -120 dBm RSRQ -13.5 dB
+  [A] 21:03:30.248 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [A] 21:03:30.248 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [A] 21:03:30.272 D RR Handover Command
+  [A] 21:03:30.365 U RR Handover Complete :: Normal event
+  [A] 21:03:30.840 U RR GSM-MR GSM serving RXLEV -90 dBm RXQUAL 7 (poor GSM)
+  [B] 21:03:31.004 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 32 (~-78 dBm), LTE PCell RSRP -117 dBm
+  [B] 21:03:31.423 U SIP IMS SIP INVITE: OK
+  [B] 21:03:31.485 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 35 (~-75 dBm), LTE PCell RSRP -116 dBm
+  [B] 21:03:31.510 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [B] 21:03:31.510 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [B] 21:03:31.535 D RR Handover Command
+  [B] 21:03:31.662 U RR Handover Complete :: Normal event
+  [B] 21:03:31.915 U RR GSM-MR GSM serving RXLEV -78 dBm RXQUAL 7 (poor GSM)
+  [A] 21:03:42.148 D RR Handover Command
+  [A] 21:03:42.301 U RR Handover Complete :: Normal event
+  [A] 21:03:46.501 U RR GSM-MR GSM serving RXLEV -96 dBm RXQUAL 7 (poor GSM)
+  [A] 21:03:48.421 U RR GSM-MR GSM serving RXLEV -98 dBm RXQUAL 7 (poor GSM)
+  [A] 21:03:50.221 D RR Handover Command
+  [A] 21:03:50.384 U RR Handover Complete :: Normal event
+  [B] 21:03:57.180 D RR Handover Command
+  [B] 21:03:57.326 U RR Handover Complete :: Normal event
+  [B] 21:04:02.398 U RR GSM-MR GSM serving RXLEV -92 dBm RXQUAL 7 (poor GSM)
+  [A] 21:04:05.517 U CC Disconnect
+  [B] 21:04:05.924 D CC Disconnect
+  [A] 21:04:05.998 U RR GSM-MR GSM serving RXLEV -86 dBm RXQUAL 5
+  [B] 21:04:06.238 U RR GSM-MR GSM serving RXLEV -90 dBm RXQUAL 7 (poor GSM)
+  [B] 21:04:06.243 D RR Channel Release :: Normal event
+  [A] 21:04:06.265 D RR Channel Release :: Normal event
+  [A] 21:04:06.955 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)
+  [B] 21:04:09.166 U LTE-RRC LTE-MR measResultPCell RSRP -99 dBm RSRQ -15.0 dB
+
+Call 6 of 9 · Failed · Session 103079215126
+When: 2026-05-19 10:27:09.227
+Drop / fail side: First Failed: A @ 10:27:28.506 → then B @ 10:27:30.792
+Category: Handover / SRVCC interworking
+Location: 24.358785, 89.361245
+Min RSRP: A -123 dBm, B -123 dBm
+Min RSRQ: A -20.0 dB, B -18.5 dB
+Short finding: A failed first at 10:27:28.506 with CC Disconnect after both sides completed SRVCC. Later A received SIP INVITE Not Found, reason Channel type not implemented.
+RCA from L3: A Handover Complete at 10:27:13.995 and B Handover Complete at 10:27:15.117. A CC Disconnect at 10:27:28.506. A SIP INVITE Not Found at 10:27:32.275 with Channel type not implemented.
+Root cause:
+• LTE coverage went poor (A min RSRP -123 dBm, B min RSRP -123 dBm) → SRVCC (MobilityFromEUTRA → GSM).
+• A: HO to GSM completed (Handover Complete @ 10:27:13.995)
+• A: on 2G serving RXLEV start -86 dBm@10:27:14.369 → worst -90 dBm@10:27:25.409 RXQUAL 7 → last -80 dBm@10:27:29.249 (GSM coverage/quality poor)
+• A: Dropped AFTER call already on GSM via Channel Release / Disconnect
+• B: HO to GSM completed (Handover Complete @ 10:27:15.117)
+• B: on 2G serving RXLEV start -88 dBm@10:27:15.569 → worst -96 dBm@10:27:25.169 RXQUAL 7 → last -90 dBm@10:27:29.490 (GSM coverage/quality poor)
+• B: Dropped AFTER call already on GSM via Channel Release / Disconnect
+• After the call was already on GSM, IMS cleared with SIP reason 'Channel type not implemented' — CS/IMS interworking mismatch (not only RF).
+• Degrading LTE coverage pushed SRVCC
+• 2G/GSM was measured (measObjectGERAN + GSM-MR) before SRVCC
+• LTE→GSM HO completed (Handover Complete in L3)
+• Post-HO GSM RXLEV/RXQUAL also poor
+• Poor RSRQ/SINR
+• IMS 'Channel type not implemented' after call already on GSM
+Solution:
+1) Audit SRVCC target BSC/MSC channel-type and AMR/codec mapping (Robi Bogura).
+2) Fix IMS↔CS interworking so SRVCC does not end with 'Channel type not implemented'.
+3) Retune A2/A5 SRVCC thresholds so HO is not late under RSRP < −120 dBm.
+4) Validate 2G target RXLEV/RXQUAL after SRVCC
+5) fix poor GSM cells on the route.
+Layer 3 messages:
+  [A] 10:27:09.756 U SIP IMS SIP INVITE: Request
+  [A] 10:27:09.788 U LTE-RRC LTE-MR measResultPCell RSRP -123 dBm RSRQ -20.0 dB
+  [A] 10:27:10.130 U SIP IMS SIP INVITE: Request
+  [A] 10:27:10.452 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -43 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640
+  [B] 10:27:10.905 U LTE-RRC LTE-MR measResultPCell RSRP -120 dBm RSRQ -14.5 dB
+  [B] 10:27:11.590 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640
+  [A] 10:27:11.711 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -122 dBm
+  [A] 10:27:12.199 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -118 dBm
+  [B] 10:27:12.203 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [A] 10:27:12.582 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+7 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [A] 10:27:13.271 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 20 (~-90 dBm), LTE PCell RSRP -122 dBm
+  [A] 10:27:13.751 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -123 dBm
+  [A] 10:27:13.832 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [A] 10:27:13.832 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [A] 10:27:13.853 D RR Handover Command
+  [A] 10:27:13.995 U RR Handover Complete :: Normal event
+  [A] 10:27:14.369 U RR GSM-MR GSM serving RXLEV -86 dBm RXQUAL 7 (poor GSM)
+  [B] 10:27:14.391 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 22 (~-88 dBm), LTE PCell RSRP -121 dBm
+  [B] 10:27:14.871 U LTE-RRC GSM-MR measResultListGERAN ARFCN 1021 dcs1800 GSM RSSI idx 25 (~-85 dBm), LTE PCell RSRP -122 dBm
+  [B] 10:27:14.966 D LTE-RRC DCCH-MobilityFromEUTRACommand:: targetRAT geran
+  [B] 10:27:14.966 D LTE-RRC DCCH-MobilityFromEUTRACommand → SRVCC to GERAN/2G
+  [B] 10:27:14.990 D RR Handover Command
+  [B] 10:27:15.117 U RR Handover Complete :: Normal event
+  [B] 10:27:15.172 U SIP IMS SIP INVITE: OK
+  [B] 10:27:15.569 U RR GSM-MR GSM serving RXLEV -88 dBm RXQUAL 6 (poor GSM)
+  [B] 10:27:17.009 U RR GSM-MR GSM serving RXLEV -96 dBm RXQUAL 7 (poor GSM)
+  [B] 10:27:25.169 U RR GSM-MR GSM serving RXLEV -96 dBm RXQUAL 7 (poor GSM)
+  [A] 10:27:25.409 U RR GSM-MR GSM serving RXLEV -90 dBm RXQUAL 7 (poor GSM)
+  [A] 10:27:28.506 U CC Disconnect
+  [B] 10:27:29.037 D CC Disconnect
+  [A] 10:27:29.249 U RR GSM-MR GSM serving RXLEV -80 dBm RXQUAL 7 (poor GSM)
+  [A] 10:27:29.277 D RR Channel Release :: Normal event
+  [B] 10:27:29.490 U RR GSM-MR GSM serving RXLEV -90 dBm RXQUAL 7 (poor GSM)
+  [B] 10:27:29.517 D RR Channel Release :: Normal event
+  [A] 10:27:30.340 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)
+  [B] 10:27:30.438 U LTE-RRC LTE-MR measResultPCell RSRP -123 dBm RSRQ -18.5 dB
+  [B] 10:27:30.792 D SIP IMS SIP BYE: Request :: SS280000F155L963 INVITE 2XX after Cancel has been Sent by APP
+  [B] 10:27:30.806 U SIP IMS SIP BYE: Call/Transaction Does Not Exist
+  [A] 10:27:30.873 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)
+  [A] 10:27:32.275 D SIP IMS SIP INVITE: Not Found :: 66;text="Channel type not implemented",SIP;cause=404
+  [A] 10:27:32.290 U LTE-RRC LTE-MR measResultPCell RSRP -114 dBm RSRQ -15.0 dB
+  [B] 10:27:32.381 U LTE-RRC LTE-MR measResultPCell RSRP -113 dBm RSRQ -12.5 dB
+
+Call 7 of 9 · Failed · Session 34359738372
+When: 2026-05-20 09:59:47.243
+Drop / fail side: First Failed: B @ 09:59:54.298 → then A @ 10:00:03.640
+Category: Radio link failure / no proper HO
+Location: 24.465808, 89.689632
+Min RSRP: A -106 dBm, B -99 dBm
+Min RSRQ: A -20.0 dB, B -20.0 dB
+Short finding: B first at 09:59:54.298 with RRC re-establishment otherFailure, which completed. A re-establishment at 09:59:55.932 was rejected. A then sent SIP BYE at 10:00:03.640. A RSRQ reached -20 dB.
+RCA from L3: B RRCConnectionReestablishmentRequest otherFailure at 09:59:54.298, then re-establishment completed. A RRCConnectionReestablishmentRequest at 09:59:55.932 was rejected. A SIP BYE at 10:00:03.640.
+Root cause:
+• A-side RRC Reestablishment (otherFailure) rejected
+• VoLTE then SIP BYE. Handover did not protect the call — RLF with poor RSRQ (quality).
+• possible missing neighbour / late HO
+• media silence
+Solution:
+1) Neighbour list + A3/A5 HO audit on serving PCI/ECI.
+2) Improve dominance / cut interference (RSRQ).
+3) Review T310/N310 and reestablishment configuration.
+4) Confirm VoLTE QCI1 robustness in mobility.
+Layer 3 messages:
+  [A] 09:59:47.929 U SIP IMS SIP INVITE: Request
+  [A] 09:59:47.963 U LTE-RRC LTE-MR measResultPCell RSRP -100 dBm RSRQ -11.0 dB
+  [A] 09:59:48.028 D SIP IMS SIP INVITE: Trying
+  [B] 09:59:48.182 U LTE-RRC LTE-MR measResultPCell RSRP -97 dBm RSRQ -10.0 dB
+  [B] 09:59:48.844 D SIP IMS SIP INVITE: Request
+  [B] 09:59:48.893 U SIP IMS SIP INVITE: Session Progress
+  [A] 09:59:49.826 D SIP IMS SIP INVITE: Session Progress
+  [B] 09:59:50.021 U SIP IMS SIP INVITE: Ringing
+  [A] 09:59:50.452 D SIP IMS SIP INVITE: Ringing
+  [B] 09:59:51.666 U SIP IMS SIP INVITE: OK
+  [A] 09:59:52.261 D SIP IMS SIP INVITE: OK
+  [B] 09:59:52.293 U LTE-RRC LTE-MR measResultPCell RSRP -99 dBm RSRQ -12.5 dB
+  [A] 09:59:52.938 U LTE-RRC LTE-MR measResultPCell RSRP -106 dBm RSRQ -20.0 dB
+  [B] 09:59:54.298 U LTE-RRC CCCH-RRCConnectionReestablishmentRequest :: otherFailure (2)
+  [B] 09:59:54.350 D LTE-RRC CCCH-RRCConnectionReestablishment
+  [B] 09:59:54.356 U LTE-RRC DCCH-RRCConnectionReestablishmentComplete
+  [B] 09:59:54.385 U SIP IMS SIP INVITE: OK
+  [A] 09:59:55.098 U LTE-RRC LTE-MR measResultPCell RSRP -101 dBm RSRQ -13.5 dB
+  [A] 09:59:55.932 U LTE-RRC CCCH-RRCConnectionReestablishmentRequest :: otherFailure (2)
+  [A] 09:59:55.993 D LTE-RRC CCCH-RRCConnectionReestablishmentReject
+  [A] 10:00:03.640 U SIP IMS SIP BYE: Request
+  [A] 10:00:05.643 U SIP IMS SIP BYE: Request
+  [A] 10:00:07.127 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)
+  [A] 10:00:09.646 U SIP IMS SIP BYE: Request
+  [B] 10:00:12.371 U LTE-RRC LTE-MR measResultPCell RSRP -87 dBm RSRQ -9.0 dB
+
+Call 8 of 9 · Failed · Session 34359738374
+When: 2026-05-20 10:00:13.713
+Drop / fail side: First Failed: A @ 10:00:14.189 → then B @ 10:00:14.439
+Category: IMS / service + coverage
+Location: 24.465767, 89.689707
+Min RSRP: A -99 dBm, B -95 dBm
+Min RSRQ: A -10.5 dB, B -12.5 dB
+Short finding: A failed at 10:00:14.189 with SIP BYE 503 Media Bearer Lost, 39 ms after SIP INVITE. Later RRCConnectionRelease, B Busy Here, and A SIP CANCEL. A start RSRP was -123.6 dBm.
+RCA from L3: A SIP INVITE at 10:00:14.150, then SIP BYE 503 Media Bearer Lost at 10:00:14.189. B SIP BYE 503 at 10:00:14.439. Later RRCConnectionRelease, B Busy Here, and A SIP CANCEL.
+Root cause:
+• A-side RF much worse than B at start. RRCConnectionRelease then SIP CANCEL / Service Unavailable — VoLTE never stable on A
+• B showed Busy/Unavailable.
+• Severe A coverage/quality
+• IMS timeout
+• B Busy Here
+Solution:
+1) Fix A-side coverage hole at fail coordinate (site/RET/power).
+2) IMS trace for 503/481 and A registration.
+3) Align SIP INVITE timers with RRC.
+4) Retest after RF+IMS fixes.
+Layer 3 messages:
+  [A] 10:00:14.150 U SIP IMS SIP INVITE: Request
+  [A] 10:00:14.177 U LTE-RRC LTE-MR measResultPCell RSRP -99 dBm RSRQ -10.5 dB
+  [A] 10:00:14.189 D SIP IMS SIP BYE: Request :: 503;text="03100.09073.A.005.408.228.0.0.00016.00000003 Media Bearer Lost"
+  [A] 10:00:14.189 D SIP IMS SIP INVITE: OK
+  [A] 10:00:14.214 U SIP IMS SIP BYE: Call/Transaction Does Not Exist
+  [A] 10:00:14.230 D SIP IMS SIP BYE: Request Terminated
+  [A] 10:00:14.260 D SIP IMS SIP INVITE: Trying
+  [B] 10:00:14.439 D SIP IMS SIP BYE: Request :: 503;text="03077.09044.A.005.408.228.0.0.00016.00000003 Media Bearer Lost"
+  [B] 10:00:14.470 U SIP IMS SIP BYE: OK
+  [B] 10:00:14.691 U LTE-RRC LTE-MR measResultPCell RSRP -88 dBm RSRQ -10.5 dB
+  [B] 10:00:15.078 D SIP IMS SIP INVITE: Request
+  [B] 10:00:15.117 U SIP IMS SIP INVITE: Session Progress
+  [B] 10:00:17.131 U SIP IMS SIP INVITE: Session Progress
+  [A] 10:00:17.196 D SIP IMS SIP INVITE: Session Progress
+  [B] 10:00:17.340 U SIP IMS SIP INVITE: Ringing
+  [A] 10:00:17.478 D SIP IMS SIP INVITE: Ringing
+  [B] 10:00:23.364 U LTE-RRC LTE-MR measResultPCell RSRP -95 dBm RSRQ -9.5 dB
+  [A] 10:00:38.377 U LTE-RRC LTE-MR measResultPCell RSRP -94 dBm RSRQ -8.5 dB
+  [A] 10:00:38.385 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)
+  [B] 10:00:38.481 U LTE-RRC LTE-MR measResultPCell RSRP -90 dBm RSRQ -9.5 dB
+  [B] 10:00:38.522 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)
+  [B] 10:00:47.433 U SIP IMS SIP INVITE: Busy Here
+  [A] 10:00:47.731 U SIP IMS SIP CANCEL: Request
+  [A] 10:00:48.532 U SIP IMS SIP CANCEL: Request
+  [A] 10:00:49.364 U SIP IMS SIP CANCEL: Request
+  [B] 10:00:49.429 U SIP IMS SIP INVITE: Busy Here
+  [A] 10:00:50.194 U SIP IMS SIP CANCEL: Request
+  [A] 10:00:53.010 U SIP IMS SIP CANCEL: Request
+  [B] 10:00:53.437 U SIP IMS SIP INVITE: Busy Here
+
+Call 9 of 9 · Failed · Session 326417514504
+When: 2026-05-20 15:52:31.214
+Drop / fail side: First Failed: A @ 15:52:40.873 → then B @ 15:52:41.537
+Category: Bad coverage
+Location: 24.309747, 89.524190
+Min RSRP: A -122 dBm, B -122 dBm
+Min RSRQ: A -20.0 dB, B -20.0 dB
+Short finding: A failed at 15:52:40.873 with SIP CANCEL before a stable VoLTE setup. A RSRP reached -122 dBm and RSRQ -20 dB. A had RRCConnectionRelease at 15:52:34.592 during setup.
+RCA from L3: A SIP INVITE at 15:52:31.707 with RSRP -121 dBm. A RRCConnectionRelease at 15:52:34.592. A SIP CANCEL at 15:52:40.873. B SIP CANCEL at 15:52:41.537 with RAR message timeout.
+Root cause:
+• Failed under severe LTE coverage/quality (RSRP < −120 dBm, low RSRQ/SINR)
+• Calling party sent SIP CANCEL before stable VoLTE setup.
+• Low RSRP
+• possible missing HO
+Solution:
+1) Coverage fill-in at fail lat/lon.
+2) Ensure HO neighbours toward stronger cells.
+3) Retest VoLTE setup after RF fix.
+Layer 3 messages:
+  [A] 15:52:31.707 U SIP IMS SIP INVITE: Request
+  [A] 15:52:31.954 U LTE-RRC LTE-MR measResultPCell RSRP -121 dBm RSRQ -18.5 dB
+  [A] 15:52:32.200 U SIP IMS SIP INVITE: Request
+  [A] 15:52:32.383 D SIP IMS SIP INVITE: Trying
+  [A] 15:52:32.589 U LTE-RRC LTE-MR measResultPCell RSRP -122 dBm RSRQ -20.0 dB
+  [A] 15:52:33.525 D LTE-RRC measObjectGERAN dcs1800 startARFCN 52 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640
+  [B] 15:52:34.042 U LTE-RRC LTE-MR measResultPCell RSRP -120 dBm RSRQ -17.5 dB
+  [B] 15:52:34.073 D SIP IMS SIP INVITE: Request
+  [B] 15:52:34.076 D SIP IMS SIP INVITE: Request
+  [B] 15:52:34.131 U SIP IMS SIP INVITE: Session Progress
+  [A] 15:52:34.544 U LTE-RRC GSM-MR measResultListGERAN ARFCN 52 dcs1800 GSM RSSI idx 13 (~-97 dBm), LTE PCell RSRP -121 dBm
+  [A] 15:52:34.592 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)
+  [B] 15:52:34.734 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640
+  [B] 15:52:34.780 U SIP IMS SIP INVITE: Session Progress
+  [B] 15:52:34.841 D SIP IMS SIP INVITE: Request
+  [B] 15:52:35.000 U SIP IMS SIP INVITE: Session Progress
+  [B] 15:52:35.134 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -110 dBm / GSM thr idx 15 (~-95 dBm) TTT ms640
+  [B] 15:52:35.716 U LTE-RRC LTE-MR measResultPCell RSRP -122 dBm RSRQ -19.5 dB
+  [B] 15:52:37.835 U SIP IMS SIP INVITE: Session Progress
+  [B] 15:52:37.948 U SIP IMS SIP INVITE: Session Progress
+  [A] 15:52:39.789 U RR GSM-MR GSM serving RXLEV -86 dBm RXQUAL 0
+  [B] 15:52:40.153 U SIP IMS SIP INVITE: Session Progress
+  [A] 15:52:40.259 U RR GSM-MR GSM serving RXLEV -88 dBm RXQUAL 3
+  [A] 15:52:40.730 U RR GSM-MR GSM serving RXLEV -88 dBm RXQUAL 5
+  [A] 15:52:40.873 U SIP IMS SIP CANCEL: Request
+  [A] 15:52:41.025 D RR Channel Release :: Normal event
+  [B] 15:52:41.537 D SIP IMS SIP CANCEL: Request :: 31,SIP;text="03100.09073.A.005.440.228.0.0.00088.00005481 RAR message timeout"
+  [B] 15:52:41.569 U SIP IMS SIP CANCEL: OK
+  [B] 15:52:41.572 U SIP IMS SIP INVITE: Request Terminated
+  [A] 15:52:42.518 U SIP IMS SIP CANCEL: Request
+  [A] 15:52:43.318 U SIP IMS SIP CANCEL: Request
+  [A] 15:52:58.149 D LTE-RRC DCCH-RRCConnectionRelease :: other (1)
+  [B] 15:53:11.053 D LTE-RRC measObjectGERAN dcs1800 startARFCN 51 (+9 ARFCNs) | eventB2 LTE RSRP thr -118 dBm / GSM thr idx 10 (~-100 dBm) TTT ms640
+  [B] 15:53:12.902 U LTE-RRC LTE-MR measResultPCell RSRP -110 dBm RSRQ -15.0 dB
+  [A] 15:53:13.232 U LTE-RRC LTE-MR measResultPCell RSRP -113 dBm RSRQ -16.0 dB
+
+The same 9 calls, with the coverage chart, the map, and the Layer 3 slides, are in the PowerPoint from slide 64 to slide 96.
+
+Regards,
+Mohammad

@@ -1,0 +1,82 @@
+Subject: Bogura drive test — management summary, 12–21 May 2026
+
+Dear Management,
+
+Please find the Bogura drive-test summary for Robi. The drive ran from 12 May 08:09 to 21 May 14:04, covered 1,835 km, and used 15 log files. Active median RSRP is −98.4 dBm. Samples below −120 dBm are 1,062 (0.4%). Those poor samples, and the blank stretches on the same road, form the 97 Active bad spots. 94 of the 97 spots have a blank on the map. A blank is a driven stretch with no measurement.
+
+The Excel report, the PowerPoint, and the web report are linked below.
+
+Excel: https://raw.githubusercontent.com/miles4482/Drive-test-Log-Analysis-and-Plot/cursor/adopt-chandpur-rules-6bd5/output/Bogura_DriveTest_Report_v2.52.xlsx
+PowerPoint: https://raw.githubusercontent.com/miles4482/Drive-test-Log-Analysis-and-Plot/cursor/adopt-chandpur-rules-6bd5/output/Bogura_DriveTest_Summary_v2.52.pptx
+Web: https://raw.githubusercontent.com/miles4482/Drive-test-Log-Analysis-and-Plot/cursor/adopt-chandpur-rules-6bd5/output/Bogura_DriveTest_Web_v2.52.zip
+
+1. Overview
+Active serving is mainly L1800 (65.7%) and L2100 (31.1%). Median RSRQ is −9.7 dB. Median SINR is 8.0 dB, and 13.4% of samples are at or below 0 dB. Of the 97 Active bad spots, 69 are a tilt or azimuth retune on the nearest site, 16 need a 4th L900 sector, and 12 need a new 3-sector site. The poor samples and the blank stretches are both counted in these 97 spots.
+The overview is in the Excel report and the PowerPoint.
+
+2. Bad Spot analysis
+There are 97 Active bad spots. Azimuth 56, tilt 13, 4th L900 sector 16, new 3-sector site 12, on-site EP check 0. Each slide gives the poor-segment length and the blank length on that map.
+Four examples are shown for each solution that has at least four spots. These cases are in the Excel report and the PowerPoint. The full list is in those two files.
+
+Azimuth, 4 examples. These cases are in the Excel report and the PowerPoint.
+- Active Bad Spot 2: turn SGULP32C from 340° to 315°. Poor segment 550 m, blank 288 m.
+- Active Bad Spot 8: turn JYKTL08B from 180° to 199°. Poor segment 250 m, blank 2,010 m.
+- Idle Bad Spot 3: turn BOSJP17A from 50° to 346°. Poor segment 250 m, blank 585 m.
+- Idle Bad Spot 6: turn DPNWG20C from 350° to 338°. Poor segment 200 m, blank 167 m.
+
+Tilt, 4 examples. These cases are in the Excel report and the PowerPoint.
+- Active Bad Spot 32: uptilt JYPBB01C, E_tilt 3° to 1°, azimuth stays 335°. Poor segment 100 m, blank 1,147 m.
+- Active Bad Spot 51: downtilt GBSND31A, E_tilt 3° to 4°, azimuth stays 90°. Poor segment 50 m, blank 444 m.
+- Active Bad Spot 52: uptilt GBSND16B, E_tilt 3° to 1°, azimuth stays 190°. Poor segment 50 m, blank 925 m.
+- Idle Bad Spot 1: uptilt BOGBT18C, E_tilt 3° to 2°, azimuth stays 240°. Poor segment 1,352 m, blank 214 m.
+
+4th sector, L900, 4 examples. These cases are in the Excel report and the PowerPoint.
+- Active Bad Spot 1: new L900 on BOSRK11, azimuth 329°. Poor segment 638 m, blank 5,340 m.
+- Active Bad Spot 5: new L900 on SGROY18, azimuth 82°. Poor segment 431 m, blank 4,967 m.
+- Active Bad Spot 18: new L900 on PBBNG01, azimuth 238°. Poor segment 100 m, blank 1,144 m.
+- Active Bad Spot 29: new L900 on JYKTL02, azimuth 53°. Poor segment 100 m, no driven blank on this map.
+
+New 3-sector site, 4 examples. These cases are in the Excel report and the PowerPoint.
+- Active Bad Spot 10: new site at 25.25227, 89.49036. Poor segment 226 m, blank 3,068 m.
+- Active Bad Spot 11: new site at 24.47874, 89.35783. Poor segment 200 m, blank 1,827 m.
+- Active Bad Spot 15: new site at 24.66497, 89.61098. Poor segment 150 m, blank 3,535 m.
+- Active Bad Spot 3: new site at 24.06090, 89.50508. Poor segment 500 m, blank 2,677 m.
+
+On-site EP check. Active has 0. Idle has 2, and both are shown. These cases are in the Excel report and the PowerPoint.
+- Idle Bad Spot 2: check BOSDR07C, dump azimuth 350°. Poor segment 278 m, blank 862 m.
+- Idle Bad Spot 15: check GBSGT03B, dump azimuth 150°. Poor segment 50 m, no driven blank on this map.
+
+3. Feeder Swap
+6 Idle sites. Five two-sector swaps and one three-sector rotation.
+Two sites are shown below. These cases are in the Excel report and the PowerPoint. The full list is in those two files.
+- SGROY15: two-sector swap, SGROY15A and SGROY15C.
+- BOSDR02: three-sector rotation.
+
+4. Call Dropped and Failed Analysis
+9 Robi calls: 3 dropped and 6 failed. Six of the nine went through SRVCC after poor LTE coverage.
+One dropped call and one failed call are shown below. These cases are in the Excel report and the PowerPoint. The full list is in those two files.
+- Dropped: session 313532612614, 14 May 13:00, SRVCC under bad RF.
+- Failed: session 34359738372, 20 May 09:59, radio link failure with no proper handover.
+
+5. L3 Parameter Benchmark Vs competitor
+Robi versus Grameenphone, 247 settings. 184 same, 46 different. Main gaps: idle s-NonIntraSearch 54 vs 10 dB, t300 1000 vs 200 ms, Event A4 −124 dBm vs −116 dBm, TDD ssp7 vs ssp5.
+The comparison is in the Excel report and the PowerPoint.
+
+6. VoLTE Call Flow Analysis Vs competitor
+Banglalink has the shortest VoLTE setup. Median on-net call setup time is 2.87 s on Robi and 0.84 s on Banglalink. UE-B connected: 3.05 s vs 0.76 s.
+The timing is in the Excel report and the PowerPoint.
+
+7. VoLTE CST ANALYSIS
+Robi median call setup time is 2.835 s. 51 calls are 5 seconds or longer.
+Session 253403070506 took 26.506 s. The cause is poor coverage during setup.
+This call is in the Excel report and the PowerPoint. The full list is in those two files.
+
+8. CSFB CST ANALYSIS
+8 Robi CSFB setups are over 8 seconds. Layer 3 is not available for these sessions.
+Session 313532612632 took 18.012 s. The cause is weak coverage during setup.
+This call is in the Excel report and the PowerPoint. The full list is in those two files.
+
+The full set of bad spots, feeder sites, drop and fail calls, and slow setups is in the Excel report and the PowerPoint.
+
+Regards,
+Mohammad
