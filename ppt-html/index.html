@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bogura Drive Test Summary v2.52</title>
+  <style>
+    body { margin: 0; background: #1b2430; color: #f4f6f8; font-family: Calibri, Arial, sans-serif; }
+    header { padding: 12px 16px; background: #0f2744; }
+    h1 { margin: 0; font-size: 20px; }
+    .sub { margin-top: 4px; font-size: 13px; color: #d9e2ec; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: #243140; }
+    button, select { font: inherit; padding: 6px 10px; }
+    .sections { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 0; }
+    .sections button { background: #0f2744; color: #fff; border: 1px solid #3d5166; }
+    main { padding: 12px 16px 24px; }
+    img { display: block; width: 100%; max-width: 1400px; margin: 0 auto; background: #fff; }
+    .hint { padding: 0 16px 12px; font-size: 13px; color: #d9e2ec; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Bogura Drive Test Summary v2.52</h1>
+    <div class="sub">HTML copy of the PowerPoint report. The original PowerPoint file is unchanged. 207 slides.</div>
+  </header>
+  <div class="bar">
+    <button type="button" id="prev">Previous</button>
+    <button type="button" id="next">Next</button>
+    <label>Slide <input id="num" type="number" min="1" max="207" value="1" style="width:4.5em"></label>
+    <span id="label">1 / 207</span>
+    <select id="jump">        <option value="1">1. Contents</option>
+        <option value="2">2. Overview</option>
+        <option value="3">3. Bogura Drive Test</option>
+        <option value="4">4. Bad Spot Summary</option>
+        <option value="5">5. Feeder Swap Summary</option>
+        <option value="6">6. Call Drop and Fail Summary</option>
+        <option value="7">7. Layer 3 Data Summary</option>
+        <option value="8">8. Layer 3 VoLTE Summary</option>
+        <option value="9">9. VoLTE CST Summary</option>
+        <option value="10">10. CSFB CST Summary</option>
+        <option value="11">11. Executive Summary</option>
+        <option value="12">12. RSRQ · plot and summary</option>
+        <option value="13">13. SINR · plot and summary</option>
+        <option value="14">14. Bad Spot Analysis</option>
+        <option value="15">15. Azimuth · 1 of 5 · Active Bad Spot 2</option>
+        <option value="16">16. Azimuth · 2 of 5 · Active Bad Spot 6</option>
+        <option value="17">17. Azimuth · 2 of 5 · Active Bad Spot 6 · suggestion</option>
+        <option value="18">18. Azimuth · 3 of 5 · Active Bad Spot 7</option>
+        <option value="19">19. Azimuth · 4 of 5 · Active Bad Spot 8</option>
+        <option value="20">20. Azimuth · 5 of 5 · Active Bad Spot 9</option>
+        <option value="21">21. Azimuth · 5 of 5 · Active Bad Spot 9 · suggestion</option>
+        <option value="22">22. Tilt · 1 of 5 · Active Bad Spot 12</option>
+        <option value="23">23. Tilt · 2 of 5 · Active Bad Spot 32</option>
+        <option value="24">24. Tilt · 3 of 5 · Active Bad Spot 36</option>
+        <option value="25">25. Tilt · 4 of 5 · Active Bad Spot 51</option>
+        <option value="26">26. Tilt · 5 of 5 · Active Bad Spot 52</option>
+        <option value="27">27. 4th sector, L900 · 1 of 5 · Active Bad Spot 1</option>
+        <option value="28">28. 4th sector, L900 · 2 of 5 · Active Bad Spot 5</option>
+        <option value="29">29. 4th sector, L900 · 3 of 5 · Active Bad Spot 13</option>
+        <option value="30">30. 4th sector, L900 · 3 of 5 · Active Bad Spot 13 · suggestion</option>
+        <option value="31">31. 4th sector, L900 · 4 of 5 · Active Bad Spot 18</option>
+        <option value="32">32. 4th sector, L900 · 5 of 5 · Active Bad Spot 29</option>
+        <option value="33">33. New 3-sector site · 1 of 5 · Active Bad Spot 3</option>
+        <option value="34">34. New 3-sector site · 1 of 5 · Active Bad Spot 3 · suggestion</option>
+        <option value="35">35. New 3-sector site · 2 of 5 · Active Bad Spot 4</option>
+        <option value="36">36. New 3-sector site · 2 of 5 · Active Bad Spot 4 · suggestion</option>
+        <option value="37">37. New 3-sector site · 3 of 5 · Active Bad Spot 10</option>
+        <option value="38">38. New 3-sector site · 4 of 5 · Active Bad Spot 11</option>
+        <option value="39">39. New 3-sector site · 5 of 5 · Active Bad Spot 15</option>
+        <option value="40">40. Azimuth · 1 of 5 · Idle Bad Spot 3</option>
+        <option value="41">41. Azimuth · 2 of 5 · Idle Bad Spot 5</option>
+        <option value="42">42. Azimuth · 3 of 5 · Idle Bad Spot 6</option>
+        <option value="43">43. Azimuth · 4 of 5 · Idle Bad Spot 7</option>
+        <option value="44">44. Azimuth · 5 of 5 · Idle Bad Spot 9</option>
+        <option value="45">45. Tilt · 1 of 5 · Idle Bad Spot 1</option>
+        <option value="46">46. Tilt · 2 of 5 · Idle Bad Spot 8</option>
+        <option value="47">47. Tilt · 3 of 5 · Idle Bad Spot 12</option>
+        <option value="48">48. Tilt · 4 of 5 · Idle Bad Spot 14</option>
+        <option value="49">49. Tilt · 5 of 5 · Idle Bad Spot 21</option>
+        <option value="50">50. 4th sector, L900 · 1 of 1 · Idle Bad Spot 24</option>
+        <option value="51">51. New 3-sector site · 1 of 3 · Idle Bad Spot 4</option>
+        <option value="52">52. New 3-sector site · 2 of 3 · Idle Bad Spot 10</option>
+        <option value="53">53. New 3-sector site · 3 of 3 · Idle Bad Spot 23</option>
+        <option value="54">54. On site EP Check · 1 of 2 · Idle Bad Spot 2</option>
+        <option value="55">55. On site EP Check · 2 of 2 · Idle Bad Spot 15</option>
+        <option value="56">56. Feeder Swap</option>
+        <option value="57">57. Feeder swap · overview</option>
+        <option value="58">58. Feeder swap · 1 of 6 · SGROY15</option>
+        <option value="59">59. Feeder swap · 2 of 6 · JYSDR05</option>
+        <option value="60">60. Feeder swap · 3 of 6 · BOSBG10</option>
+        <option value="61">61. Feeder swap · 4 of 6 · DPGRT01</option>
+        <option value="62">62. Feeder swap · 5 of 6 · BOSRP01</option>
+        <option value="63">63. Feeder swap · 6 of 6 · BOSDR02</option>
+        <option value="64">64. Call Dropped and Failed Analysis</option>
+        <option value="65">65. Call Dropped / Failed Analysis · 1 of 9 · Dropped · Session 313532612614 · 1/4 RCA</option>
+        <option value="66">66. Detail L3 · 1 of 9 · Dropped · Session 313532612614 · A | B time order · L3 1/2 · 2/4</option>
+        <option value="67">67. Detail L3 · 1 of 9 · Dropped · Session 313532612614 · A | B time order · L3 2/2 · 3/4</option>
+        <option value="68">68. Full RCA text · 1 of 9 · Dropped · Session 313532612614 · 4/4</option>
+        <option value="69">69. Call Dropped / Failed Analysis · 2 of 9 · Dropped · Session 163208757250 · 1/3 RCA</option>
+        <option value="70">70. Detail L3 · 2 of 9 · Dropped · Session 163208757250 · A | B time order · L3 1/1 · 2/3</option>
+        <option value="71">71. Full RCA text · 2 of 9 · Dropped · Session 163208757250 · 3/3</option>
+        <option value="72">72. Call Dropped / Failed Analysis · 3 of 9 · Dropped · Session 103079215160 · 1/4 RCA</option>
+        <option value="73">73. Detail L3 · 3 of 9 · Dropped · Session 103079215160 · A | B time order · L3 1/2 · 2/4</option>
+        <option value="74">74. Detail L3 · 3 of 9 · Dropped · Session 103079215160 · A | B time order · L3 2/2 · 3/4</option>
+        <option value="75">75. Full RCA text · 3 of 9 · Dropped · Session 103079215160 · 4/4</option>
+        <option value="76">76. Call Dropped / Failed Analysis · 4 of 9 · Failed · Session 313532612652 · 1/4 RCA</option>
+        <option value="77">77. Detail L3 · 4 of 9 · Failed · Session 313532612652 · A | B time order · L3 1/2 · 2/4</option>
+        <option value="78">78. Detail L3 · 4 of 9 · Failed · Session 313532612652 · A | B time order · L3 2/2 · 3/4</option>
+        <option value="79">79. Full RCA text · 4 of 9 · Failed · Session 313532612652 · 4/4</option>
+        <option value="80">80. Call Dropped / Failed Analysis · 5 of 9 · Failed · Session 373662154796 · 1/4 RCA</option>
+        <option value="81">81. Detail L3 · 5 of 9 · Failed · Session 373662154796 · A | B time order · L3 1/2 · 2/4</option>
+        <option value="82">82. Detail L3 · 5 of 9 · Failed · Session 373662154796 · A | B time order · L3 2/2 · 3/4</option>
+        <option value="83">83. Full RCA text · 5 of 9 · Failed · Session 373662154796 · 4/4</option>
+        <option value="84">84. Call Dropped / Failed Analysis · 6 of 9 · Failed · Session 103079215126 · 1/4 RCA</option>
+        <option value="85">85. Detail L3 · 6 of 9 · Failed · Session 103079215126 · A | B time order · L3 1/2 · 2/4</option>
+        <option value="86">86. Detail L3 · 6 of 9 · Failed · Session 103079215126 · A | B time order · L3 2/2 · 3/4</option>
+        <option value="87">87. Full RCA text · 6 of 9 · Failed · Session 103079215126 · 4/4</option>
+        <option value="88">88. Call Dropped / Failed Analysis · 7 of 9 · Failed · Session 34359738372 · 1/3 RCA</option>
+        <option value="89">89. Detail L3 · 7 of 9 · Failed · Session 34359738372 · A | B time order · L3 1/1 · 2/3</option>
+        <option value="90">90. Full RCA text · 7 of 9 · Failed · Session 34359738372 · 3/3</option>
+        <option value="91">91. Call Dropped / Failed Analysis · 8 of 9 · Failed · Session 34359738374 · 1/3 RCA</option>
+        <option value="92">92. Detail L3 · 8 of 9 · Failed · Session 34359738374 · A | B time order · L3 1/1 · 2/3</option>
+        <option value="93">93. Full RCA text · 8 of 9 · Failed · Session 34359738374 · 3/3</option>
+        <option value="94">94. Call Dropped / Failed Analysis · 9 of 9 · Failed · Session 326417514504 · 1/3 RCA</option>
+        <option value="95">95. Detail L3 · 9 of 9 · Failed · Session 326417514504 · A | B time order · L3 1/1 · 2/3</option>
+        <option value="96">96. Full RCA text · 9 of 9 · Failed · Session 326417514504 · 3/3</option>
+        <option value="97">97. L3 Parameter Benchmark Vs competitor</option>
+        <option value="98">98. L3 Parameter Benchmark Vs competitor</option>
+        <option value="99">99. VoLTE Call Flow Analysis Vs competitor</option>
+        <option value="100">100. VoLTE Call Flow Analysis Vs competitor</option>
+        <option value="101">101. Volte Call Flow · UE-B idle, paged · Robi vs Best (BL)</option>
+        <option value="102">102. Volte Call Flow · UE-B connected · Robi vs Best (BL)</option>
+        <option value="103">103. VoLTE CST ANALYSIS</option>
+        <option value="104">104. VoLTE CST ANALYSIS</option>
+        <option value="105">105. VoLTE CST ANALYSIS · 5 to 10 s · 1 of 15 · 9.534 s · 1/4</option>
+        <option value="106">106. VoLTE CST call flow · 1 of 15 · 9.534 s · 2/4</option>
+        <option value="107">107. VoLTE CST evidence · 1 of 15 · 9.534 s · 3/4</option>
+        <option value="108">108. VoLTE CST reason · 1 of 15 · 9.534 s · 4/4</option>
+        <option value="109">109. VoLTE CST ANALYSIS · 5 to 10 s · 2 of 15 · 9.579 s · 1/4</option>
+        <option value="110">110. VoLTE CST call flow · 2 of 15 · 9.579 s · 2/4</option>
+        <option value="111">111. VoLTE CST evidence · 2 of 15 · 9.579 s · 3/4</option>
+        <option value="112">112. VoLTE CST reason · 2 of 15 · 9.579 s · 4/4</option>
+        <option value="113">113. VoLTE CST ANALYSIS · 5 to 10 s · 3 of 15 · 9.632 s · 1/4</option>
+        <option value="114">114. VoLTE CST call flow · 3 of 15 · 9.632 s · 2/4</option>
+        <option value="115">115. VoLTE CST evidence · 3 of 15 · 9.632 s · 3/4</option>
+        <option value="116">116. VoLTE CST reason · 3 of 15 · 9.632 s · 4/4</option>
+        <option value="117">117. VoLTE CST ANALYSIS · 5 to 10 s · 4 of 15 · 9.938 s · 1/4</option>
+        <option value="118">118. VoLTE CST call flow · 4 of 15 · 9.938 s · 2/4</option>
+        <option value="119">119. VoLTE CST evidence · 4 of 15 · 9.938 s · 3/4</option>
+        <option value="120">120. VoLTE CST reason · 4 of 15 · 9.938 s · 4/4</option>
+        <option value="121">121. VoLTE CST ANALYSIS · 5 to 10 s · 5 of 15 · 9.950 s · 1/4</option>
+        <option value="122">122. VoLTE CST call flow · 5 of 15 · 9.950 s · 2/4</option>
+        <option value="123">123. VoLTE CST evidence · 5 of 15 · 9.950 s · 3/4</option>
+        <option value="124">124. VoLTE CST reason · 5 of 15 · 9.950 s · 4/4</option>
+        <option value="125">125. VoLTE CST ANALYSIS · 10 to 15 s · 6 of 15 · 10.253 s · 1/4</option>
+        <option value="126">126. VoLTE CST call flow · 6 of 15 · 10.253 s · 2/4</option>
+        <option value="127">127. VoLTE CST evidence · 6 of 15 · 10.253 s · 3/4</option>
+        <option value="128">128. VoLTE CST reason · 6 of 15 · 10.253 s · 4/4</option>
+        <option value="129">129. VoLTE CST ANALYSIS · 10 to 15 s · 7 of 15 · 11.146 s · 1/4</option>
+        <option value="130">130. VoLTE CST call flow · 7 of 15 · 11.146 s · 2/4</option>
+        <option value="131">131. VoLTE CST evidence · 7 of 15 · 11.146 s · 3/4</option>
+        <option value="132">132. VoLTE CST reason · 7 of 15 · 11.146 s · 4/4</option>
+        <option value="133">133. VoLTE CST ANALYSIS · 10 to 15 s · 8 of 15 · 13.667 s · 1/4</option>
+        <option value="134">134. VoLTE CST call flow · 8 of 15 · 13.667 s · 2/4</option>
+        <option value="135">135. VoLTE CST evidence · 8 of 15 · 13.667 s · 3/4</option>
+        <option value="136">136. VoLTE CST reason · 8 of 15 · 13.667 s · 4/4</option>
+        <option value="137">137. VoLTE CST ANALYSIS · 10 to 15 s · 9 of 15 · 14.295 s · 1/4</option>
+        <option value="138">138. VoLTE CST call flow · 9 of 15 · 14.295 s · 2/4</option>
+        <option value="139">139. VoLTE CST evidence · 9 of 15 · 14.295 s · 3/4</option>
+        <option value="140">140. VoLTE CST reason · 9 of 15 · 14.295 s · 4/4</option>
+        <option value="141">141. VoLTE CST ANALYSIS · 10 to 15 s · 10 of 15 · 14.547 s · 1/4</option>
+        <option value="142">142. VoLTE CST call flow · 10 of 15 · 14.547 s · 2/4</option>
+        <option value="143">143. VoLTE CST evidence · 10 of 15 · 14.547 s · 3/4</option>
+        <option value="144">144. VoLTE CST reason · 10 of 15 · 14.547 s · 4/4</option>
+        <option value="145">145. VoLTE CST ANALYSIS · 15 s and above · 11 of 15 · 19.834 s · 1/4</option>
+        <option value="146">146. VoLTE CST call flow · 11 of 15 · 19.834 s · 2/4</option>
+        <option value="147">147. VoLTE CST evidence · 11 of 15 · 19.834 s · 3/4</option>
+        <option value="148">148. VoLTE CST reason · 11 of 15 · 19.834 s · 4/4</option>
+        <option value="149">149. VoLTE CST ANALYSIS · 15 s and above · 12 of 15 · 19.893 s · 1/4</option>
+        <option value="150">150. VoLTE CST call flow · 12 of 15 · 19.893 s · 2/4</option>
+        <option value="151">151. VoLTE CST evidence · 12 of 15 · 19.893 s · 3/4</option>
+        <option value="152">152. VoLTE CST reason · 12 of 15 · 19.893 s · 4/4</option>
+        <option value="153">153. VoLTE CST ANALYSIS · 15 s and above · 13 of 15 · 20.604 s · 1/4</option>
+        <option value="154">154. VoLTE CST call flow · 13 of 15 · 20.604 s · 2/4</option>
+        <option value="155">155. VoLTE CST evidence · 13 of 15 · 20.604 s · 3/4</option>
+        <option value="156">156. VoLTE CST reason · 13 of 15 · 20.604 s · 4/4</option>
+        <option value="157">157. VoLTE CST ANALYSIS · 15 s and above · 14 of 15 · 20.817 s · 1/4</option>
+        <option value="158">158. VoLTE CST call flow · 14 of 15 · 20.817 s · 2/4</option>
+        <option value="159">159. VoLTE CST evidence · 14 of 15 · 20.817 s · 3/4</option>
+        <option value="160">160. VoLTE CST reason · 14 of 15 · 20.817 s · 4/4</option>
+        <option value="161">161. VoLTE CST ANALYSIS · 15 s and above · 15 of 15 · 26.506 s · 1/4</option>
+        <option value="162">162. VoLTE CST call flow · 15 of 15 · 26.506 s · 2/4</option>
+        <option value="163">163. VoLTE CST evidence · 15 of 15 · 26.506 s · 3/4</option>
+        <option value="164">164. VoLTE CST reason · 15 of 15 · 26.506 s · 4/4</option>
+        <option value="165">165. CSFB CST ANALYSIS</option>
+        <option value="166">166. CSFB CST ANALYSIS</option>
+        <option value="167">167. CSFB CST ANALYSIS · over 8 s · 1 of 8 · 12.235 s · 1/4</option>
+        <option value="168">168. CSFB CST ANALYSIS call flow · 1 of 8 · 12.235 s · 2/4</option>
+        <option value="169">169. CSFB CST ANALYSIS evidence · 1 of 8 · 12.235 s · 3/4</option>
+        <option value="170">170. CSFB CST ANALYSIS reason · 1 of 8 · 12.235 s · 4/4</option>
+        <option value="171">171. CSFB CST ANALYSIS · over 8 s · 2 of 8 · 12.881 s · 1/4</option>
+        <option value="172">172. CSFB CST ANALYSIS call flow · 2 of 8 · 12.881 s · 2/4</option>
+        <option value="173">173. CSFB CST ANALYSIS evidence · 2 of 8 · 12.881 s · 3/4</option>
+        <option value="174">174. CSFB CST ANALYSIS reason · 2 of 8 · 12.881 s · 4/4</option>
+        <option value="175">175. CSFB CST ANALYSIS · over 8 s · 3 of 8 · 15.648 s · 1/4</option>
+        <option value="176">176. CSFB CST ANALYSIS call flow · 3 of 8 · 15.648 s · 2/4</option>
+        <option value="177">177. CSFB CST ANALYSIS evidence · 3 of 8 · 15.648 s · 3/4</option>
+        <option value="178">178. CSFB CST ANALYSIS reason · 3 of 8 · 15.648 s · 4/4</option>
+        <option value="179">179. CSFB CST ANALYSIS · over 8 s · 4 of 8 · 17.483 s · 1/4</option>
+        <option value="180">180. CSFB CST ANALYSIS call flow · 4 of 8 · 17.483 s · 2/4</option>
+        <option value="181">181. CSFB CST ANALYSIS evidence · 4 of 8 · 17.483 s · 3/4</option>
+        <option value="182">182. CSFB CST ANALYSIS reason · 4 of 8 · 17.483 s · 4/4</option>
+        <option value="183">183. CSFB CST ANALYSIS · over 8 s · 5 of 8 · 18.012 s · 1/4</option>
+        <option value="184">184. CSFB CST ANALYSIS call flow · 5 of 8 · 18.012 s · 2/4</option>
+        <option value="185">185. CSFB CST ANALYSIS evidence · 5 of 8 · 18.012 s · 3/4</option>
+        <option value="186">186. CSFB CST ANALYSIS reason · 5 of 8 · 18.012 s · 4/4</option>
+        <option value="187">187. CSFB CST ANALYSIS · over 8 s · 6 of 8 · 19.191 s · 1/4</option>
+        <option value="188">188. CSFB CST ANALYSIS call flow · 6 of 8 · 19.191 s · 2/4</option>
+        <option value="189">189. CSFB CST ANALYSIS evidence · 6 of 8 · 19.191 s · 3/4</option>
+        <option value="190">190. CSFB CST ANALYSIS reason · 6 of 8 · 19.191 s · 4/4</option>
+        <option value="191">191. CSFB CST ANALYSIS · over 8 s · 7 of 8 · 20.375 s · 1/4</option>
+        <option value="192">192. CSFB CST ANALYSIS call flow · 7 of 8 · 20.375 s · 2/4</option>
+        <option value="193">193. CSFB CST ANALYSIS evidence · 7 of 8 · 20.375 s · 3/4</option>
+        <option value="194">194. CSFB CST ANALYSIS reason · 7 of 8 · 20.375 s · 4/4</option>
+        <option value="195">195. CSFB CST ANALYSIS · over 8 s · 8 of 8 · 31.721 s · 1/4</option>
+        <option value="196">196. CSFB CST ANALYSIS call flow · 8 of 8 · 31.721 s · 2/4</option>
+        <option value="197">197. CSFB CST ANALYSIS evidence · 8 of 8 · 31.721 s · 3/4</option>
+        <option value="198">198. CSFB CST ANALYSIS reason · 8 of 8 · 31.721 s · 4/4</option>
+        <option value="199">199. Annex</option>
+        <option value="200">200. Annex</option>
+        <option value="201">201. Annex · 12° off the red road</option>
+        <option value="202">202. Annex · look-down</option>
+        <option value="203">203. Annex · azimuth and tilt are whole degrees</option>
+        <option value="204">204. Annex · how a solution is chosen</option>
+        <option value="205">205. Annex · how to read an example</option>
+        <option value="206">206. Annex · every red sample inside the circle</option>
+        <option value="207">207. Annex · where the full set is</option>
+    </select>
+  </div>
+  <div class="sections">
+        <button type="button" data-slide="1">Contents</button>
+        <button type="button" data-slide="2">1. Overview</button>
+        <button type="button" data-slide="4">2. Bad Spot analysis</button>
+        <button type="button" data-slide="5">3. Feeder swap</button>
+        <button type="button" data-slide="6">4. Call Dropped and Failed Analysis</button>
+        <button type="button" data-slide="7">5. L3 Parameter Benchmark Vs competitor</button>
+        <button type="button" data-slide="8">6. VoLTE Call Flow Analysis Vs competitor</button>
+        <button type="button" data-slide="9">7. VoLTE CST ANALYSIS</button>
+        <button type="button" data-slide="10">8. CSFB CST ANALYSIS</button>
+        <button type="button" data-slide="207">Annex</button>
+  </div>
+  <p class="hint">Use Previous, Next, or the arrow keys. The section buttons above the slide jump to each part. Links drawn on the Contents slide are part of the PowerPoint picture.</p>
+  <main>
+    <img id="slide" src="slides/slide-001.jpg" alt="Slide 1">
+  </main>
+  <script>
+    const total = 207;
+    const titles = ["Contents", "Overview", "Bogura Drive Test", "Bad Spot Summary", "Feeder Swap Summary", "Call Drop and Fail Summary", "Layer 3 Data Summary", "Layer 3 VoLTE Summary", "VoLTE CST Summary", "CSFB CST Summary", "Executive Summary", "RSRQ \u00b7 plot and summary", "SINR \u00b7 plot and summary", "Bad Spot Analysis", "Azimuth \u00b7 1 of 5 \u00b7 Active Bad Spot 2", "Azimuth \u00b7 2 of 5 \u00b7 Active Bad Spot 6", "Azimuth \u00b7 2 of 5 \u00b7 Active Bad Spot 6 \u00b7 suggestion", "Azimuth \u00b7 3 of 5 \u00b7 Active Bad Spot 7", "Azimuth \u00b7 4 of 5 \u00b7 Active Bad Spot 8", "Azimuth \u00b7 5 of 5 \u00b7 Active Bad Spot 9", "Azimuth \u00b7 5 of 5 \u00b7 Active Bad Spot 9 \u00b7 suggestion", "Tilt \u00b7 1 of 5 \u00b7 Active Bad Spot 12", "Tilt \u00b7 2 of 5 \u00b7 Active Bad Spot 32", "Tilt \u00b7 3 of 5 \u00b7 Active Bad Spot 36", "Tilt \u00b7 4 of 5 \u00b7 Active Bad Spot 51", "Tilt \u00b7 5 of 5 \u00b7 Active Bad Spot 52", "4th sector, L900 \u00b7 1 of 5 \u00b7 Active Bad Spot 1", "4th sector, L900 \u00b7 2 of 5 \u00b7 Active Bad Spot 5", "4th sector, L900 \u00b7 3 of 5 \u00b7 Active Bad Spot 13", "4th sector, L900 \u00b7 3 of 5 \u00b7 Active Bad Spot 13 \u00b7 suggestion", "4th sector, L900 \u00b7 4 of 5 \u00b7 Active Bad Spot 18", "4th sector, L900 \u00b7 5 of 5 \u00b7 Active Bad Spot 29", "New 3-sector site \u00b7 1 of 5 \u00b7 Active Bad Spot 3", "New 3-sector site \u00b7 1 of 5 \u00b7 Active Bad Spot 3 \u00b7 suggestion", "New 3-sector site \u00b7 2 of 5 \u00b7 Active Bad Spot 4", "New 3-sector site \u00b7 2 of 5 \u00b7 Active Bad Spot 4 \u00b7 suggestion", "New 3-sector site \u00b7 3 of 5 \u00b7 Active Bad Spot 10", "New 3-sector site \u00b7 4 of 5 \u00b7 Active Bad Spot 11", "New 3-sector site \u00b7 5 of 5 \u00b7 Active Bad Spot 15", "Azimuth \u00b7 1 of 5 \u00b7 Idle Bad Spot 3", "Azimuth \u00b7 2 of 5 \u00b7 Idle Bad Spot 5", "Azimuth \u00b7 3 of 5 \u00b7 Idle Bad Spot 6", "Azimuth \u00b7 4 of 5 \u00b7 Idle Bad Spot 7", "Azimuth \u00b7 5 of 5 \u00b7 Idle Bad Spot 9", "Tilt \u00b7 1 of 5 \u00b7 Idle Bad Spot 1", "Tilt \u00b7 2 of 5 \u00b7 Idle Bad Spot 8", "Tilt \u00b7 3 of 5 \u00b7 Idle Bad Spot 12", "Tilt \u00b7 4 of 5 \u00b7 Idle Bad Spot 14", "Tilt \u00b7 5 of 5 \u00b7 Idle Bad Spot 21", "4th sector, L900 \u00b7 1 of 1 \u00b7 Idle Bad Spot 24", "New 3-sector site \u00b7 1 of 3 \u00b7 Idle Bad Spot 4", "New 3-sector site \u00b7 2 of 3 \u00b7 Idle Bad Spot 10", "New 3-sector site \u00b7 3 of 3 \u00b7 Idle Bad Spot 23", "On site EP Check \u00b7 1 of 2 \u00b7 Idle Bad Spot 2", "On site EP Check \u00b7 2 of 2 \u00b7 Idle Bad Spot 15", "Feeder Swap", "Feeder swap \u00b7 overview", "Feeder swap \u00b7 1 of 6 \u00b7 SGROY15", "Feeder swap \u00b7 2 of 6 \u00b7 JYSDR05", "Feeder swap \u00b7 3 of 6 \u00b7 BOSBG10", "Feeder swap \u00b7 4 of 6 \u00b7 DPGRT01", "Feeder swap \u00b7 5 of 6 \u00b7 BOSRP01", "Feeder swap \u00b7 6 of 6 \u00b7 BOSDR02", "Call Dropped and Failed Analysis", "Call Dropped / Failed Analysis \u00b7 1 of 9 \u00b7 Dropped \u00b7 Session 313532612614 \u00b7 1/4 RCA", "Detail L3 \u00b7 1 of 9 \u00b7 Dropped \u00b7 Session 313532612614 \u00b7 A | B time order \u00b7 L3 1/2 \u00b7 2/4", "Detail L3 \u00b7 1 of 9 \u00b7 Dropped \u00b7 Session 313532612614 \u00b7 A | B time order \u00b7 L3 2/2 \u00b7 3/4", "Full RCA text \u00b7 1 of 9 \u00b7 Dropped \u00b7 Session 313532612614 \u00b7 4/4", "Call Dropped / Failed Analysis \u00b7 2 of 9 \u00b7 Dropped \u00b7 Session 163208757250 \u00b7 1/3 RCA", "Detail L3 \u00b7 2 of 9 \u00b7 Dropped \u00b7 Session 163208757250 \u00b7 A | B time order \u00b7 L3 1/1 \u00b7 2/3", "Full RCA text \u00b7 2 of 9 \u00b7 Dropped \u00b7 Session 163208757250 \u00b7 3/3", "Call Dropped / Failed Analysis \u00b7 3 of 9 \u00b7 Dropped \u00b7 Session 103079215160 \u00b7 1/4 RCA", "Detail L3 \u00b7 3 of 9 \u00b7 Dropped \u00b7 Session 103079215160 \u00b7 A | B time order \u00b7 L3 1/2 \u00b7 2/4", "Detail L3 \u00b7 3 of 9 \u00b7 Dropped \u00b7 Session 103079215160 \u00b7 A | B time order \u00b7 L3 2/2 \u00b7 3/4", "Full RCA text \u00b7 3 of 9 \u00b7 Dropped \u00b7 Session 103079215160 \u00b7 4/4", "Call Dropped / Failed Analysis \u00b7 4 of 9 \u00b7 Failed \u00b7 Session 313532612652 \u00b7 1/4 RCA", "Detail L3 \u00b7 4 of 9 \u00b7 Failed \u00b7 Session 313532612652 \u00b7 A | B time order \u00b7 L3 1/2 \u00b7 2/4", "Detail L3 \u00b7 4 of 9 \u00b7 Failed \u00b7 Session 313532612652 \u00b7 A | B time order \u00b7 L3 2/2 \u00b7 3/4", "Full RCA text \u00b7 4 of 9 \u00b7 Failed \u00b7 Session 313532612652 \u00b7 4/4", "Call Dropped / Failed Analysis \u00b7 5 of 9 \u00b7 Failed \u00b7 Session 373662154796 \u00b7 1/4 RCA", "Detail L3 \u00b7 5 of 9 \u00b7 Failed \u00b7 Session 373662154796 \u00b7 A | B time order \u00b7 L3 1/2 \u00b7 2/4", "Detail L3 \u00b7 5 of 9 \u00b7 Failed \u00b7 Session 373662154796 \u00b7 A | B time order \u00b7 L3 2/2 \u00b7 3/4", "Full RCA text \u00b7 5 of 9 \u00b7 Failed \u00b7 Session 373662154796 \u00b7 4/4", "Call Dropped / Failed Analysis \u00b7 6 of 9 \u00b7 Failed \u00b7 Session 103079215126 \u00b7 1/4 RCA", "Detail L3 \u00b7 6 of 9 \u00b7 Failed \u00b7 Session 103079215126 \u00b7 A | B time order \u00b7 L3 1/2 \u00b7 2/4", "Detail L3 \u00b7 6 of 9 \u00b7 Failed \u00b7 Session 103079215126 \u00b7 A | B time order \u00b7 L3 2/2 \u00b7 3/4", "Full RCA text \u00b7 6 of 9 \u00b7 Failed \u00b7 Session 103079215126 \u00b7 4/4", "Call Dropped / Failed Analysis \u00b7 7 of 9 \u00b7 Failed \u00b7 Session 34359738372 \u00b7 1/3 RCA", "Detail L3 \u00b7 7 of 9 \u00b7 Failed \u00b7 Session 34359738372 \u00b7 A | B time order \u00b7 L3 1/1 \u00b7 2/3", "Full RCA text \u00b7 7 of 9 \u00b7 Failed \u00b7 Session 34359738372 \u00b7 3/3", "Call Dropped / Failed Analysis \u00b7 8 of 9 \u00b7 Failed \u00b7 Session 34359738374 \u00b7 1/3 RCA", "Detail L3 \u00b7 8 of 9 \u00b7 Failed \u00b7 Session 34359738374 \u00b7 A | B time order \u00b7 L3 1/1 \u00b7 2/3", "Full RCA text \u00b7 8 of 9 \u00b7 Failed \u00b7 Session 34359738374 \u00b7 3/3", "Call Dropped / Failed Analysis \u00b7 9 of 9 \u00b7 Failed \u00b7 Session 326417514504 \u00b7 1/3 RCA", "Detail L3 \u00b7 9 of 9 \u00b7 Failed \u00b7 Session 326417514504 \u00b7 A | B time order \u00b7 L3 1/1 \u00b7 2/3", "Full RCA text \u00b7 9 of 9 \u00b7 Failed \u00b7 Session 326417514504 \u00b7 3/3", "L3 Parameter Benchmark Vs competitor", "L3 Parameter Benchmark Vs competitor", "VoLTE Call Flow Analysis Vs competitor", "VoLTE Call Flow Analysis Vs competitor", "Volte Call Flow \u00b7 UE-B idle, paged \u00b7 Robi vs Best (BL)", "Volte Call Flow \u00b7 UE-B connected \u00b7 Robi vs Best (BL)", "VoLTE CST ANALYSIS", "VoLTE CST ANALYSIS", "VoLTE CST ANALYSIS \u00b7 5 to 10 s \u00b7 1 of 15 \u00b7 9.534 s \u00b7 1/4", "VoLTE CST call flow \u00b7 1 of 15 \u00b7 9.534 s \u00b7 2/4", "VoLTE CST evidence \u00b7 1 of 15 \u00b7 9.534 s \u00b7 3/4", "VoLTE CST reason \u00b7 1 of 15 \u00b7 9.534 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 5 to 10 s \u00b7 2 of 15 \u00b7 9.579 s \u00b7 1/4", "VoLTE CST call flow \u00b7 2 of 15 \u00b7 9.579 s \u00b7 2/4", "VoLTE CST evidence \u00b7 2 of 15 \u00b7 9.579 s \u00b7 3/4", "VoLTE CST reason \u00b7 2 of 15 \u00b7 9.579 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 5 to 10 s \u00b7 3 of 15 \u00b7 9.632 s \u00b7 1/4", "VoLTE CST call flow \u00b7 3 of 15 \u00b7 9.632 s \u00b7 2/4", "VoLTE CST evidence \u00b7 3 of 15 \u00b7 9.632 s \u00b7 3/4", "VoLTE CST reason \u00b7 3 of 15 \u00b7 9.632 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 5 to 10 s \u00b7 4 of 15 \u00b7 9.938 s \u00b7 1/4", "VoLTE CST call flow \u00b7 4 of 15 \u00b7 9.938 s \u00b7 2/4", "VoLTE CST evidence \u00b7 4 of 15 \u00b7 9.938 s \u00b7 3/4", "VoLTE CST reason \u00b7 4 of 15 \u00b7 9.938 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 5 to 10 s \u00b7 5 of 15 \u00b7 9.950 s \u00b7 1/4", "VoLTE CST call flow \u00b7 5 of 15 \u00b7 9.950 s \u00b7 2/4", "VoLTE CST evidence \u00b7 5 of 15 \u00b7 9.950 s \u00b7 3/4", "VoLTE CST reason \u00b7 5 of 15 \u00b7 9.950 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 10 to 15 s \u00b7 6 of 15 \u00b7 10.253 s \u00b7 1/4", "VoLTE CST call flow \u00b7 6 of 15 \u00b7 10.253 s \u00b7 2/4", "VoLTE CST evidence \u00b7 6 of 15 \u00b7 10.253 s \u00b7 3/4", "VoLTE CST reason \u00b7 6 of 15 \u00b7 10.253 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 10 to 15 s \u00b7 7 of 15 \u00b7 11.146 s \u00b7 1/4", "VoLTE CST call flow \u00b7 7 of 15 \u00b7 11.146 s \u00b7 2/4", "VoLTE CST evidence \u00b7 7 of 15 \u00b7 11.146 s \u00b7 3/4", "VoLTE CST reason \u00b7 7 of 15 \u00b7 11.146 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 10 to 15 s \u00b7 8 of 15 \u00b7 13.667 s \u00b7 1/4", "VoLTE CST call flow \u00b7 8 of 15 \u00b7 13.667 s \u00b7 2/4", "VoLTE CST evidence \u00b7 8 of 15 \u00b7 13.667 s \u00b7 3/4", "VoLTE CST reason \u00b7 8 of 15 \u00b7 13.667 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 10 to 15 s \u00b7 9 of 15 \u00b7 14.295 s \u00b7 1/4", "VoLTE CST call flow \u00b7 9 of 15 \u00b7 14.295 s \u00b7 2/4", "VoLTE CST evidence \u00b7 9 of 15 \u00b7 14.295 s \u00b7 3/4", "VoLTE CST reason \u00b7 9 of 15 \u00b7 14.295 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 10 to 15 s \u00b7 10 of 15 \u00b7 14.547 s \u00b7 1/4", "VoLTE CST call flow \u00b7 10 of 15 \u00b7 14.547 s \u00b7 2/4", "VoLTE CST evidence \u00b7 10 of 15 \u00b7 14.547 s \u00b7 3/4", "VoLTE CST reason \u00b7 10 of 15 \u00b7 14.547 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 15 s and above \u00b7 11 of 15 \u00b7 19.834 s \u00b7 1/4", "VoLTE CST call flow \u00b7 11 of 15 \u00b7 19.834 s \u00b7 2/4", "VoLTE CST evidence \u00b7 11 of 15 \u00b7 19.834 s \u00b7 3/4", "VoLTE CST reason \u00b7 11 of 15 \u00b7 19.834 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 15 s and above \u00b7 12 of 15 \u00b7 19.893 s \u00b7 1/4", "VoLTE CST call flow \u00b7 12 of 15 \u00b7 19.893 s \u00b7 2/4", "VoLTE CST evidence \u00b7 12 of 15 \u00b7 19.893 s \u00b7 3/4", "VoLTE CST reason \u00b7 12 of 15 \u00b7 19.893 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 15 s and above \u00b7 13 of 15 \u00b7 20.604 s \u00b7 1/4", "VoLTE CST call flow \u00b7 13 of 15 \u00b7 20.604 s \u00b7 2/4", "VoLTE CST evidence \u00b7 13 of 15 \u00b7 20.604 s \u00b7 3/4", "VoLTE CST reason \u00b7 13 of 15 \u00b7 20.604 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 15 s and above \u00b7 14 of 15 \u00b7 20.817 s \u00b7 1/4", "VoLTE CST call flow \u00b7 14 of 15 \u00b7 20.817 s \u00b7 2/4", "VoLTE CST evidence \u00b7 14 of 15 \u00b7 20.817 s \u00b7 3/4", "VoLTE CST reason \u00b7 14 of 15 \u00b7 20.817 s \u00b7 4/4", "VoLTE CST ANALYSIS \u00b7 15 s and above \u00b7 15 of 15 \u00b7 26.506 s \u00b7 1/4", "VoLTE CST call flow \u00b7 15 of 15 \u00b7 26.506 s \u00b7 2/4", "VoLTE CST evidence \u00b7 15 of 15 \u00b7 26.506 s \u00b7 3/4", "VoLTE CST reason \u00b7 15 of 15 \u00b7 26.506 s \u00b7 4/4", "CSFB CST ANALYSIS", "CSFB CST ANALYSIS", "CSFB CST ANALYSIS \u00b7 over 8 s \u00b7 1 of 8 \u00b7 12.235 s \u00b7 1/4", "CSFB CST ANALYSIS call flow \u00b7 1 of 8 \u00b7 12.235 s \u00b7 2/4", "CSFB CST ANALYSIS evidence \u00b7 1 of 8 \u00b7 12.235 s \u00b7 3/4", "CSFB CST ANALYSIS reason \u00b7 1 of 8 \u00b7 12.235 s \u00b7 4/4", "CSFB CST ANALYSIS \u00b7 over 8 s \u00b7 2 of 8 \u00b7 12.881 s \u00b7 1/4", "CSFB CST ANALYSIS call flow \u00b7 2 of 8 \u00b7 12.881 s \u00b7 2/4", "CSFB CST ANALYSIS evidence \u00b7 2 of 8 \u00b7 12.881 s \u00b7 3/4", "CSFB CST ANALYSIS reason \u00b7 2 of 8 \u00b7 12.881 s \u00b7 4/4", "CSFB CST ANALYSIS \u00b7 over 8 s \u00b7 3 of 8 \u00b7 15.648 s \u00b7 1/4", "CSFB CST ANALYSIS call flow \u00b7 3 of 8 \u00b7 15.648 s \u00b7 2/4", "CSFB CST ANALYSIS evidence \u00b7 3 of 8 \u00b7 15.648 s \u00b7 3/4", "CSFB CST ANALYSIS reason \u00b7 3 of 8 \u00b7 15.648 s \u00b7 4/4", "CSFB CST ANALYSIS \u00b7 over 8 s \u00b7 4 of 8 \u00b7 17.483 s \u00b7 1/4", "CSFB CST ANALYSIS call flow \u00b7 4 of 8 \u00b7 17.483 s \u00b7 2/4", "CSFB CST ANALYSIS evidence \u00b7 4 of 8 \u00b7 17.483 s \u00b7 3/4", "CSFB CST ANALYSIS reason \u00b7 4 of 8 \u00b7 17.483 s \u00b7 4/4", "CSFB CST ANALYSIS \u00b7 over 8 s \u00b7 5 of 8 \u00b7 18.012 s \u00b7 1/4", "CSFB CST ANALYSIS call flow \u00b7 5 of 8 \u00b7 18.012 s \u00b7 2/4", "CSFB CST ANALYSIS evidence \u00b7 5 of 8 \u00b7 18.012 s \u00b7 3/4", "CSFB CST ANALYSIS reason \u00b7 5 of 8 \u00b7 18.012 s \u00b7 4/4", "CSFB CST ANALYSIS \u00b7 over 8 s \u00b7 6 of 8 \u00b7 19.191 s \u00b7 1/4", "CSFB CST ANALYSIS call flow \u00b7 6 of 8 \u00b7 19.191 s \u00b7 2/4", "CSFB CST ANALYSIS evidence \u00b7 6 of 8 \u00b7 19.191 s \u00b7 3/4", "CSFB CST ANALYSIS reason \u00b7 6 of 8 \u00b7 19.191 s \u00b7 4/4", "CSFB CST ANALYSIS \u00b7 over 8 s \u00b7 7 of 8 \u00b7 20.375 s \u00b7 1/4", "CSFB CST ANALYSIS call flow \u00b7 7 of 8 \u00b7 20.375 s \u00b7 2/4", "CSFB CST ANALYSIS evidence \u00b7 7 of 8 \u00b7 20.375 s \u00b7 3/4", "CSFB CST ANALYSIS reason \u00b7 7 of 8 \u00b7 20.375 s \u00b7 4/4", "CSFB CST ANALYSIS \u00b7 over 8 s \u00b7 8 of 8 \u00b7 31.721 s \u00b7 1/4", "CSFB CST ANALYSIS call flow \u00b7 8 of 8 \u00b7 31.721 s \u00b7 2/4", "CSFB CST ANALYSIS evidence \u00b7 8 of 8 \u00b7 31.721 s \u00b7 3/4", "CSFB CST ANALYSIS reason \u00b7 8 of 8 \u00b7 31.721 s \u00b7 4/4", "Annex", "Annex", "Annex \u00b7 12\u00b0 off the red road", "Annex \u00b7 look-down", "Annex \u00b7 azimuth and tilt are whole degrees", "Annex \u00b7 how a solution is chosen", "Annex \u00b7 how to read an example", "Annex \u00b7 every red sample inside the circle", "Annex \u00b7 where the full set is"];
+    const img = document.getElementById("slide");
+    const label = document.getElementById("label");
+    const num = document.getElementById("num");
+    const jump = document.getElementById("jump");
+    function pad(n) { return String(n).padStart(3, "0"); }
+    function show(n) {
+      n = Math.max(1, Math.min(total, n));
+      img.src = "slides/slide-" + pad(n) + ".jpg";
+      img.alt = "Slide " + n + ": " + titles[n - 1];
+      label.textContent = n + " / " + total + " · " + titles[n - 1];
+      num.value = n;
+      jump.value = String(n);
+      location.hash = "slide=" + n;
+    }
+    function current() {
+      const match = /slide=(\d+)/.exec(location.hash);
+      return match ? Number(match[1]) : 1;
+    }
+    document.getElementById("prev").onclick = () => show(current() - 1);
+    document.getElementById("next").onclick = () => show(current() + 1);
+    num.onchange = () => show(Number(num.value));
+    jump.onchange = () => show(Number(jump.value));
+    document.querySelectorAll(".sections button").forEach(btn => {
+      btn.onclick = () => show(Number(btn.dataset.slide));
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight" || event.key === "PageDown") show(current() + 1);
+      if (event.key === "ArrowLeft" || event.key === "PageUp") show(current() - 1);
+    });
+    show(current());
+  </script>
+</body>
+</html>
