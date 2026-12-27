@@ -4,13 +4,13 @@
 Only the three Dropped calls are included. The published full workbook and
 the full summary deck are left unchanged.
 
-Detail L3 lists every A-party and B-party message in time order. Each RSRP
-or RxLev line names the serving cell. Each measurement report carries the
-full neighbour list that the UE reported, plus the configured neighbour list
-when the network sent one. Measured UE Tx power on PUCCH and PUSCH is not
-present in the Layer 3 files or the drive logs; the last PUCCH/PUSCH power
-control settings before the drop are written in full, and the report says
-that the measured Tx power is absent.
+Detail L3 keeps the call setup, handover, and a few coverage samples, then
+lists more messages in the 15 seconds before the drop. After a CM
+Re-Establishment Request, the report keeps the re-establishment messages
+through the clear, with serving cell, neighbour list, RxLev, and the
+PUCCH/PUSCH power-control settings. Measured UE Tx power on PUCCH and PUSCH
+is not present in the Layer 3 files or the drive logs; the report says that
+and writes the last configured power-control values.
 """
 from __future__ import annotations
 
@@ -35,7 +35,8 @@ ROOT = Path(__file__).resolve().parent
 FINDINGS = ROOT / "output" / "volte_rca_findings.json"
 L3_DIR = ROOT / "data" / "volte_rca" / "l3_dropped" / "dropped calls_layer3"
 DUMP = ROOT / "System DUMP.xlsb"
-VERSION = "2.53"
+VERSION = "2.54"
+PRE_DROP_SECONDS = 15.0
 XLSX = ROOT / "output" / f"Bogura_Drop_Call_Report_v{VERSION}.xlsx"
 PPTX = ROOT / "output" / f"Bogura_Drop_Call_Summary_v{VERSION}.pptx"
 
@@ -760,35 +761,195 @@ def wrap_line(text: str, width: int = 92) -> list[str]:
     return lines or [text]
 
 
-def timeline_rows(a_rows: list[L3Row], b_rows: list[L3Row], power_a: list[str], power_b: list[str], drop_clock: str) -> list[tuple[str, str, str]]:
+def level_dbm(level: str) -> float | None:
+    nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", level or "")]
+    if not nums:
+        return None
+    return nums[0]
+
+
+def is_paging(row: L3Row) -> bool:
+    return "Paging" in row.message
+
+
+def is_reconfig_complete(row: L3Row) -> bool:
+    return "ReconfigurationComplete" in row.message
+
+
+def is_key_message(row: L3Row) -> bool:
+    name = row.message
+    keys = (
+        "SIP",
+        "INVITE",
+        "PRACK",
+        "BYE",
+        "CANCEL",
+        "MobilityFromEUTRA",
+        "Handover",
+        "Re-Establishment",
+        "Reestablishment",
+        "Immediate Assignment",
+        "Disconnect",
+        "Channel Release",
+        "Service Reject",
+        "ConnectionRelease",
+        "RRCConnectionRequest",
+        "RRCConnectionSetup",
+        "RRCConnectionRelease",
+    )
+    return any(k in name for k in keys)
+
+
+def is_geran_config(row: L3Row) -> bool:
+    blob = " ".join(row.lines) + " " + (row.neighbors or "") + " " + (row.detail or "")
+    return "RRCConnectionReconfiguration" in row.message and "GERAN" in blob
+
+
+def is_measurement(row: L3Row) -> bool:
+    return "MeasurementReport" in row.message or row.message == "Measurement Report"
+
+
+def reestablishment_time(rows: list[L3Row]) -> float | None:
+    times = [
+        clock_sec(r.time)
+        for r in rows
+        if "Re-Establishment" in r.message or "Reestablishment" in r.message
+    ]
+    return min(times) if times else None
+
+
+def clear_end_time(rows: list[L3Row], drop_sec: float) -> float:
+    times = [
+        clock_sec(r.time)
+        for r in rows
+        if clock_sec(r.time) >= drop_sec - 0.05
+        and any(k in r.message for k in ("Disconnect", "Channel Release", "BYE", "ConnectionRelease"))
+    ]
+    if times:
+        return max(times) + 0.4
+    return drop_sec + 4.0
+
+
+def sample_measurements(rows: list[L3Row], before_sec: float) -> set[int]:
+    """Keep the first, worst, and last measurement of each party before the pre-drop window."""
+    picked: set[int] = set()
+    meas = [(i, r) for i, r in enumerate(rows) if is_measurement(r) and clock_sec(r.time) < before_sec and r.level]
+    if not meas:
+        return picked
+    picked.add(meas[0][0])
+    picked.add(meas[-1][0])
+    worst = min(meas, key=lambda item: level_dbm(item[1].level) if level_dbm(item[1].level) is not None else 0)
+    picked.add(worst[0])
+    return picked
+
+
+def select_rows(rows: list[L3Row], dense_start: float, dense_end: float) -> list[L3Row]:
+    samples = sample_measurements(rows, dense_start)
+    kept: list[L3Row] = []
+    for i, row in enumerate(rows):
+        sec = clock_sec(row.time)
+        if dense_start <= sec <= dense_end:
+            if is_paging(row) or is_reconfig_complete(row):
+                continue
+            kept.append(row)
+            continue
+        if sec > dense_end:
+            continue
+        if i in samples or is_key_message(row) or is_geran_config(row):
+            kept.append(row)
+    return kept
+
+
+def window_rca_lines(party: str, rows: list[L3Row], dense_start: float, dense_end: float, drop_clock: str) -> list[str]:
+    window = [r for r in rows if dense_start <= clock_sec(r.time) <= dense_end]
+    meas = [r for r in window if is_measurement(r) and r.level]
+    lines = [f"{party} party pre-drop RCA through the clear. First drop time is {drop_clock}."]
+    if meas:
+        last = meas[-1]
+        worst = min(meas, key=lambda r: level_dbm(r.level) if level_dbm(r.level) is not None else 0)
+        lines.append(f"{party} last level {last.time}: serving {last.serving or 'not named'} | {last.level}")
+        lines.append(f"{party} neighbour list is written on each measurement row in this window.")
+        lines.append(f"{party} worst level in this window {worst.time}: serving {worst.serving or 'not named'} | {worst.level}")
+    else:
+        lines.append(f"{party} party: no measurement report was decoded in the pre-drop window.")
+    reest = [r for r in window if "Re-Establishment" in r.message or "Reestablishment" in r.message]
+    if reest:
+        lines.append(
+            f"{party} sent {reest[0].message} at {reest[0].time}. "
+            "The messages after that request are listed through the clear."
+        )
+        reject = next((r for r in window if "Service Reject" in r.message), None)
+        assigned = next((r for r in window if "Immediate Assignment" in r.message), None)
+        cleared = next((r for r in window if "Channel Release" in r.message or "Disconnect" in r.message), None)
+        if assigned:
+            lines.append(f"{party} Immediate Assignment at {assigned.time}: {assigned.detail or assigned.message}")
+        if reject:
+            lines.append(f"{party} CM Service Reject at {reject.time}: {reject.detail or 'cause not decoded'}")
+        if cleared:
+            lines.append(f"{party} clear at {cleared.time}: {cleared.message}. {cleared.detail}".strip())
+    else:
+        lines.append(f"{party} party: no CM Re-Establishment Request was decoded before the clear at {drop_clock}.")
+        cleared = next((r for r in window if "Channel Release" in r.message or "Disconnect" in r.message or "BYE" in r.message), None)
+        if cleared:
+            lines.append(f"{party} clear at {cleared.time}: {cleared.message}. {cleared.detail}".strip())
+    return lines
+
+
+def short_power_lines(party: str, power_lines_in: list[str]) -> list[str]:
+    keep = [
+        line for line in power_lines_in
+        if any(k in line for k in ("PUSCH p0-NominalPUSCH", "PUSCH p0-UE-PUSCH", "PUCCH p0-NominalPUCCH", "PUCCH p0-UE-PUCCH", "Not decoded", "GSM handover POWER LEVEL", "GSM MS TXPWR"))
+    ]
+    return [
+        f"{party} party after re-establishment. Measured PUCCH and PUSCH Tx power is not in the logs.",
+        *keep,
+    ]
+
+
+def timeline_rows(
+    a_rows: list[L3Row],
+    b_rows: list[L3Row],
+    power_a: list[str],
+    power_b: list[str],
+    drop_clock: str,
+    dense_start: float,
+    rca_a: list[str],
+    rca_b: list[str],
+    reest_a: float | None,
+    reest_b: float | None,
+) -> list[tuple[str, str, str]]:
     events: list[tuple[float, int, str, list[str], str]] = []
     for row in a_rows:
         events.append((clock_sec(row.time), 0, "A", row.lines, row.kind))
     for row in b_rows:
         events.append((clock_sec(row.time), 1, "B", row.lines, row.kind))
     events.sort(key=lambda x: (x[0], x[1]))
-    drop_sec = clock_sec(drop_clock)
-    inserted = False
+    inserted_window = False
+    inserted_reest = False
+    reest_times = [t for t in (reest_a, reest_b) if t is not None]
+    reest_sec = min(reest_times) if reest_times else None
     display: list[tuple[str, str, str]] = []
-    for sec, _ord, party, lines, kind in events:
-        if not inserted and sec >= drop_sec:
-            for line in power_a:
-                for piece in wrap_line(line):
-                    display.append(("A", piece, "power"))
-            for line in power_b:
-                for piece in wrap_line(line):
-                    display.append(("B", piece, "power"))
-            inserted = True
+
+    def add_block(party: str, lines: list[str], kind: str) -> None:
         for line in lines:
             for piece in wrap_line(line):
                 display.append((party, piece, kind))
-    if not inserted:
-        for line in power_a:
+
+    for sec, _ord, party, lines, kind in events:
+        if not inserted_window and sec >= dense_start:
+            add_block("A", ["Pre-drop window. More messages are listed from here to the clear."] + rca_a + power_a, "power")
+            add_block("B", ["Pre-drop window. More messages are listed from here to the clear."] + rca_b + power_b, "power")
+            inserted_window = True
+        if reest_sec is not None and not inserted_reest and sec >= reest_sec:
+            add_block("A", short_power_lines("A", power_a), "power")
+            add_block("B", short_power_lines("B", power_b), "power")
+            inserted_reest = True
+        for line in lines:
             for piece in wrap_line(line):
-                display.append(("A", piece, "power"))
-        for line in power_b:
-            for piece in wrap_line(line):
-                display.append(("B", piece, "power"))
+                display.append((party, piece, kind))
+    if not inserted_window:
+        add_block("A", rca_a + power_a, "power")
+        add_block("B", rca_b + power_b, "power")
     return display
 
 
@@ -820,7 +981,7 @@ def write_excel(calls: list[dict]) -> None:
     ws.merge_cells("A1:G1")
     ws["A2"] = (
         "This workbook contains the three Dropped calls only. "
-        "Every A-party and B-party Layer 3 message is listed. "
+        "Detail L3 keeps call setup and handover, then lists more messages in the 15 seconds before the drop and after re-establishment. "
         "Each RSRP or RxLev names the serving cell. "
         "The full neighbour list is included. "
         + POWER_ABSENT
@@ -929,8 +1090,9 @@ def write_excel(calls: list[dict]) -> None:
         lws.sheet_view.showGridLines = False
         lws.freeze_panes = None
         lws["A1"] = (
-            f"Drop {i + 1} full Layer 3. Session A {f.get('session_id_a')} and session B {f.get('session_id_b')}. "
-            f"{f.get('drop_fail_label')}. Every message is listed in time order."
+            f"Drop {i + 1} Layer 3. Session A {f.get('session_id_a')} and session B {f.get('session_id_b')}. "
+            f"{f.get('drop_fail_label')}. Early messages are the call setup, handover, and coverage samples. "
+            f"The 15 seconds before the drop, and the messages after re-establishment, are listed in full with the neighbour list and power-control settings."
         )
         lws["A1"].alignment = wrap
         lws.merge_cells("A1:I1")
@@ -950,7 +1112,7 @@ def write_excel(calls: list[dict]) -> None:
             lws.cell(3, c, h)
         style_header(lws, 3, len(headers), NAVY)
         rr = 4
-        merged = sorted(call["rows_a"] + call["rows_b"], key=lambda r: (clock_sec(r.time), r.party))
+        merged = sorted(call["selected_a"] + call["selected_b"], key=lambda r: (clock_sec(r.time), r.party))
         for item in merged:
             values = [
                 item.time,
@@ -978,14 +1140,17 @@ def write_excel(calls: list[dict]) -> None:
         nws = wb.create_sheet(f"Drop {i + 1} neighbours")
         nws.sheet_view.showGridLines = False
         nws.freeze_panes = None
-        nws["A1"] = f"Drop {i + 1} full neighbour list reported or configured for A party and B party."
+        nws["A1"] = (
+            f"Drop {i + 1} neighbour list in the pre-drop window and after re-establishment, "
+            "for A party and B party."
+        )
         nws["A1"].font = Font(name="Calibri", size=12, bold=True, color=NAVY)
         nh = ["Time", "Party", "RAT", "Serving cell", "Neighbour", "Level", "Source"]
         for c, h in enumerate(nh, 1):
             nws.cell(3, c, h)
         style_header(nws, 3, len(nh), NAVY)
         nr = 4
-        for nb in sorted(call["neighbors"], key=lambda n: (clock_sec(n.time), n.party)):
+        for nb in sorted(call["neighbors_window"], key=lambda n: (clock_sec(n.time), n.party)):
             vals = [nb.time, nb.party, nb.rat, nb.serving, nb.neighbor, nb.level, nb.source]
             for c, v in enumerate(vals, 1):
                 cell = nws.cell(nr, c, v)
@@ -1049,7 +1214,15 @@ def build_ppt(calls: list[dict]) -> None:
     for page, item in enumerate(planned, 1):
         if item["kind"] == "rca":
             f = item["call"]["finding"]
-            ppt._drop_fail_slide(prs, f, item["ordinal"], len(calls), page, pages, part=1, parts=3)
+            slide = ppt._drop_fail_slide(prs, f, item["ordinal"], len(calls), page, pages, part=1, parts=3)
+            for shape in slide.shapes:
+                if not getattr(shape, "has_text_frame", False):
+                    continue
+                if "Every remaining L3 message is written in full on the following slides." in shape.text_frame.text:
+                    for paragraph in shape.text_frame.paragraphs:
+                        for run in paragraph.runs:
+                            if "Every remaining L3 message" in run.text:
+                                run.text = "Setup, handover, and the pre-drop messages are on the following slides."
             continue
         if item["kind"] == "full":
             f = item["call"]["finding"]
@@ -1061,7 +1234,7 @@ def build_ppt(calls: list[dict]) -> None:
             add_text(slide, 0.5, 2.2, 12.2, 0.6, "Bogura drop-call report", 32, ppt.WHITE, True)
             add_text(
                 slide, 0.5, 3.0, 12.2, 1.4,
-                "Three dropped calls. Full A-party and B-party Layer 3, serving cell on every RSRP and RxLev, full neighbour list, and PUCCH / PUSCH power-control settings before the drop.",
+                "Three dropped calls. Detail L3 keeps setup and handover, then lists more messages in the 15 seconds before the drop and after re-establishment, with serving cell, neighbour list, and PUCCH / PUSCH power-control settings.",
                 16, ppt.WHITE,
             )
             add_text(slide, 0.5, 6.6, 8, 0.3, "Bogura drive test", 14, ppt.WHITE)
@@ -1109,10 +1282,8 @@ def build_ppt(calls: list[dict]) -> None:
                 14, ppt.WHITE, True,
             )
             note = (
-                "A party is the left column and B party is the right column, in one time order. "
-                "Every message is listed. Each RSRP or RxLev names the serving cell. "
-                "NBR lines are the full neighbour list. "
-                "Measured PUCCH and PUSCH Tx power is not in the logs; the power-control lines appear before the drop."
+                "A party is left and B party is right, in time order. Early rows are setup, handover, and coverage samples. "
+                "From 15 seconds before the drop, and after re-establishment, more messages are listed with serving cell, neighbour list, and power-control settings."
             )
             ppt._box(slide, Inches(0.16), Inches(0.50), Inches(13.02), Inches(0.48), ppt.YELLOW, ppt.LINE)
             add_text(slide, 0.24, 0.52, 12.84, 0.44, note, 10, ppt.INK)
@@ -1167,10 +1338,26 @@ def main() -> None:
             raise SystemExit("Parsed message count does not match written rows")
         lines_a = power_lines("A", power_a)
         lines_b = power_lines("B", power_b)
-        display = timeline_rows(rows_a, rows_b, lines_a, lines_b, drop_clock)
+        drop_sec = clock_sec(drop_clock)
+        all_rows = rows_a + rows_b
+        dense_end = clear_end_time(all_rows, drop_sec)
+        dense_start = drop_sec - PRE_DROP_SECONDS
+        reest_a = reestablishment_time(rows_a)
+        reest_b = reestablishment_time(rows_b)
+        selected_a = select_rows(rows_a, dense_start, dense_end)
+        selected_b = select_rows(rows_b, dense_start, dense_end)
+        rca_a = window_rca_lines("A", rows_a, dense_start, dense_end, drop_clock)
+        rca_b = window_rca_lines("B", rows_b, dense_start, dense_end, drop_clock)
+        display = timeline_rows(
+            selected_a, selected_b, lines_a, lines_b, drop_clock, dense_start, rca_a, rca_b, reest_a, reest_b
+        )
+        window_neighbors = [
+            nb for nb in (nbr_a + nbr_b) if dense_start <= clock_sec(nb.time) <= dense_end
+        ]
         print(
-            f"Drop session {sid_a}: A {stats_a} B {stats_b} "
-            f"neighbours {len(nbr_a) + len(nbr_b)} display rows {len(display)}",
+            f"Drop session {sid_a}: selected A {len(selected_a)}/{len(rows_a)} "
+            f"B {len(selected_b)}/{len(rows_b)} window neighbours {len(window_neighbors)} "
+            f"display rows {len(display)}",
             flush=True,
         )
         calls.append(
@@ -1178,7 +1365,10 @@ def main() -> None:
                 "finding": finding,
                 "rows_a": rows_a,
                 "rows_b": rows_b,
+                "selected_a": selected_a,
+                "selected_b": selected_b,
                 "neighbors": nbr_a + nbr_b,
+                "neighbors_window": window_neighbors,
                 "power_a": power_a,
                 "power_b": power_b,
                 "power_lines_a": lines_a,
