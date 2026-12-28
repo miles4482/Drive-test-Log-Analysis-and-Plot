@@ -9,12 +9,12 @@ the full decoded message.
 from __future__ import annotations
 
 import base64
-import gzip
 import html
 import io
 import json
 import math
 import re
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -28,8 +28,9 @@ L3_DIRS = {
 }
 DUMP = ROOT / "System DUMP.xlsb"
 TEMPLATE = ROOT / "drop_fail_l3_html_template.html"
-VERSION = "2.56"
+VERSION = "2.57"
 OUT = ROOT / "output" / f"Bogura_Drop_Fail_L3_Interactive_v{VERSION}.html"
+APP = ROOT / "l3-explorer" / "index.html"
 
 NEIGHBOUR_RADIUS_KM = 25.0
 
@@ -1815,10 +1816,13 @@ def main():
     payload = json.dumps({"calls": calls}, separators=(",", ":"), ensure_ascii=False)
     for leak in ("8801847146053", "8801847146055", "470021800543053", "35494961-"):
         assert leak not in payload, leak
-    packed = base64.b64encode(gzip.compress(payload.encode(), 9)).decode()
-    page = TEMPLATE.read_text().replace("__DATA__", packed)
-    OUT.write_text(page)
-    print(f"{OUT} {OUT.stat().st_size / 1e6:.2f} MB, {sum(len(c['msgs']) for c in calls)} messages")
+    page = TEMPLATE.read_text(encoding="utf-8").replace("__DATA__", html.escape(payload, quote=False))
+    APP.parent.mkdir(exist_ok=True)
+    APP.write_text(page, encoding="utf-8")
+    bundle = OUT.with_suffix(".zip")
+    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        z.write(APP, OUT.name)
+    print(f"{APP} {APP.stat().st_size / 1e6:.2f} MB, {bundle.name} {bundle.stat().st_size / 1e6:.2f} MB, {sum(len(c['msgs']) for c in calls)} messages")
     for c in calls:
         print(c["id"], c["status"], len(c["msgs"]), "shown", sum(1 for m in c["msgs"] if not m.get("noise")))
 
