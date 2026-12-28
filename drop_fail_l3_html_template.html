@@ -104,7 +104,7 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .acts button:hover{background:var(--navy);color:#fff}
 .msg .l2{font-size:12px;color:#33414f;margin-top:2px;overflow-wrap:anywhere}
 .msg .iss{font-size:11.5px;color:var(--red);margin-top:2px;overflow-wrap:anywhere}
-.lvl{font-weight:700;padding:0 4px;border-radius:3px}
+.lvl{font-weight:700;padding:0 4px;border-radius:3px;white-space:nowrap}
 .ev{display:inline-block;font-size:10.5px;font-weight:700;background:#e8eef7;color:#24476e;border-radius:3px;padding:0 4px;margin-right:4px}
 .marker{display:grid;grid-template-columns:1fr 110px 1fr;background:var(--red);color:#fff;font-weight:600;font-size:12px}
 .marker div{padding:4px 10px}
@@ -153,6 +153,10 @@ tr.click{cursor:pointer}tr.click:hover td{background:#f2f7fd}
 .lightbox{position:fixed;inset:0;background:rgba(10,20,30,.8);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out}
 .lightbox img{max-width:100%;max-height:100%;background:#fff}
 .card img{cursor:zoom-in}
+.app.narrow .hint,.app.narrow .chartbox .ct .tip{display:none}
+.app.narrow .chartbox svg{height:84px}
+@media (max-height:850px){.chartbox svg{height:84px}.head{padding-top:6px}.tabs{margin-top:4px}.tabs button{padding:6px 10px}}
+th.nw,td.nw{white-space:nowrap;overflow-wrap:normal}
 .hint{color:var(--muted);font-size:11.5px}
 .st .live{min-height:17px}
 </style>
@@ -205,7 +209,7 @@ function prep(c){
   const lastShown={A:-1e9,B:-1e9};
   for(const m of c.msgs){
     const s=st[m.s],o=st[m.s==="A"?"B":"A"];
-    if(s.seg!==m.seg){s.seg=m.seg;s.meas=s.tx=s.nb=null}
+    if(s.seg!==m.seg){s.seg=m.seg;s.meas=s.tx=null}
     if(live(m)){s.meas=m;s.tx=m.tx?m:null}
     if(m.nb&&m.nb.length&&!m.m?.rlf)s.nb=m;
     if(m.p!==undefined)s.p=m.p;
@@ -223,7 +227,7 @@ function prep(c){
       if(!first&&m.t-lastShown[m.s]<gap)focus=false;
       if(focus)lastShown[m.s]=m.t;
     }
-    if(focus&&!keep&&!m.key&&!m.iss&&!m.cause&&(m.c==="sysinfo"||m.c==="gprs"||ROUTINE.has(m.n)))focus=false;
+    if(focus&&!keep&&!m.key&&!m.iss&&!m.cause&&m.n!=="System Information Type 3"&&(m.c==="sysinfo"||m.c==="gprs"||ROUTINE.has(m.n)))focus=false;
     if(focus&&!keep&&!m.key&&!m.iss&&m.n==="RRCConnectionReconfiguration"&&!(m.sum||[]).some(x=>/DRB|SCell|GERAN/.test(x)))focus=false;
     m.focus=focus;
     m.hay=(m.n+" "+m.l+" "+(m.sum||[]).join(" ")+" "+(m.cause||"")+" "+(m.iss||[]).join(" ")+" "+(m.ev?m.ev.ev+" "+m.ev.params:"")+" "+(m.f||[]).map(x=>x.join(" ")).join(" ")+" "+(m.cfg||[]).join(" ")+" "+(m.nb||[]).map(n=>nbName(n,c)).join(" ")).toLowerCase();
@@ -270,7 +274,7 @@ const nbQ=n=>n.q==null?"":`${n.q.toFixed(1)} dB`;
 
 function openCall(c){
   S.sel=null;closeDrawer();C=c;
-  S.cats.clear();S.q="";S.issSide="";S.pos=null;
+  S.cats.clear();S.q="";S.issSide="";S.pos=null;S.pin=null;
   const focusSide=/RCA focus: B/.test(c.side)?"B":"A";
   S.nbSide=S.txSide=focusSide;
   try{history.replaceState(null,"","#"+c.id)}catch(e){}
@@ -299,6 +303,7 @@ function renderView(){
 function filtered(){
   const q=S.q.trim().toLowerCase();
   return C.msgs.filter(m=>{
+    if(m.i===S.pin)return true;
     if(S.win==="near"&&!m.near)return false;
     if(q){if(!(m.hay.includes(q)||m.raw.toLowerCase().includes(q)))return false}
     else if(S.mode==="focus"&&!m.focus)return false;
@@ -318,7 +323,7 @@ function viewTL(v){
   <div class="chartbox" id="cb" ${S.chart?"":"hidden"}></div>
   <div class="state"><div class="st A"><span class="who">A party (calling)</span><div class="live" id="liveA"></div></div><div class="mid">Shared time</div><div class="st B"><span class="who">B party (called)</span><div class="live" id="liveB"></div></div></div>
   <div class="timeline" id="tlist"></div>`;
-  const redo=()=>{const t=topTime();viewTL(v);jumpTo(t,true)};
+  const redo=()=>{const t=topTime();S.pin=null;viewTL(v);jumpTo(t,true)};
   v.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>{S.mode=b.dataset.k;redo()});
   v.querySelectorAll("#win button").forEach(b=>b.onclick=()=>{S.win=b.dataset.k;viewTL(v);if(S.win==="all")jumpTo(C.drop-5000,true)});
   v.querySelectorAll("#cats button").forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(!k){S.cats.clear();S.q=""}else S.cats.has(k)?S.cats.delete(k):S.cats.add(k);redo()});
@@ -422,13 +427,13 @@ function lineChart(el,lines,opt){
   return x;
 }
 function drawChart(box){
-  box.innerHTML=`<div class="ct"><b style="color:#1b2733">Serving level (dBm)</b><span class="legend"><i style="background:#1f6feb"></i>A party</span><span class="legend"><i style="background:#0f8a6a"></i>B party</span><span class="legend"><i style="background:#e0a800"></i>GSM RxLev</span><span>▼ handover</span><span style="color:#c62828">dashed red: ${C.status.toLowerCase()}</span><span>Click the chart to move the timeline</span></div><div></div>`;
+  box.innerHTML=`<div class="ct"><b style="color:#1b2733">Serving level (dBm)</b><span class="legend"><i style="background:#1f6feb"></i>A party</span><span class="legend"><i style="background:#0f8a6a"></i>B party</span><span class="legend"><i style="background:#e0a800"></i>GSM RxLev</span><span>▼ handover</span><span style="color:#c62828">dashed red: ${C.status.toLowerCase()}</span><span class="tip">Click the chart to move the timeline</span></div><div></div>`;
   chartX=lineChart(box.lastChild,[{col:"#1f6feb",pts:series("A",m=>live(m)?m.m.lvl:null)},{col:"#0f8a6a",pts:series("B",m=>live(m)?m.m.lvl:null)}],
-    {min:-130,max:-60,ticks:[-70,-90,-110,-120],unit:"dBm",cursor:1,onpick:t=>{S.sel=null;jumpTo(t)}});
+    {h:($("#app").classList.contains("narrow")||window.innerHeight<=850)?84:110,min:-130,max:-60,ticks:[-70,-90,-110,-120],unit:"dBm",cursor:1,onpick:t=>{S.sel=null;jumpTo(t)}});
 }
 function goMsg(m,tab){
-  if(S.tab!=="tl"){S.tab="tl";renderHead();renderView()}
-  if(!$("#r"+m.i)){S.mode="all";S.win="all";S.cats.clear();S.q="";viewTL($("#view"))}
+  if(S.tab!=="tl"){S.tab="tl";S.pin=m.i;renderHead();renderView()}
+  if(!$("#r"+m.i)){S.pin=m.i;drawList()}
   openMsg(m.i,tab);
   const r=$("#r"+m.i),L=$("#tlist");if(r)L.scrollTop=Math.max(0,r.offsetTop-L.clientHeight/3);
 }
@@ -530,7 +535,7 @@ function drawDrawer(){
     const ol=m.ctx.otherLast,o=m.ctx.other;
     if(ol)body+=`<div class="sec"><h4>${ol.s} party at the same time</h4><div>${esc(segName(segOf(ol)))}</div>${o?`<div style="margin-top:4px">${measTxt(o)} <small>at ${clk(o.t)}</small></div><button class="link" data-go="${o.i}">Open that ${o.s} measurement</button>`:""}<div style="margin-top:4px">Latest ${ol.s} message: <button class="link" data-go="${ol.i}">${esc(ol.n)} at ${clk(ol.t)}</button></div></div>`;
   }else if(S.dtab==="nb"){
-    body=nbSrc?(nbSrc!==m?`<div class="note">Latest neighbour list before this message, from <button class="link" data-go="${nbSrc.i}">${esc(nbSrc.n)} at ${clk(nbSrc.t)}</button>.</div>`:"")+`<div class="sec"><h4>Neighbour list</h4><div style="margin-bottom:6px">${nbSrc.m?.rlf?"Last serving cell before the failure":"Serving "+esc(segName(segOf(nbSrc)))}<br>${measTxt(nbSrc)}</div>${nbTable(nbSrc)}</div>`+servingSec(nbSrc):`<div class="note">No neighbour list has been reported on this side yet.</div>`;
+    body=nbSrc?(nbSrc!==m?`<div class="note">Latest neighbour list before this message, from <button class="link" data-go="${nbSrc.i}">${esc(nbSrc.n)} at ${clk(nbSrc.t)}</button>.${nbSrc.seg!==m.seg?" It was reported on the previous serving cell.":""}</div>`:"")+`<div class="sec"><h4>Neighbour list</h4><div style="margin-bottom:6px">${nbSrc.m?.rlf?"Last serving cell before the failure":"Serving "+esc(segName(segOf(nbSrc)))}<br>${measTxt(nbSrc)}</div>${nbTable(nbSrc)}</div>`+servingSec(nbSrc):`<div class="note">No neighbour list has been reported on this side yet.</div>`;
     if(m.cfg)body+=`<div class="sec"><h4>Configured in this message</h4><ul style="margin:0;padding-left:18px">${m.cfg.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`;
   }else if(S.dtab==="tx"){body=txSec(m)}
   else{body=`<div class="toolbar"><input type="search" id="rq" placeholder="Find in decoded message" value="${esc(S.rawq)}"><button class="btn" id="cp">Copy</button></div><pre class="raw" id="raw"></pre>`}
@@ -562,7 +567,7 @@ function viewRCA(v){
   <div class="card"><h3>When</h3>${kv([["Call start",esc(C.start)],...C.marks.map(x=>[x.s+" party "+C.status.toLowerCase(),x.clock]),["Location",`<a href="https://www.google.com/maps?q=${C.lat},${C.lon}" target="_blank" rel="noopener">${C.lat}, ${C.lon}</a>`]])}
   <h3 style="margin-top:12px">Solution</h3><ol>${li(C.solution)}</ol>
   <h3 style="margin-top:12px">Call log status</h3>${kv([["A party",C.intA.map(esc).join("<br>")],["B party",C.intB.map(esc).join("<br>")]])}
-  <h3 style="margin-top:12px">Key L3 events</h3><table><tr><th>Time</th><th>Party</th><th>Event</th></tr>${key.map(m=>`<tr class="click" data-i="${m.i}" style="${m.mark?"background:#fdecec":""}"><td style="white-space:nowrap">${clk(m.t)}<br><small>${rel(m.t)}</small></td><td>${m.s}</td><td><b>${esc(m.n)}</b><br>${esc([m.cause,...(m.sum||[])].filter(Boolean).join(" · "))}</td></tr>`).join("")}</table></div>
+  <h3 style="margin-top:12px">Key L3 events</h3><table><tr><th>Time</th><th class="nw">Party</th><th>Event</th></tr>${key.map(m=>`<tr class="click" data-i="${m.i}" style="${m.mark?"background:#fdecec":""}"><td style="white-space:nowrap">${clk(m.t)}<br><small>${rel(m.t)}</small></td><td>${m.s}</td><td><b>${esc(m.n)}</b><br>${esc([m.cause,...(m.sum||[])].filter(Boolean).join(" · "))}</td></tr>`).join("")}</table></div>
   <div class="card wide"><h3>Radio KPIs</h3><div class="kpis">${[["A start RSRP",f(k.start_rsrp_a,"dBm")],["B start RSRP",f(k.start_rsrp_b,"dBm")],["A min RSRP",f(k.min_rsrp_a,"dBm")],["B min RSRP",f(k.min_rsrp_b,"dBm")],["A min RSRQ",f(k.min_rsrq_a,"dB")],["B min RSRQ",f(k.min_rsrq_b,"dB")],["A start SINR",f(k.start_sinr_a,"dB")],["B start SINR",f(k.start_sinr_b,"dB")],["Average MOS",k.avg_mos??"n/a"],["Minimum MOS",k.min_mos??"n/a"]].map(([a,b])=>`<div class="kpi"><small>${a}</small><b>${b}</b></div>`).join("")}</div></div>
   ${["A","B"].map(s=>`<div class="card"><h3>${s} party serving cell sequence</h3><ol>${C.segs[s].filter(g=>C.msgs.some(m=>m.s===s&&m.seg===g.id)).map(g=>{const first=C.msgs.find(m=>m.s===s&&m.seg===g.id);return `<li><button class="link" data-i="${first.i}">${clk(first.t)}</button> ${esc(segName(g))}</li>`}).join("")}</ol></div>`).join("")}
   </div>`;
