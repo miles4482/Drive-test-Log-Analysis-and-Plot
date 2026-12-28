@@ -12,32 +12,35 @@
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;height:100%}
-body{font:13px/1.4 "Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+html,body{margin:0;min-height:100%}
+body{font:14px/1.4 "Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
 button,input,select{font:inherit}
 button{cursor:pointer}
 header.top{background:var(--navy);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 header.top h1{font-size:17px;margin:0;font-weight:600}
 header.top .sub{color:#b9c8d8;font-size:12px}
-.app{flex:1;display:flex;min-height:0}
-.app.narrow nav.calls{width:74px;padding:8px 6px}
-.app.narrow nav.calls h2{font-size:9px;letter-spacing:0;margin:6px 0;text-align:center}
-.app.narrow .call{padding:6px 2px;text-align:center}
-.app.narrow .call span{display:none!important}
-.app.narrow .call b{font-size:11.5px}
-.app.narrow .call .tag.Dropped,.app.narrow .call:has(.Dropped){border-left:3px solid var(--red)}
-.app.narrow .call:has(.Failed){border-left:3px solid var(--amber)}
-nav.calls{width:230px;flex:none;background:#fff;border-right:1px solid var(--line);overflow:auto;padding:10px}
-nav.calls h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:8px 4px 6px}
-.call{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;margin-bottom:6px;color:inherit}
+.app{display:flex;align-items:flex-start;min-height:calc(100vh - 40px)}
+.side{flex:none;display:flex;align-self:flex-start;background:#fff;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+nav.calls{width:var(--navw,160px);padding:6px;overflow:hidden}
+nav.calls h2{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:8px 3px 4px}
+.navctl{display:flex;justify-content:flex-end;margin-bottom:2px}
+.navbtn{border:1px solid #c5d0db;background:#fff;border-radius:5px;padding:1px 7px;font-weight:700;color:var(--navy);font-size:12px}
+.navbtn:hover{background:var(--navy);color:#fff}
+.grip{width:6px;flex:none;cursor:col-resize;background:transparent}
+.grip:hover,.grip.on{background:#9fb3c8}
+.app.navoff .side{display:none}
+.app:not(.navoff) #navopen{display:none}
+.tabs #navopen{align-self:center;border:1px solid #c5d0db;border-radius:5px;padding:2px 8px;margin-right:6px;color:var(--navy);font-weight:700;background:#fff;font-size:12px}
+.call{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 7px;margin-bottom:4px;color:inherit}
 .call:hover{border-color:#9fb3c8}
 .call.on{border-color:var(--navy);background:#eef3f8;box-shadow:inset 3px 0 0 var(--navy)}
-.call b{display:block;font-size:13px}
-.call span{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.call b{display:block;font-size:12.5px}
+.call span{display:block;color:var(--muted);font-size:11px;margin-top:1px}
 .tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:10px;vertical-align:1px}
 .tag.Dropped{background:var(--redbg);color:var(--red)}
 .tag.Failed{background:var(--amberbg);color:var(--amber)}
-main{flex:1;min-width:0;display:flex;flex-direction:column}
+main{flex:1;min-width:0}
+.app.dopen main{margin-right:var(--dw,460px)}
 .head{background:#fff;border-bottom:1px solid var(--line);padding:10px 16px 0}
 .head h2{margin:0;font-size:16px}
 .meta{color:var(--muted);font-size:12px;margin-top:2px}
@@ -46,8 +49,13 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .tabs{display:flex;gap:2px;margin-top:8px;flex-wrap:wrap}
 .tabs button{border:0;background:none;padding:8px 12px;color:var(--muted);border-bottom:2px solid transparent;font-weight:600}
 .tabs button.on{color:var(--navy);border-bottom-color:var(--navy)}
-.view{flex:1;min-height:0;overflow:auto;padding:12px 16px}
-.view.tl{display:flex;flex-direction:column;overflow:hidden;padding:8px 12px 0}
+.tabs .full{margin-left:auto;align-self:center;border:1px solid #c5d0db;border-radius:6px;padding:3px 10px;color:var(--navy);font-size:12px;background:#fff}
+.tabs .full:hover{background:#eef3f8}
+body.full header.top,body.full .head h2,body.full .meta,body.full .dropbar{display:none}
+body.full .head{padding-top:0}
+body.full .tabs{margin-top:0}
+.view{padding:10px 12px 24px}
+.view.tl{padding:8px 10px 24px}
 .btn{border:1px solid #c5d0db;background:#fff;border-radius:6px;padding:4px 9px;color:var(--ink);font-size:12px}
 .btn:hover{background:#eef3f8}
 .btn.on{background:var(--navy);border-color:var(--navy);color:#fff}
@@ -62,11 +70,16 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .chip{border:1px solid #c5d0db;background:#fff;border-radius:12px;padding:2px 9px;font-size:11.5px;color:var(--ink)}
 .chip.on{background:#e3ecf6;border-color:#7f9bb8;font-weight:600}
 .count{color:var(--muted);font-size:12px;margin-left:auto}
-.chartbox{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px 2px;margin-bottom:6px;flex:none}
-.chartbox .ct{display:flex;gap:12px;align-items:center;font-size:11.5px;color:var(--muted);flex-wrap:wrap}
-.chartbox svg{display:block;width:100%;height:110px;cursor:crosshair}
+.chartbox{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr);background:#fff;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0}
+.chartbox .cp{padding:6px 6px 2px;min-width:0}
+.chartbox .cp.A{border-right:1px solid var(--line)}
+.chartbox .cp.B{border-left:1px solid var(--line)}
+.chartbox .ct{display:flex;gap:10px;align-items:center;font-size:11.5px;color:var(--muted);flex-wrap:wrap;padding:0 4px}
+.chartbox .cm{background:#f8fafc;font-size:10.5px;color:var(--muted);padding:6px 5px;display:flex;flex-direction:column;justify-content:center;gap:4px;text-align:center}
+.chartbox svg{display:block;width:100%;height:140px;cursor:crosshair}
+.chartbox:not([hidden])+.state .st{border-radius:0}
 .legend i{display:inline-block;width:10px;height:3px;vertical-align:middle;margin-right:4px}
-.state{display:grid;grid-template-columns:1fr 110px 1fr;gap:0;flex:none}
+.state{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr);gap:0;flex:none}
 .state .st{background:#fff;border:1px solid var(--line);padding:5px 10px;font-size:12px;min-width:0}
 .state .st.A{border-top:3px solid var(--a);border-radius:8px 0 0 0}
 .state .st.B{border-top:3px solid var(--b);border-radius:0 8px 0 0}
@@ -74,17 +87,17 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .st .who{font-weight:700}
 .st.A .who{color:var(--a)}.st.B .who{color:var(--b)}
 .st .live{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
-.timeline{flex:1;min-height:0;overflow:auto;background:#fff;border:1px solid var(--line);border-top:0;position:relative}
-.row{display:grid;grid-template-columns:1fr 110px 1fr;border-bottom:1px solid #eef2f5}
+.timeline{background:#fff;border:1px solid var(--line);border-top:0;position:relative}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr);border-bottom:1px solid #eef2f5}
 .row .cell{padding:3px 8px;min-width:0;display:flex}
 .row .cell.A{justify-content:flex-end;border-right:1px solid var(--line)}
 .row .cell.B{justify-content:flex-start;border-left:1px solid var(--line)}
-.row .tm{font:11.5px/1.3 Consolas,Menlo,monospace;text-align:center;padding:6px 2px;color:var(--ink);background:#f8fafc}
+.row .tm{font:12px/1.3 Consolas,Menlo,monospace;text-align:center;padding:6px 2px;color:var(--ink);background:#f8fafc}
 .row .tm small{display:block;color:var(--muted);font-size:10.5px}
 .row.near .tm{background:#fff6f6}
 .row.sel{background:var(--sel)}
 .row.sel .tm{background:#d6e6ff}
-.msg{width:100%;max-width:720px;border:1px solid var(--line);border-left:4px solid #9aa9b8;border-radius:6px;padding:4px 8px;background:#fff;cursor:pointer}
+.msg{width:100%;border:1px solid var(--line);border-left:4px solid #9aa9b8;border-radius:6px;padding:4px 8px;background:#fff;cursor:pointer}
 .msg:hover{border-color:#9fb3c8;background:#fafcfe}
 .msg.gsm{background:var(--gsm)}
 .msg.c-sip{border-left-color:#6f42c1}
@@ -100,18 +113,21 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .dir.U{background:#e6efff;color:#1d4ed8}.dir.D{background:#e7f6ef;color:#047857}
 .layer{font-size:10.5px;color:var(--muted);font-weight:500;margin-left:4px}
 .acts{display:flex;gap:4px;flex:none;margin-left:auto}
-.acts button{border:1px solid #c5d0db;background:#fff;border-radius:4px;font-size:10.5px;padding:1px 6px;color:var(--navy);white-space:nowrap}
+.acts button{border:1px solid #c5d0db;background:#fff;border-radius:4px;font-size:11.5px;padding:1px 6px;color:var(--navy);white-space:nowrap}
 .acts button:hover{background:var(--navy);color:#fff}
-.msg .l2{font-size:12px;color:#33414f;margin-top:2px;overflow-wrap:anywhere}
-.msg .iss{font-size:11.5px;color:var(--red);margin-top:2px;overflow-wrap:anywhere}
+.msg .l2{font-size:13px;color:#33414f;margin-top:2px;overflow-wrap:anywhere}
+.msg .iss{font-size:12.5px;color:var(--red);margin-top:2px;overflow-wrap:anywhere}
 .lvl{font-weight:700;padding:0 4px;border-radius:3px;white-space:nowrap}
 .ev{display:inline-block;font-size:10.5px;font-weight:700;background:#e8eef7;color:#24476e;border-radius:3px;padding:0 4px;margin-right:4px}
-.marker{display:grid;grid-template-columns:1fr 110px 1fr;background:var(--red);color:#fff;font-weight:600;font-size:12px}
+.segc{font-size:11.5px;color:var(--muted);margin-bottom:2px;overflow-wrap:anywhere}
+.marker{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr);background:var(--red);color:#fff;font-weight:600;font-size:12px}
 .marker div{padding:4px 10px}
 .marker .tm{text-align:center;font-family:Consolas,Menlo,monospace;padding:4px 2px}
 .gap{text-align:center;font-size:11px;color:var(--muted);background:#f8fafc;padding:2px;border-bottom:1px dashed var(--line)}
 .empty{padding:30px;text-align:center;color:var(--muted)}
-aside.drawer{width:460px;max-width:42vw;flex:none;background:#fff;border-left:1px solid var(--line);display:none;flex-direction:column;min-height:0;box-shadow:-6px 0 18px rgba(15,41,66,.08)}
+aside.drawer{position:fixed;right:0;top:0;bottom:0;width:var(--dw,460px);max-width:92vw;z-index:20;background:#fff;border-left:1px solid var(--line);display:none;flex-direction:column;min-height:0;box-shadow:-6px 0 18px rgba(15,41,66,.08)}
+.dgrip{position:absolute;left:-3px;top:0;bottom:0;width:6px;cursor:col-resize;z-index:2}
+.dgrip:hover{background:#9fb3c8}
 aside.drawer.open{display:flex}
 .dh{padding:10px 14px;border-bottom:1px solid var(--line);background:#f8fafc}
 .dh .t{display:flex;gap:8px;align-items:flex-start}
@@ -124,9 +140,9 @@ aside.drawer.open{display:flex}
 .dbody{flex:1;overflow:auto;padding:12px 14px}
 .sec{margin-bottom:14px}
 .sec h4{margin:0 0 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-table{border-collapse:collapse;width:100%;font-size:12px}
+table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border-bottom:1px solid #e8edf2;padding:4px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-th{background:#f3f6f9;color:#3b4a59;font-weight:600;position:sticky;top:0}
+th{background:#f3f6f9;color:#3b4a59;font-weight:600}
 td.k{color:var(--muted);width:38%}
 .note{background:#f5f8fb;border:1px solid var(--line);border-radius:6px;padding:7px 9px;font-size:12px;color:#3b4a59;margin:6px 0}
 .warn{background:var(--redbg);border:1px solid #f0b4b4;color:#8e1b1b;border-radius:6px;padding:6px 9px;font-size:12px;margin:4px 0}
@@ -149,13 +165,10 @@ pre.raw mark{background:#f4d03f;color:#000}
 tr.click{cursor:pointer}tr.click:hover td{background:#f2f7fd}
 .bigchart{width:100%;height:220px;display:block}
 #loading{padding:40px;font-size:15px}
-@media (max-width:1100px){nav.calls{width:190px}.cards{grid-template-columns:minmax(0,1fr)}aside.drawer{position:fixed;right:0;top:0;bottom:0;max-width:92vw;z-index:20}}
+@media (max-width:1100px){.cards{grid-template-columns:minmax(0,1fr)}.app.dopen main{margin-right:0}}
 .lightbox{position:fixed;inset:0;background:rgba(10,20,30,.8);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out}
 .lightbox img{max-width:100%;max-height:100%;background:#fff}
 .card img{cursor:zoom-in}
-.app.narrow .hint,.app.narrow .chartbox .ct .tip{display:none}
-.app.narrow .chartbox svg{height:84px}
-@media (max-height:850px){.chartbox svg{height:84px}.head{padding-top:6px}.tabs{margin-top:4px}.tabs button{padding:6px 10px}}
 th.nw,td.nw{white-space:nowrap;overflow-wrap:normal}
 .hint{color:var(--muted);font-size:11.5px}
 .st .live{min-height:17px}
@@ -168,7 +181,10 @@ th.nw,td.nw{white-space:nowrap;overflow-wrap:normal}
 </header>
 <div id="loading">Loading Layer 3 data</div>
 <div class="app" id="app" hidden>
-  <nav class="calls" id="calls"></nav>
+  <div class="side">
+    <nav class="calls"><div class="navctl"><button class="navbtn" id="navclose" title="Hide call list" aria-label="Hide call list">&lt;&lt;</button></div><div id="calls"></div></nav>
+    <div class="grip" id="navgrip" title="Drag to resize the call list"></div>
+  </div>
   <main>
     <div class="head" id="head"></div>
     <div class="view" id="view"></div>
@@ -274,7 +290,7 @@ const nbQ=n=>n.q==null?"":`${n.q.toFixed(1)} dB`;
 
 function openCall(c){
   S.sel=null;closeDrawer();C=c;
-  S.cats.clear();S.q="";S.issSide="";S.pos=null;S.pin=null;
+  S.cats.clear();S.q="";S.issSide="";S.cursor=null;S.pin=null;
   const focusSide=/RCA focus: B/.test(c.side)?"B":"A";
   S.nbSide=S.txSide=focusSide;
   try{history.replaceState(null,"","#"+c.id)}catch(e){}
@@ -283,19 +299,20 @@ function openCall(c){
     `<button class="call ${x===c?"on":""}" data-id="${x.id}" title="Call ${x.id} ${x.status}: ${esc(x.cat)}"><b>Call ${x.id} <span class="tag ${x.status}" style="display:inline-block;margin:0">${x.status}</span></b><span>${esc(x.start.slice(0,19))}</span><span>${esc(x.cat)}</span></button>`).join("")).join("");
   nav.querySelectorAll(".call").forEach(b=>b.onclick=()=>openCall(DATA.calls.find(x=>x.id==b.dataset.id)));
   renderHead();renderView();
-  if(S.tab==="tl")jumpTo(C.drop-5000,true);
 }
 function renderHead(){
   const tabs=[["tl","L3 timeline"],["rca","Root cause"],["iss","Issues"],["nb","Neighbours"],["tx","UE Tx power"]];
   $("#head").innerHTML=`<h2>Call ${C.id} <span class="tag ${C.status}">${C.status}</span> ${esc(C.cat)}</h2>
   <div class="meta">${esc(C.start)} · A session ${C.sidA} (${esc(C.modeA)}) · B session ${C.sidB} (${esc(C.modeB)}) · ${C.msgs.length} L3 messages</div>
   <div class="dropbar"><b>${esc(C.label)}</b><span>${esc((C.side.split("\n").find(l=>l.startsWith("RCA focus"))||""))}</span><button class="btn" id="jump">Jump to ${C.status==="Dropped"?"drop":"failure"}</button></div>
-  <div class="tabs">${tabs.map(([k,v])=>`<button data-t="${k}" class="${S.tab===k?"on":""}">${v}</button>`).join("")}</div>`;
-  $("#head").querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{if(S.tab==="tl"&&$("#tlist"))S.pos=topTime();S.tab=b.dataset.t;renderHead();renderView();if(S.tab==="tl")jumpTo(S.pos??C.drop-5000,true)});
+  <div class="tabs"><button id="navopen" title="Show call list" aria-label="Show call list">&gt;&gt;</button>${tabs.map(([k,v])=>`<button data-t="${k}" class="${S.tab===k?"on":""}">${v}</button>`).join("")}<button class="full" id="full">${document.body.classList.contains("full")?"Exit full screen":"Full screen"}</button></div>`;
+  $("#head").querySelectorAll(".tabs [data-t]").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;renderHead();renderView()});
+  $("#navopen").onclick=()=>setNav(true);
+  $("#full").onclick=()=>setFull(!document.body.classList.contains("full"));
   $("#jump").onclick=()=>{S.tab="tl";S.sel=null;closeDrawer();S.cats.clear();S.q="";renderHead();renderView();jumpTo(C.drop)};
 }
 function renderView(){
-  const v=$("#view");v.className="view"+(S.tab==="tl"?" tl":"");v.scrollTop=0;
+  const v=$("#view");v.className="view"+(S.tab==="tl"?" tl":"");window.scrollTo(0,0);
   ({tl:viewTL,rca:viewRCA,iss:viewIss,nb:viewNB,tx:viewTX})[S.tab](v);
 }
 
@@ -321,19 +338,18 @@ function viewTL(v){
     <span class="count" id="cnt"></span></div>
   <div class="toolbar" id="cats">${CATS.filter(([k])=>C.msgs.some(m=>m.c===k)).map(([k,t])=>`<button class="chip ${S.cats.has(k)?"on":""}" data-k="${k}">${t}</button>`).join("")}<button class="chip" data-k="">Clear filters</button><span class="hint" style="margin-left:auto">Click a message or its buttons to open details</span></div>
   <div class="chartbox" id="cb" ${S.chart?"":"hidden"}></div>
-  <div class="state"><div class="st A"><span class="who">A party (calling)</span><div class="live" id="liveA"></div></div><div class="mid">Shared time</div><div class="st B"><span class="who">B party (called)</span><div class="live" id="liveB"></div></div></div>
+  <div class="state"><div class="st A"><span class="who">A party (calling)</span></div><div class="mid">Shared time</div><div class="st B"><span class="who">B party (called)</span></div></div>
   <div class="timeline" id="tlist"></div>`;
-  const redo=()=>{const t=topTime();S.pin=null;viewTL(v);jumpTo(t,true)};
+  const redo=()=>{S.pin=null;viewTL(v)};
   v.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>{S.mode=b.dataset.k;redo()});
-  v.querySelectorAll("#win button").forEach(b=>b.onclick=()=>{S.win=b.dataset.k;viewTL(v);if(S.win==="all")jumpTo(C.drop-5000,true)});
+  v.querySelectorAll("#win button").forEach(b=>b.onclick=()=>{S.win=b.dataset.k;redo()});
   v.querySelectorAll("#cats button").forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(!k){S.cats.clear();S.q=""}else S.cats.has(k)?S.cats.delete(k):S.cats.add(k);redo()});
   $("#ch").onclick=()=>{S.chart=!S.chart;redo()};
   let tm;$("#q").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value;drawList()},200)};
   if(S.chart)drawChart($("#cb"));
   drawList();
-  $("#tlist").onscroll=()=>updateLive();
 }
-function msgHtml(m){
+function msgHtml(m,seg){
   const g=segOf(m);
   const bits=[];
   if(m.ev)bits.push(`<span class="ev">${esc(m.ev.ev)}</span>`);
@@ -347,7 +363,7 @@ function msgHtml(m){
   const nn=(m.nb||[]).length;
   const nbBtn=nn?`<button data-a="nb" title="Neighbour list in this report">NBR ${nn}</button>`:important&&m.ctx.nb?`<button data-a="nb" title="Latest neighbour list before this message">NBR</button>`:"";
   const txBtn=m.tx||m.pw||(important&&(m.ctx.tx||m.gp))?`<button data-a="tx" title="UE Tx power">Tx</button>`:"";
-  return `<div class="msg c-${m.c} ${g.rat==="GSM"?"gsm":""} ${m.mark?"mark":""}" data-i="${m.i}">
+  return `<div class="msg c-${m.c} ${g.rat==="GSM"?"gsm":""} ${m.mark?"mark":""}" data-i="${m.i}">${seg?`<div class="segc">Serving: ${esc(segName(g))}</div>`:""}
    <div class="l1"><span class="dir ${m.d}" title="${m.d==="U"?"Uplink, UE to network":"Downlink, network to UE"}">${m.d==="U"?"↑ UL":"↓ DL"}</span>
    <span class="nm">${esc(m.n)}<span class="layer">${esc(m.l)}</span></span>
    <span class="acts">${nbBtn}${txBtn}<button data-a="sum" title="Message details">Details</button></span></div>
@@ -359,40 +375,29 @@ function drawList(){
   const list=filtered(),L=$("#tlist");
   $("#cnt").textContent=`${list.length} of ${C.msgs.length} messages`;
   if(!list.length){L.innerHTML=`<div class="empty">No messages match these filters.</div>`;updateLive();return}
-  let h="",prev=null,mi=0;
+  let h="",prev=null,mi=0;const lastSeg={A:null,B:null};
   const marks=C.marks;
   for(const m of list){
     if(prev!=null&&m.t-prev>=3000)h+=`<div class="gap">${((m.t-prev)/1000).toFixed(1)} s later</div>`;
     while(mi<marks.length&&marks[mi].t<=m.t)h+=marker(marks[mi++]);
     prev=m.t;
-    h+=`<div class="row ${m.near?"near":""} ${S.sel===m.i?"sel":""}" id="r${m.i}" data-t="${m.t}"><div class="cell A">${m.s==="A"?msgHtml(m):""}</div><div class="tm">${clk(m.t)}<small>${rel(m.t)}</small></div><div class="cell B">${m.s==="B"?msgHtml(m):""}</div></div>`;
+    const box=msgHtml(m,lastSeg[m.s]!==m.seg);lastSeg[m.s]=m.seg;
+    h+=`<div class="row ${m.near?"near":""} ${S.sel===m.i?"sel":""}" id="r${m.i}" data-t="${m.t}"><div class="cell A">${m.s==="A"?box:""}</div><div class="tm">${clk(m.t)}<small>${rel(m.t)}</small></div><div class="cell B">${m.s==="B"?box:""}</div></div>`;
   }
   while(mi<marks.length)h+=marker(marks[mi++]);
   L.innerHTML=h;
   L.onclick=e=>{const box=e.target.closest(".msg");if(!box)return;const a=e.target.closest("button");openMsg(+box.dataset.i,a?a.dataset.a:"sum")};
   updateLive();
 }
-function topTime(){
-  const L=$("#tlist");
-  for(const r of L.children){if(r.dataset.t&&r.offsetTop+r.offsetHeight>L.scrollTop)return +r.dataset.t}
-  return C.t0;
-}
 function updateLive(){
-  const L=$("#tlist");if(!L)return;
-  const t=S.sel!=null?C.msgs[S.sel].t:topTime();
-  for(const s of "AB"){
-    let last=null;
-    for(const m of C.msgs){if(m.t>t)break;if(m.s===s)last=m}
-    const el=$("#live"+s),meas=last&&last.ctx.meas;
-    el.innerHTML=last?`${esc(segName(segOf(last)))}${meas?" · "+measTxt(meas):""}`:"No message yet";
-  }
-  const cur=$("#cursor");if(cur){const x=chartX(t);cur.setAttribute("x1",x);cur.setAttribute("x2",x)}
+  const t=S.sel!=null?C.msgs[S.sel].t:S.cursor;
+  document.querySelectorAll(".cursor").forEach(c=>{c.style.display=t==null?"none":"";if(t!=null){const x=chartX(t);c.setAttribute("x1",x);c.setAttribute("x2",x)}});
 }
-function jumpTo(t,top){
+function scrollRow(r){if(r)window.scrollTo(0,Math.max(0,r.getBoundingClientRect().top+window.scrollY-window.innerHeight/3))}
+function jumpTo(t){
   const L=$("#tlist");if(!L)return;
-  let target=null;
-  for(const r of L.children){if(r.dataset.t&&+r.dataset.t>=t){target=r;break}}
-  if(target)L.scrollTop=Math.max(0,target.offsetTop-(top?0:L.clientHeight/3));
+  S.cursor=t;
+  for(const r of L.children){if(r.dataset.t&&+r.dataset.t>=t){scrollRow(r);break}}
   updateLive();
 }
 
@@ -400,22 +405,22 @@ function jumpTo(t,top){
 let chartX=()=>0;
 function series(side,fn){return C.msgs.filter(m=>m.s===side).map(m=>{const v=fn(m);return v==null?null:[m.t,v,m]}).filter(Boolean)}
 function lineChart(el,lines,opt){
-  const W=Math.max(300,el.clientWidth||1000),H=opt.h||110,P={l:42,r:22,t:8,b:18};
+  const W=Math.max(200,el.clientWidth||1000),H=opt.h||140,P={l:42,r:22,t:8,b:18};
   const x=t=>P.l+(t-C.t0)/(C.t1-C.t0||1)*(W-P.l-P.r);
   const y=v=>P.t+(opt.max-Math.max(opt.min,Math.min(opt.max,v)))/(opt.max-opt.min)*(H-P.t-P.b);
   let g="";
   for(const v of opt.ticks)g+=`<line x1="${P.l}" x2="${W-P.r}" y1="${y(v)}" y2="${y(v)}" stroke="#e8edf2"/><text x="${P.l-5}" y="${y(v)+3}" font-size="10" text-anchor="end" fill="#5d6b7a">${v}</text>`;
-  const span=(C.t1-C.t0)/1000,step=span>60?10:span>20?5:2;
+  const span=(C.t1-C.t0)/1000,want=span/Math.max(2,Math.floor(W/70)),step=[1,2,5,10,15,20,30,60].find(v=>v>=want)||60;
   for(let s=Math.ceil((C.t0-C.drop)/1000/step)*step;C.drop+s*1000<=C.t1;s+=step)g+=`<text x="${x(C.drop+s*1000)}" y="${H-4}" font-size="10" text-anchor="middle" fill="#5d6b7a">${s>0?"+":""}${s}s</text>`;
-  for(const k of C.marks)g+=`<line x1="${x(k.t)}" x2="${x(k.t)}" y1="${P.t}" y2="${H-P.b}" stroke="#c62828" stroke-dasharray="4 3" stroke-width="1.5"/>`;
+  for(const k of C.marks.filter(k=>!opt.side||k.s===opt.side))g+=`<line x1="${x(k.t)}" x2="${x(k.t)}" y1="${P.t}" y2="${H-P.b}" stroke="#c62828" stroke-dasharray="4 3" stroke-width="1.5"/>`;
   for(const ln of lines){
     let d="",prev=null;
     for(const [t,v,m] of ln.pts){const brk=!prev||t-prev[0]>4000||prev[2].seg!==m.seg;d+=(brk?"M":"L")+x(t).toFixed(1)+" "+y(v).toFixed(1);prev=[t,v,m]}
     g+=`<path d="${d}" fill="none" stroke="${ln.col}" stroke-width="1.8" ${ln.dash?'stroke-dasharray="5 3"':""} vector-effect="non-scaling-stroke"/>`;
     for(const [t,v,m] of ln.pts)g+=`<circle cx="${x(t).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${m.m&&m.m.rat==="GSM"?2.6:1.8}" fill="${m.m&&m.m.rat==="GSM"?"#e0a800":ln.col}" data-i="${m.i}"><title>${m.s} ${clk(t)} ${v} ${opt.unit}</title></circle>`;
   }
-  for(const m of C.msgs.filter(m=>m.ho))g+=`<path d="M${x(m.t)-4} ${P.t} l4 6 l4 -6z" fill="${m.s==="A"?"#1f6feb":"#0f8a6a"}" data-i="${m.i}"><title>${m.s} ${esc(m.n)} ${clk(m.t)}</title></path>`;
-  if(opt.cursor)g+=`<line id="cursor" x1="0" x2="0" y1="${P.t}" y2="${H-P.b}" stroke="#0f2942" stroke-width="1"/>`;
+  for(const m of C.msgs.filter(m=>m.ho&&(!opt.side||m.s===opt.side)))g+=`<path d="M${x(m.t)-4} ${P.t} l4 6 l4 -6z" fill="${m.s==="A"?"#1f6feb":"#0f8a6a"}" data-i="${m.i}"><title>${m.s} ${esc(m.n)} ${clk(m.t)}</title></path>`;
+  if(opt.cursor)g+=`<line class="cursor" x1="0" x2="0" y1="${P.t}" y2="${H-P.b}" stroke="#0f2942" stroke-width="1"/>`;
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="${opt.cls||""}">${g}</svg>`;
   const svg=el.querySelector("svg");
   svg.onclick=e=>{
@@ -427,38 +432,67 @@ function lineChart(el,lines,opt){
   return x;
 }
 function drawChart(box){
-  box.innerHTML=`<div class="ct"><b style="color:#1b2733">Serving level (dBm)</b><span class="legend"><i style="background:#1f6feb"></i>A party</span><span class="legend"><i style="background:#0f8a6a"></i>B party</span><span class="legend"><i style="background:#e0a800"></i>GSM RxLev</span><span>▼ handover</span><span style="color:#c62828">dashed red: ${C.status.toLowerCase()}</span><span class="tip">Click the chart to move the timeline</span></div><div></div>`;
-  chartX=lineChart(box.lastChild,[{col:"#1f6feb",pts:series("A",m=>live(m)?m.m.lvl:null)},{col:"#0f8a6a",pts:series("B",m=>live(m)?m.m.lvl:null)}],
-    {h:($("#app").classList.contains("narrow")||window.innerHeight<=850)?84:110,min:-130,max:-60,ticks:[-70,-90,-110,-120],unit:"dBm",cursor:1,onpick:t=>{S.sel=null;jumpTo(t)}});
+  const pane=s=>`<div class="cp ${s}"><div class="ct"><b style="color:var(--${s.toLowerCase()})">${s} party serving level (dBm)</b><span class="legend"><i style="background:var(--${s.toLowerCase()})"></i>LTE RSRP</span><span class="legend"><i style="background:#e0a800"></i>GSM RxLev</span></div><div></div></div>`;
+  box.innerHTML=pane("A")+`<div class="cm"><b>Radio chart</b><span>▼ handover</span><span style="color:#c62828">dashed red: ${C.status.toLowerCase()}</span><span>Click a chart to jump to that time</span></div>`+pane("B");
+  for(const s of "AB")chartX=lineChart(box.querySelector(`.cp.${s}>div:last-child`),[{col:s==="A"?"#1f6feb":"#0f8a6a",pts:series(s,m=>live(m)?m.m.lvl:null)}],
+    {h:140,side:s,min:-130,max:-60,ticks:[-70,-90,-110,-120],unit:"dBm",cursor:1,onpick:t=>{S.sel=null;closeDrawer();jumpTo(t)}});
 }
 function goMsg(m,tab){
   if(S.tab!=="tl"){S.tab="tl";S.pin=m.i;renderHead();renderView()}
   if(!$("#r"+m.i)){S.pin=m.i;drawList()}
   openMsg(m.i,tab);
-  const r=$("#r"+m.i),L=$("#tlist");if(r)L.scrollTop=Math.max(0,r.offsetTop-L.clientHeight/3);
+  scrollRow($("#r"+m.i));
 }
 
 /* ---------- drawer ---------- */
+function keepPlace(fn){
+  const r=$(".row.sel")||[...document.querySelectorAll(".row")].find(x=>x.getBoundingClientRect().bottom>0);
+  const before=r?r.getBoundingClientRect().top:0;
+  fn();
+  if(r&&window.scrollY>0)window.scrollBy(0,r.getBoundingClientRect().top-before);
+}
 function layout(open){
-  const was=$("#app").classList.contains("narrow");
-  const narrow=open&&window.innerWidth>1100;
-  $("#app").classList.toggle("narrow",narrow);
-  if(was!==narrow||open!==layout.open){layout.open=open;redrawChart()}
+  const app=$("#app");
+  if(open&&!layout.open){S.navBeforeDrawer=!app.classList.contains("navoff");app.classList.add("navoff")}
+  if(!open&&layout.open&&S.navBeforeDrawer&&!document.body.classList.contains("full"))app.classList.remove("navoff");
+  app.classList.toggle("dopen",open);
+  if(open!==layout.open){layout.open=open;redrawChart()}
 }
 function redrawChart(){
   if(!C)return;
   if(S.tab==="tl"&&S.chart&&$("#cb")){drawChart($("#cb"));updateLive()}
   if(S.tab==="tx"&&$("#txc"))drawTx();
 }
-let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(C){layout(S.sel!=null);redrawChart()}},150)});
-function closeDrawer(){const sr=$(".row.sel"),L=$("#tlist"),off=sr&&L?sr.offsetTop-L.scrollTop:0;$("#drawer").classList.remove("open");$("#drawer").innerHTML="";document.querySelectorAll(".row.sel").forEach(r=>r.classList.remove("sel"));layout(false);if(sr&&L)L.scrollTop=sr.offsetTop-off}
+function setNav(on){if(layout.open)S.navBeforeDrawer=on;keepPlace(()=>{$("#app").classList.toggle("navoff",!on);redrawChart()})}
+$("#navclose").onclick=()=>setNav(false);
+function drag(el,move){
+  el.onpointerdown=e=>{
+    e.preventDefault();el.setPointerCapture(e.pointerId);el.classList.add("on");
+    el.onpointermove=ev=>move(ev.clientX);
+    el.onpointerup=el.onpointercancel=()=>{el.onpointermove=null;el.classList.remove("on");redrawChart()};
+  };
+}
+drag($("#navgrip"),x=>document.documentElement.style.setProperty("--navw",Math.max(110,Math.min(360,x))+"px"));
+function setFull(on){
+  document.body.classList.toggle("full",on);
+  if(on){S.navWas=!$("#app").classList.contains("navoff");$("#app").classList.add("navoff");
+    const d=document.documentElement;if(d.requestFullscreen&&!document.fullscreenElement)d.requestFullscreen().catch(()=>{})}
+  else{$("#app").classList.toggle("navoff",!S.navWas);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
+  $("#full").textContent=on?"Exit full screen":"Full screen";
+  redrawChart();
+}
+document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement&&document.body.classList.contains("full"))setFull(false)});
+let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(redrawChart,150)});
+function closeDrawer(){
+  const sr=$(".row.sel");
+  keepPlace(()=>{$("#drawer").classList.remove("open");$("#drawer").innerHTML="";layout(false)});
+  if(sr)sr.classList.remove("sel");
+}
 function openMsg(i,tab){
   S.sel=i;S.dtab=tab||S.dtab;S.rawq="";
   document.querySelectorAll(".row.sel").forEach(r=>r.classList.remove("sel"));
-  const r=$("#r"+i),L=$("#tlist");if(r)r.classList.add("sel");
-  const off=r?r.offsetTop-L.scrollTop:0;
-  drawDrawer();layout(true);
-  if(r)L.scrollTop=r.offsetTop-off;
+  const r=$("#r"+i);if(r)r.classList.add("sel");
+  keepPlace(()=>{drawDrawer();layout(true)});
   updateLive();
 }
 function step(d){
@@ -539,11 +573,12 @@ function drawDrawer(){
     if(m.cfg)body+=`<div class="sec"><h4>Configured in this message</h4><ul style="margin:0;padding-left:18px">${m.cfg.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`;
   }else if(S.dtab==="tx"){body=txSec(m)}
   else{body=`<div class="toolbar"><input type="search" id="rq" placeholder="Find in decoded message" value="${esc(S.rawq)}"><button class="btn" id="cp">Copy</button></div><pre class="raw" id="raw"></pre>`}
-  D.innerHTML=`<div class="dh"><div class="t"><h3>${esc(m.n)}</h3><button class="btn" id="dx" aria-label="Close">Close</button></div>
+  D.innerHTML=`<div class="dgrip" id="dgrip" title="Drag to resize"></div><div class="dh"><div class="t"><h3>${esc(m.n)}</h3><button class="btn" id="dx" aria-label="Close">Close</button></div>
   <div class="m"><b style="color:${m.s==="A"?"var(--a)":"var(--b)"}">${m.s} party</b> · ${clk(m.t)} (${rel(m.t)} from ${C.status==="Dropped"?"drop":"failure"}) · ${m.d==="U"?"Uplink":"Downlink"} · ${esc(m.l)}</div>
   <div class="nav"><button class="btn" id="dp">Previous</button><button class="btn" id="dn">Next</button></div></div>
   <div class="dtabs">${tabs.map(([k,v])=>`<button data-k="${k}" class="${S.dtab===k?"on":""}">${v}</button>`).join("")}</div><div class="dbody">${body}</div>`;
   D.classList.add("open");
+  drag($("#dgrip"),x=>document.documentElement.style.setProperty("--dw",Math.max(320,Math.min(window.innerWidth*0.7,window.innerWidth-x))+"px"));
   $("#dx").onclick=()=>{S.sel=null;closeDrawer();updateLive()};
   $("#dp").onclick=()=>step(-1);$("#dn").onclick=()=>step(1);
   D.querySelectorAll(".dtabs button").forEach(b=>b.onclick=()=>{S.dtab=b.dataset.k;drawDrawer()});
@@ -627,7 +662,7 @@ function viewTX(v){
 }
 function txTable(s){
   const rows=C.msgs.filter(m=>m.s===s&&m.tx);
-  return `<div class="card"><h3>${s} party estimates over time</h3><div style="max-height:560px;overflow:auto"><table><tr><th>Time</th><th>RSRP</th><th>Path loss</th><th>PUSCH 1 PRB</th><th>PUCCH</th></tr>${rows.map(m=>`<tr class="click" data-i="${m.i}" style="${m.near?"background:#fff8f8":""}"><td style="white-space:nowrap">${clk(m.t)}</td><td>${m.m.lvl} dBm</td><td>${m.tx.pl} dB</td><td>${m.tx.pusch!=null?m.tx.pusch+" dBm":""}</td><td>${m.tx.pucch!=null?m.tx.pucch+" dBm":""}</td></tr>`).join("")}</table></div></div>`;
+  return `<div class="card"><h3>${s} party estimates over time</h3><div><table><tr><th>Time</th><th>RSRP</th><th>Path loss</th><th>PUSCH 1 PRB</th><th>PUCCH</th></tr>${rows.map(m=>`<tr class="click" data-i="${m.i}" style="${m.near?"background:#fff8f8":""}"><td style="white-space:nowrap">${clk(m.t)}</td><td>${m.m.lvl} dBm</td><td>${m.tx.pl} dB</td><td>${m.tx.pusch!=null?m.tx.pusch+" dBm":""}</td><td>${m.tx.pucch!=null?m.tx.pucch+" dBm":""}</td></tr>`).join("")}</table></div></div>`;
 }
 function drawTx(){
   lineChart($("#txc"),[{col:"#1f6feb",pts:series("A",m=>m.tx?.pusch)},{col:"#7aa7f5",dash:1,pts:series("A",m=>m.tx?.pucch)},{col:"#0f8a6a",pts:series("B",m=>m.tx?.pusch)},{col:"#6cc4a8",dash:1,pts:series("B",m=>m.tx?.pucch)}],{h:220,cls:"bigchart",min:-30,max:25,ticks:[-20,0,10,23],unit:"dBm",dtab:"tx"});
@@ -635,7 +670,8 @@ function drawTx(){
 document.addEventListener("keydown",e=>{
   if(e.target.tagName==="INPUT")return;
   if(e.key==="Escape"&&$(".lightbox")){$(".lightbox").remove();return}
-  if(e.key==="Escape"&&S.sel!=null){S.sel=null;closeDrawer();updateLive()}
+  if(e.key==="Escape"&&S.sel!=null){S.sel=null;closeDrawer();updateLive();return}
+  if(e.key==="Escape"&&document.body.classList.contains("full"))setFull(false);
   if(S.sel!=null&&(e.key==="ArrowDown"||e.key==="j")){e.preventDefault();step(1)}
   if(S.sel!=null&&(e.key==="ArrowUp"||e.key==="k")){e.preventDefault();step(-1)}
 });

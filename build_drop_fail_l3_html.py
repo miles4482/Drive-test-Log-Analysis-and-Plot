@@ -28,7 +28,7 @@ L3_DIRS = {
 }
 DUMP = ROOT / "System DUMP.xlsb"
 TEMPLATE = ROOT / "drop_fail_l3_html_template.html"
-VERSION = "2.55"
+VERSION = "2.56"
 OUT = ROOT / "output" / f"Bogura_Drop_Fail_L3_Interactive_v{VERSION}.html"
 
 NEIGHBOUR_RADIUS_KM = 25.0
