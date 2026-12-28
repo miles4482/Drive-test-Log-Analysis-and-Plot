@@ -28,7 +28,7 @@ L3_DIRS = {
 }
 DUMP = ROOT / "System DUMP.xlsb"
 TEMPLATE = ROOT / "drop_fail_l3_html_template.html"
-VERSION = "2.60"
+VERSION = "2.61"
 OUT = ROOT / "output" / f"Bogura_Drop_Fail_L3_Interactive_v{VERSION}.html"
 APP = ROOT / "l3-explorer" / "index.html"
 
@@ -649,6 +649,156 @@ def pretty_power(key: str, val: str, unit: str) -> str:
     return f"{v} {unit}".strip()
 
 
+# ---------------------------------------------------------------- codecs
+
+AMR_RATES = {
+    "AMR": ["4.75", "5.15", "5.9", "6.7", "7.4", "7.95", "10.2", "12.2"],
+    "AMR-WB": ["6.6", "8.85", "12.65", "14.25", "15.85", "18.25", "19.85", "23.05", "23.85"],
+}
+CODEC_KIND = {"AMR": "Narrowband", "AMR-WB": "Wideband (HD voice)", "EVS": "Enhanced Voice Services",
+              "G729": "Narrowband", "G722": "Wideband", "PCMU": "Narrowband", "PCMA": "Narrowband"}
+STATIC_PT = {"0": ("PCMU", 8000), "8": ("PCMA", 8000), "9": ("G722", 8000), "18": ("G729", 8000)}
+
+
+def rate_text(r: str) -> str:
+    return f"{float(r):g}"
+
+
+def sdp_codec(lines: list[str]) -> dict | None:
+    """Audio codec negotiation carried in one SDP body."""
+    body = [ln.strip() for ln in lines]
+    start = next((i for i, ln in enumerate(body) if ln.startswith("m=audio ")), None)
+    if start is None:
+        return None
+    media = []
+    for ln in body[start + 1:]:
+        if ln.startswith("m="):
+            break
+        media.append(ln)
+    pts = body[start].split()[3:]
+    rtp, fmtp = {}, {}
+    for ln in media:
+        mm = re.match(r"a=rtpmap:(\d+) ([^/\s]+)/(\d+)", ln)
+        if mm:
+            rtp[mm.group(1)] = (mm.group(2), int(mm.group(3)))
+        mm = re.match(r"a=fmtp:(\d+) (.*)", ln)
+        if mm:
+            fmtp[mm.group(1)] = mm.group(2)
+    codecs, dtmf = [], []
+    for pt in pts:
+        name, hz = rtp.get(pt) or STATIC_PT.get(pt, (None, 0))
+        if not name:
+            continue
+        if name.lower() == "telephone-event":
+            dtmf.append(f"{hz // 1000} kHz")
+            continue
+        params = dict(p.strip().split("=", 1) for p in fmtp.get(pt, "").split(";") if "=" in p)
+        item = {"n": name, "pt": int(pt), "khz": hz // 1000, "kind": CODEC_KIND.get(name, ""), "p": []}
+        rates = AMR_RATES.get(name)
+        if rates:
+            chosen = [rates[int(x)] for x in params.get("mode-set", "").split(",") if x.strip().isdigit() and int(x) < len(rates)]
+            item["rate"] = ", ".join(chosen) + " kbps" if chosen else f"All modes {rates[0]} to {rates[-1]} kbps"
+            item["pack"] = "Octet-aligned" if params.get("octet-align") == "1" else "Bandwidth-efficient"
+        elif name == "EVS" and params.get("br"):
+            item["rate"] = params["br"].replace("-", " to ") + " kbps"
+        if params.get("bw"):
+            item["kind"] = {"nb": "Narrowband", "wb": "Wideband", "swb": "Super-wideband", "fb": "Fullband"}.get(params["bw"], params["bw"])
+        labels = (("mode-change-period", "Mode change period", " frames"), ("mode-change-neighbor", "Change to neighbouring mode only", ""),
+                  ("mode-change-capability", "Mode change capability", ""), ("max-red", "Max redundancy", " ms"),
+                  ("dtx", "DTX", ""), ("cmr", "Codec mode request", ""), ("ch-aw-recv", "Channel-aware receive", ""),
+                  ("annexb", "Annex B silence suppression", ""))
+        for key, label, unit in labels:
+            if key in params:
+                v = params[key]
+                if key == "max-red" and v == "0":
+                    item["p"].append([label, "Off"])
+                elif key in ("dtx", "mode-change-neighbor"):
+                    item["p"].append([label, "On" if v == "1" else "Off"])
+                else:
+                    item["p"].append([label, v + unit])
+        codecs.append(item)
+    if not codecs:
+        return None
+    out = {"rat": "LTE", "list": codecs, "rows": []}
+    text = "\n".join(media)
+
+    def one(pat):
+        mm = re.search(pat, text, re.M)
+        return mm.group(1) if mm else None
+    bw = one(r"^b=AS:(\d+)")
+    if bw:
+        out["bw"] = int(bw)
+    ptime, maxp = one(r"^a=ptime:(\d+)"), one(r"^a=maxptime:(\d+)")
+    if ptime:
+        out["rows"].append(["Packet time", f"{ptime} ms" + (f" (max {maxp} ms)" if maxp else "")])
+    direction = one(r"^a=(sendrecv|sendonly|recvonly|inactive)$")
+    if direction:
+        out["rows"].append(["Media direction", {"sendrecv": "Send and receive", "sendonly": "Send only",
+                                                "recvonly": "Receive only", "inactive": "Inactive"}[direction]])
+    if dtmf:
+        out["rows"].append(["DTMF (telephone-event)", ", ".join(dict.fromkeys(dtmf))])
+    rs, rr = one(r"^b=RS:(\d+)"), one(r"^b=RR:(\d+)")
+    if rs or rr:
+        out["rows"].append(["RTCP bandwidth", f"sender {rs or 0} bps, receiver {rr or 0} bps"])
+    if re.search(r"^a=3gOoBTC", text, re.M):
+        out["rows"].append(["Transcoding control", "3GPP out-of-band transcoder control"])
+    return out
+
+
+def gsm_codec(t: Node) -> dict | None:
+    mode = t.get("Mode") or ""
+    if "Speech" not in mode:
+        return None
+    ch = enum(t.get("Channel type and TDMA offset"))
+    half = "TCH/H" in ch
+    if "version 3" in mode:
+        name = "HR AMR" if half else "FR AMR"
+    elif "version 5" in mode or "AMR-WB" in mode or "AMR WB" in mode:
+        name = "FR AMR-WB"
+    elif "version 2" in mode or "EFR" in mode:
+        name = "GSM EFR"
+    elif "version 1" in mode:
+        name = "GSM HR" if half else "GSM FR"
+    else:
+        name = enum(mode)
+    rates = sorted((rate_text(x.val.split(" ")[0].replace(",", ".")) for x in t.find_all("AMR codec mode") if x.val), key=float)
+    item = {"n": name, "kind": "Wideband (HD voice)" if "WB" in name else "Narrowband", "p": []}
+    if rates:
+        item["rate"] = ", ".join(rates) + " kbps"
+    out = {"rat": "GSM", "role": "assign", "list": [item], "rows": [["Channel", ch], ["Channel mode", enum(mode)]]}
+    start = re.search(r"(\d+)$", t.get("Start mode") or "")
+    ind = t.get("Initial Codec Mode Indicator") or ""
+    if start and rates and "Start Mode" in ind and 1 <= int(start.group(1)) <= len(rates):
+        out["start"] = rates[int(start.group(1)) - 1]
+        out["rows"].append(["Start rate", f"{out['start']} kbps"])
+    elif ind:
+        out["rows"].append(["Start rate", ind])
+    steps = []
+    for i in range(1, 4):
+        th, hy = t.get(f"Threshold {i}"), t.get(f"Hysteresis {i}")
+        if th and i < len(rates):
+            steps.append(f"{rates[i - 1]} to {rates[i]} kbps at {th}" + (f", hysteresis {hy}" if hy else ""))
+    if steps:
+        out["steps"] = steps
+    ns = t.get("Noise Suppression Control Bit")
+    if ns:
+        out["rows"].append(["Noise suppression", ns])
+    return out
+
+
+def supported_codecs(t: Node) -> dict:
+    holder = t.find("Supported Codecs")
+    out = {}
+    if holder is None:
+        return out
+    for sysn in holder.find_all("System Identification"):
+        sysname = enum(sysn.val)
+        found = [x.key for x in sysn.walk() if x.val and x.val.startswith("Supported")]
+        if found:
+            out[sysname] = found
+    return out
+
+
 class Side:
     def __init__(self, side: str, msgs: list[Msg], loc: Locator, start_eci: int | None, start_earfcn: int | None):
         self.side = side
@@ -677,6 +827,10 @@ class Side:
         self.last_gsm: dict | None = None
         self.sip_seen: dict[tuple, int] = {}
         self.pending_ho: dict | None = None
+        self.codec: dict | None = None
+        self.codec_seen: set = set()
+        self.answered: set = set()
+        self.codecs_supported: dict = {}
 
     def first_identity(self):
         for m in self.msgs:
@@ -861,6 +1015,10 @@ class Side:
             self.handle_sip(m, rec)
         else:
             self.handle_tree(m, rec)
+            if not self.codecs_supported and m.tree is not None:
+                self.codecs_supported = supported_codecs(m.tree)
+            if m.name == "Channel Release" and self.codec and self.codec["rat"] == "GSM":
+                self.end_codec(rec)
         rec["seg"] = self.seg["id"]
         if self.power_snaps:
             rec["p"] = self.pw_idx
@@ -869,6 +1027,8 @@ class Side:
         if m.name in NOISE or (m.layer == "GPRS RLC/MAC" and m.name not in (
                 "Packet Measurement Report message", "Packet TBF Release message", "Packet Power Control/Timing Advance message")):
             rec["noise"] = 1
+        if rec.get("cd") and not rec["cd"].get("dup"):
+            rec.pop("noise", None)
         if m.name in REPEATABLE:
             sig = (self.seg["id"], m.name, hash(tuple(m.lines)))
             if sig in self.seen_repeat:
@@ -887,6 +1047,18 @@ class Side:
         rec["cause"] = text
         if bad:
             rec.setdefault("iss", []).append(text)
+
+    def end_codec(self, rec: dict):
+        if self.codec and not self.codec.get("ended"):
+            self.codec["ended"] = True
+            rec["cdEnd"] = 1
+
+    def use_codec(self, rec: dict, cd: dict, dialog: str = ""):
+        name = cd["list"][0]["n"]
+        prev = self.codec
+        if prev and not prev.get("ended") and prev["n"] != name:
+            cd["prev"] = prev["n"]
+        self.codec = {"n": name, "rat": cd["rat"], "dialog": dialog, "t": rec["t"], "rate": cd["list"][0].get("rate")}
 
     def handle_sip(self, m: Msg, rec: dict):
         hdrs: dict[str, list[str]] = {}
@@ -944,14 +1116,25 @@ class Side:
                     c = self.loc.cell(eci)
                     if c and self.seg.get("pci") == c.pci:
                         self.set_eci(self.seg, eci, "SIP P-Access-Network-Info")
-        codecs = [c.split("/")[0] for c in re.findall(r"a=rtpmap:\d+ (\S+)", "\n".join(m.sip)) if not c.startswith("telephone")]
-        if codecs:
-            self.fact(rec, "Audio codecs", ", ".join(dict.fromkeys(codecs)))
-            rec["sum"].append("Codec " + codecs[0])
+        cd = sdp_codec(m.sip)
+        if cd:
+            cd["role"] = "answer" if status else "offer"
+            sig = (m.dir, cid, cseq, cd["role"], json.dumps(cd["list"], sort_keys=True))
+            if sig in self.codec_seen:
+                cd["dup"] = 1
+            else:
+                self.codec_seen.add(sig)
+                if cd["role"] == "answer":
+                    self.use_codec(rec, cd, cid)
+            rec["cd"] = cd
+        if status and status.group(1).startswith("2") and cseq.endswith("INVITE"):
+            self.answered.add(cid)
+        if self.codec and self.codec["rat"] == "LTE" and cid and cid == self.codec["dialog"]:
+            if m.name in ("IMS SIP BYE: Request", "IMS SIP CANCEL: Request") or (
+                    status and int(status.group(1)) >= 400 and status.group(1) != "401"
+                    and cseq.endswith("INVITE") and cid not in self.answered):
+                self.end_codec(rec)
         body = "\n".join(m.sip)
-        bw = re.search(r"b=AS:(\d+)", body)
-        if bw:
-            self.fact(rec, "Audio bandwidth", f"{bw.group(1)} kbps")
         qos = re.findall(r"a=(curr|des):qos ([^\n]+)", body)
         if qos:
             self.fact(rec, "QoS precondition", "; ".join(f"{a} {b}" for a, b in qos))
@@ -1386,10 +1569,19 @@ class Side:
         ca = [re.sub(r"\D", "", x.key) for x in t.walk() if re.fullmatch(r"ARFCN \d+", x.key)]
         if ca:
             self.fact(rec, "Cell channel allocation", ", ".join(ca))
-        self.fact(rec, "Channel mode", t.get("Mode"))
-        amr = [x.val.split(" codec")[0].replace(",", ".") for x in t.find_all("AMR codec mode") if x.val]
-        if amr:
-            self.fact(rec, "AMR codec set", ", ".join(amr))
+        cd = gsm_codec(t)
+        if not cd:
+            self.fact(rec, "Channel mode", t.get("Mode"))
+        if cd:
+            prev = self.codec
+            if (prev and prev["rat"] == "GSM" and prev.get("srvcc") and rec["t"] - prev["t"] < 1000
+                    and prev["n"] == cd["list"][0]["n"] and prev["rate"] == cd["list"][0].get("rate")):
+                cd["dup"] = 1
+                prev["srvcc"] = False
+            else:
+                self.use_codec(rec, cd)
+                self.codec["srvcc"] = rec["n"].startswith("MobilityFromEUTRA")
+            rec["cd"] = cd
         lvl = t.int("POWER LEVEL")
         if lvl is not None:
             dbm = gsm_power_dbm(lvl, arfcn)
@@ -1770,6 +1962,7 @@ def build_call(f: dict, by_eci, by_pci, cell_power: dict) -> dict:
         "lat": f["lat"], "lon": f["lon"],
         "img": image_data(f.get("combo_path", "")),
         "segs": segs, "power": power, "cells": loc.used, "msgs": msgs,
+        "ueCodecs": {s: side.codecs_supported for s, side in sides.items()},
     }
 
 

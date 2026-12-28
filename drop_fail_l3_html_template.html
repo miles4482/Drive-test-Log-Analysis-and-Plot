@@ -185,6 +185,12 @@ th.nw,td.nw{white-space:nowrap;overflow-wrap:normal}
 #bubble.min{width:46px;height:46px;border-radius:50%;padding:0;background:var(--navy);border-color:var(--navy);display:flex;align-items:center;justify-content:center;cursor:pointer}
 #bubble.min span{color:#fff;font-size:10.5px;font-weight:700}
 .st .live{min-height:17px}
+.cdc{display:inline-block;font-size:12px;font-weight:600;background:#f1ebfb;color:#4b2a8c;border:1px solid #d9c9f2;border-radius:4px;padding:0 5px}
+.cdc.chg{background:var(--amberbg);color:#8a5200;border-color:#efcf96}
+.cdc.off{background:#f3f6f9;color:#3b4a59;border-color:var(--line);font-weight:500}
+.st .cseq{margin-left:10px;font-size:11.5px;color:var(--muted)}
+.st .cseq button{border:0;background:none;padding:0;color:#4b2a8c;font-weight:600;font-size:11.5px;text-decoration:underline dotted}
+.dtabs button{padding:8px 7px;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -236,7 +242,12 @@ function prep(c){
     if(live(m)){s.meas=m;s.tx=m.tx?m:null}
     if(m.nb&&m.nb.length&&!(m.m&&m.m.rlf))s.nb=m;
     if(m.p!==undefined)s.p=m.p;
-    m.ctx={meas:s.meas,nb:s.nb,tx:s.tx,other:o.meas,otherLast:o.last};
+    if(m.cd&&!m.cd.dup){
+      if(m.cd.role==="offer")s.offer=m;
+      else{s.cd=m;s.cdEnd=null;s.offer=null}
+    }
+    m.ctx={meas:s.meas,nb:s.nb,tx:s.tx,other:o.meas,otherLast:o.last,cd:s.cd,cdEnd:s.cdEnd,offer:s.offer,ocd:o.cd,ocdEnd:o.cdEnd};
+    if(m.cdEnd)s.cdEnd=m;
     s.last=m;
     m.near=m.t>=c.drop-15000&&m.t<=c.last+5000;
     let focus=!m.noise;
@@ -253,7 +264,7 @@ function prep(c){
     if(focus&&!keep&&!m.key&&!m.iss&&!m.cause&&m.n!=="System Information Type 3"&&(m.c==="sysinfo"||m.c==="gprs"||ROUTINE.has(m.n)))focus=false;
     if(focus&&!keep&&!m.key&&!m.iss&&m.n==="RRCConnectionReconfiguration"&&!(m.sum||[]).some(x=>/DRB|SCell|GERAN/.test(x)))focus=false;
     m.focus=focus;
-    m.hay=(m.n+" "+m.l+" "+(m.sum||[]).join(" ")+" "+(m.cause||"")+" "+(m.iss||[]).join(" ")+" "+(m.ev?m.ev.ev+" "+m.ev.params:"")+" "+(m.f||[]).map(x=>x.join(" ")).join(" ")+" "+(m.cfg||[]).join(" ")+" "+(m.nb||[]).map(n=>nbName(n,c)).join(" ")).toLowerCase();
+    m.hay=(m.n+" "+m.l+" "+(m.cd?"codec "+m.cd.list.map(x=>x.n+" "+(x.rate||"")).join(" "):"")+" "+(m.sum||[]).join(" ")+" "+(m.cause||"")+" "+(m.iss||[]).join(" ")+" "+(m.ev?m.ev.ev+" "+m.ev.params:"")+" "+(m.f||[]).map(x=>x.join(" ")).join(" ")+" "+(m.cfg||[]).join(" ")+" "+(m.nb||[]).map(n=>nbName(n,c)).join(" ")).toLowerCase();
   }
 }
 
@@ -295,6 +306,96 @@ function measTxt(m){
 const nbLvl=n=>n.rng?n.rng:n.lvl==null?"no level":`${n.lvl} dBm`;
 const nbQ=n=>n.q==null?"":`${n.q.toFixed(1)} dB`;
 
+/* ---------- codec ---------- */
+const cdName=m=>m.cd.list[0].n;
+const cdList=m=>[...new Set(m.cd.list.map(x=>x.n))].join(", ");
+const cdHist=(s,c=C)=>c.msgs.filter(m=>m.s===s&&m.cd&&!m.cd.dup);
+const cdUsed=(s,c=C)=>cdHist(s,c).filter(m=>m.cd.role!=="offer");
+function cdTag(m){
+  const d=m.cd;
+  if(d.role==="offer")return `<span class="cdc off">Codec offer: ${esc(cdList(m))}</span>`;
+  const extra=d.rat==="GSM"?(d.start?` · starts at ${d.start} kbps`:""):(d.bw?` · ${d.bw} kbps bandwidth`:"");
+  if(d.prev)return `<span class="cdc chg">Codec ${esc(d.prev)} → ${esc(cdName(m))}${extra}</span>`;
+  return `<span class="cdc">Codec ${esc(cdName(m))}${extra}</span>`;
+}
+function cdRole(m){
+  const d=m.cd;
+  if(d.role==="offer")return "Offered";
+  if(d.role==="assign")return d.prev?"Changed on GSM handover":"Assigned on GSM handover";
+  return d.prev?"Changed":"Selected";
+}
+function cdNow(m){
+  const x=m.ctx;
+  if(x.cd)return `${esc(cdName(x.cd))}${x.cdEnd?" (call released)":""}`;
+  if(x.offer)return `Not selected yet. Offered: ${esc(cdList(x.offer))}`;
+  return "No codec negotiated yet";
+}
+function cdSeq(s){
+  const u=cdUsed(s);
+  if(!u.length){const o=cdHist(s)[0];return o?`<span class="cseq">Codec offered only: <button data-cd="${o.i}">${esc(cdList(o))}</button></span>`:""}
+  return `<span class="cseq">Codec: ${u.map(m=>`<button data-cd="${m.i}" title="${clk(m.t)} · ${cdRole(m)}">${esc(cdName(m))}</button>`).join(" → ")}</span>`;
+}
+function cdDetail(m){
+  const d=m.cd,top=d.list[0];
+  const rows=[["Status",cdRole(m)+(d.prev?` from ${esc(d.prev)}`:"")],["Codec",`<b>${esc(d.role==="offer"?cdList(m):top.n)}</b>`],
+    ["Technology",d.rat==="GSM"?"GSM circuit-switched voice":"VoLTE (SIP/SDP)"]];
+  if(d.role!=="offer"){
+    rows.push(["Audio quality",esc(top.kind)],["Bit rates",esc(top.rate||"")],["RTP clock",top.khz?top.khz+" kHz":""],
+      ["Payload type",top.pt],["Packing",esc(top.pack||"")]);
+    for(const p of top.p)rows.push([p[0],esc(p[1])]);
+  }
+  if(d.bw)rows.push(["SDP bandwidth",d.bw+" kbps"]);
+  for(const r of d.rows)rows.push([r[0],esc(r[1])]);
+  let h=kv(rows);
+  if(d.role==="offer"||d.list.length>1)h+=`<table style="margin-top:8px"><tr><th class="nw">Order</th><th>Codec</th><th>Bit rates</th></tr>${d.list.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.n)}</b><br><small>${esc([x.kind,x.khz?x.khz+" kHz":"",x.pt!=null?"PT "+x.pt:""].filter(Boolean).join(" · "))}</small></td><td>${esc(x.rate||"")}${x.p.length?`<br><small style="color:#5d6b7a">${esc(x.p.map(p=>p.join(" ")).join(" · "))}</small>`:""}</td></tr>`).join("")}</table>`;
+  if(d.steps)h+=`<div class="note"><b>Rate switching thresholds (carrier to interference)</b><br>${d.steps.map(esc).join("<br>")}</div>`;
+  return h;
+}
+function cdTable(s,cur){
+  const h=cdHist(s);
+  if(!h.length)return `<div class="note">No codec information was logged for ${s} party.</div>`;
+  return `<table><tr><th class="nw">Time</th><th>Codec</th><th>Status</th><th>Bit rate</th></tr>${h.map(m=>{const d=m.cd,t=d.list[0];
+    return `<tr class="click" data-go="${m.i}" style="${cur===m?"background:var(--sel)":d.prev?"background:var(--amberbg)":""}"><td class="nw">${clk(m.t)}<br><small>${rel(m.t)}</small></td><td><b>${esc(d.role==="offer"?cdList(m):t.n)}</b><br><small>${esc(m.n)}</small></td><td>${cdRole(m)}${d.prev?`<br><small>from ${esc(d.prev)}</small>`:""}</td><td>${d.role==="offer"?"":esc(t.rate||"")}${d.bw?`<br><small>SDP ${d.bw} kbps</small>`:""}${d.start?`<br><small>Starts at ${d.start} kbps</small>`:""}</td></tr>`}).join("")}</table>`;
+}
+function bearerRows(s){
+  const out=[];let voice=null;
+  for(const m of C.msgs){
+    if(m.s!==s||!/EPS bearer context request$/.test(m.n))continue;
+    const f=Object.fromEntries(m.f||[]);
+    if(f.QCI==="1"){voice=f["EPS bearer"];out.push([m,`${m.n.startsWith("Modify")?"Modified":"Activated"} · QCI 1${f["Guaranteed bit rate"]?" · guaranteed "+f["Guaranteed bit rate"]:""}`])}
+    else if(m.n.startsWith("Deactivate")&&voice&&f["EPS bearer"]===voice){out.push([m,"Deactivated"]);voice=null}
+  }
+  return out;
+}
+function cdExtra(s){
+  const b=bearerRows(s),u=(C.ueCodecs||{})[s]||{};
+  let h="";
+  h+=`<div class="sec"><h4>Voice bearer</h4>${b.length?`<table>${b.map(([m,t])=>`<tr class="click" data-go="${m.i}"><td class="nw">${clk(m.t)}</td><td>${esc(t)}</td></tr>`).join("")}</table>`:`<div class="note">No QCI 1 voice bearer was set up for ${s} party in this log.</div>`}</div>`;
+  if(Object.keys(u).length)h+=`<div class="sec"><h4>Codecs the ${s} phone supports on 2G and 3G</h4>${kv(Object.entries(u).map(([k,v])=>[k,esc(v.join(", "))]))}</div>`;
+  return h;
+}
+const CD_NOTE=`<div class="note">Codecs come from SIP/SDP negotiation and GSM handover commands. The logs do not record the AMR rate in use from moment to moment, so the allowed rates are listed. SDP bandwidth is the reserved media bandwidth.</div>`;
+function codecSec(m){
+  const x=m.ctx,o=m.s==="A"?"B":"A";
+  let h="";
+  if(m.cd)h+=`<div class="sec"><h4>Codec in this message</h4>${cdDetail(m)}</div>`;
+  const cur=x.cd||x.offer;
+  if(cur&&cur!==m&&!(m.cd&&m.cd.dup&&m.cd.role!=="offer"&&cur===x.cd&&cdName(cur)===cdName(m)))
+    h+=`<div class="sec"><h4>${m.s} party codec at this time</h4><div class="note">From <button class="link" data-go="${cur.i}">${esc(cur.n)} at ${clk(cur.t)}</button>.${x.cdEnd?` The call was released by ${esc(x.cdEnd.n)} at ${clk(x.cdEnd.t)}.`:""}</div>${cdDetail(cur)}</div>`;
+  else if(!cur&&!m.cd)h+=`<div class="note">No codec has been negotiated on ${m.s} party yet.</div>`;
+  h+=`<div class="sec"><h4>${o} party codec at the same time</h4>${x.ocd?`<div><b>${esc(cdName(x.ocd))}</b>${x.ocdEnd?" (call released)":""} · <button class="link" data-go="${x.ocd.i}">${esc(x.ocd.n)} at ${clk(x.ocd.t)}</button></div>`:`<div class="note">${o} party has no selected codec yet.</div>`}</div>`;
+  h+=`<div class="sec"><h4>${m.s} party codec history</h4>${cdTable(m.s,m.cd?m:x.cd)}</div>`;
+  return h+cdExtra(m.s)+CD_NOTE;
+}
+function viewCD(v){
+  const at=s=>{const k=C.marks.find(k=>k.s===s)||C.marks[0];const m=C.msgs.filter(m=>m.s===s&&m.t<=k.t).pop();return m?cdNow(m):"No codec negotiated yet"};
+  v.innerHTML=`<div class="cards">
+  <div class="card wide"><h3>Codec at the ${C.status==="Dropped"?"drop":"failure"}</h3><div class="kpis">${["A","B"].map(s=>`<div class="kpi"><small>${s} party</small><b>${at(s)}</b></div>`).join("")}</div>${CD_NOTE}</div>
+  ${["A","B"].map(s=>`<div class="card"><h3 style="color:var(--${s.toLowerCase()})">${s} party codec history</h3><div class="sec">${cdTable(s)}</div>${cdExtra(s)}</div>`).join("")}
+  </div>`;
+  v.querySelectorAll("[data-go]").forEach(e=>e.onclick=()=>{const m=C.msgs[+e.dataset.go];goMsg(m,m.cd?"cd":"sum")});
+}
+
 function openCall(c){
   S.sel=null;closeDrawer();C=c;
   S.cats.clear();S.q="";S.issSide="";S.cursor=null;S.pin=null;
@@ -316,7 +417,7 @@ function rcaShort(){
   return l?"RCA: "+l.replace(/ \((called|calling)\)/,"").replace(" — ",", ").replace("Both sides","Both"):"";
 }
 function renderHead(){
-  const tabs=[["tl","L3 timeline"],["rca","Root cause"],["iss","Issues"],["nb","Neighbours"],["tx","UE Tx power"]];
+  const tabs=[["tl","L3 timeline"],["rca","Root cause"],["iss","Issues"],["nb","Neighbours"],["tx","UE Tx power"],["cd","Codec"]];
   $("#head").innerHTML=`<div class="hline"><h2>Call ${C.id} <span class="tag ${C.status}">${C.status}</span> ${esc(C.cat)}</h2>
   <div class="meta">${esc(C.start)} · A session ${C.sidA} (${esc(C.modeA)}) · B session ${C.sidB} (${esc(C.modeB)}) · ${C.msgs.length} L3 messages</div></div>
   <div class="tabs"><button id="navopen" title="Show call list" aria-label="Show call list">&gt;&gt;</button>${tabs.map(([k,v])=>`<button data-t="${k}" class="${S.tab===k?"on":""}">${v}</button>`).join("")}<div class="dropbar" title="${esc(C.label)}"><b>${dropShort()}</b><span>${esc(rcaShort())}</span><button id="jump">Jump</button></div><button class="full" id="full">${document.body.classList.contains("full")?"Exit full screen":"Full screen"}</button></div>`;
@@ -328,7 +429,7 @@ function renderHead(){
 function renderView(){
   const v=$("#view");v.className="view"+(S.tab==="tl"?" tl":"");window.scrollTo(0,0);
   $("#tbar").hidden=S.tab!=="tl";if(S.tab!=="tl")$("#tbar").innerHTML="";
-  ({tl:viewTL,rca:viewRCA,iss:viewIss,nb:viewNB,tx:viewTX})[S.tab](v);
+  ({tl:viewTL,rca:viewRCA,iss:viewIss,nb:viewNB,tx:viewTX,cd:viewCD})[S.tab](v);
   syncBubble();
 }
 
@@ -356,7 +457,7 @@ function viewTL(v){
     <span id="cats" ${S.filters||S.cats.size?"":"hidden"}>${CATS.filter(([k])=>C.msgs.some(m=>m.c===k)).map(([k,t])=>`<button class="chip ${S.cats.has(k)?"on":""}" data-k="${k}">${t}</button>`).join("")}<button class="chip" data-k="">Clear filters</button></span>
     <span class="count" id="cnt" title="Click a message or its buttons to open details"></span></div>`;
   v.innerHTML=`<div class="chartbox" id="cb" ${S.chart?"":"hidden"}></div>
-  <div class="state"><div class="st A"><span class="who">A party (calling)</span></div><div class="mid">Shared time</div><div class="st B"><span class="who">B party (called)</span></div></div>
+  <div class="state"><div class="st A"><span class="who">A party (calling)</span>${cdSeq("A")}</div><div class="mid">Shared time</div><div class="st B"><span class="who">B party (called)</span>${cdSeq("B")}</div></div>
   <div class="timeline" id="tlist"></div>`;
   const redo=()=>{const t=window.scrollY>0&&$("#tlist").getBoundingClientRect().top<frozenH()?viewTime():null;S.pin=null;viewTL(v);if(t!=null)jumpTo(t)};
   T.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>{S.mode=b.dataset.k;redo()});
@@ -365,6 +466,7 @@ function viewTL(v){
   $("#ch").onclick=()=>{S.chart=!S.chart;redo()};
   $("#flt").onclick=()=>{if(S.cats.size){S.cats.clear();S.filters=false}else S.filters=!S.filters;redo()};
   let tm;$("#q").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value;drawList()},200)};
+  v.querySelectorAll("[data-cd]").forEach(b=>b.onclick=()=>goMsg(C.msgs[+b.dataset.cd],"cd"));
   if(S.chart)drawChart($("#cb"));
   drawList();
   buildBubble();
@@ -380,14 +482,17 @@ function msgHtml(m,seg){
   if(m.sum)bits.push((bits.length?" · ":"")+esc(m.sum.join(" · ")));
   if(m.cause&&!(m.iss||[]).includes(m.cause))bits.push((bits.length?" · ":"")+esc(m.cause));
   if(m.tx&&m.tx.pusch!=null&&m.near)bits.push(` · est. Tx PUSCH ${m.tx.pusch} / PUCCH ${m.tx.pucch} dBm`);
+  if(m.cd&&!m.cd.dup)bits.push((bits.length?" · ":"")+cdTag(m));
+  else if(m.mark&&m.ctx.cd)bits.push((bits.length?" · ":"")+`<span class="cdc">Codec ${esc(cdName(m.ctx.cd))}</span>`);
   const important=m.mark||m.ho||m.c==="fail"||m.c==="release"||m.c==="mobility";
   const nn=(m.nb||[]).length;
   const nbBtn=nn?`<button data-a="nb" title="Neighbour list in this report">NBR ${nn}</button>`:important&&m.ctx.nb?`<button data-a="nb" title="Latest neighbour list before this message">NBR</button>`:"";
   const txBtn=m.tx||m.pw||(important&&(m.ctx.tx||m.gp))?`<button data-a="tx" title="UE Tx power">Tx</button>`:"";
+  const cdBtn=(m.cd&&!m.cd.dup)||(m.mark&&(m.ctx.cd||m.ctx.offer))?`<button data-a="cd" title="Voice codec">Codec</button>`:"";
   return `<div class="msg c-${m.c} ${g.rat==="GSM"?"gsm":""} ${m.mark?"mark":""}" data-i="${m.i}">${seg?`<div class="segc">Serving: ${esc(segName(g))}</div>`:""}
    <div class="l1"><span class="dir ${m.d}" title="${m.d==="U"?"Uplink, UE to network":"Downlink, network to UE"}">${m.d==="U"?"↑ UL":"↓ DL"}</span>
    <span class="nm">${esc(m.n)}<span class="layer">${esc(m.l)}</span></span>
-   <span class="acts">${nbBtn}${txBtn}<button data-a="sum" title="Message details">Details</button></span></div>
+   <span class="acts">${nbBtn}${txBtn}${cdBtn}<button data-a="sum" title="Message details">Details</button></span></div>
    ${bits.length?`<div class="l2">${bits.join("")}</div>`:""}
    ${m.iss?`<div class="iss">${m.iss.map(esc).join(" · ")}</div>`:""}</div>`;
 }
@@ -501,7 +606,7 @@ function syncBubble(){
   if(t==null)return;
   const last={};
   for(const m of C.msgs){if(m.t>t)break;last[m.s]=m}
-  $("#bl").innerHTML=`<b>${clk(t)}</b> (${rel(t)})<br>`+["A","B"].map(s=>{const q=last[s]&&last[s].ctx.meas;return `<span style="color:var(--${s.toLowerCase()});font-weight:700">${s}</span> ${q?(q.m.rat==="GSM"?"RxLev ":"RSRP ")+q.m.lvl+" dBm":"no reading"}`}).join(" · ");
+  $("#bl").innerHTML=`<b>${clk(t)}</b> (${rel(t)})<br>`+["A","B"].map(s=>{const q=last[s]&&last[s].ctx.meas;return `<span style="color:var(--${s.toLowerCase()});font-weight:700">${s}</span> ${q?(q.m.rat==="GSM"?"RxLev ":"RSRP ")+q.m.lvl+" dBm":"no reading"}${last[s]&&last[s].ctx.cd?" · "+esc(cdName(last[s].ctx.cd)):""}`}).join(" &nbsp; ");
 }
 let sb=0;window.addEventListener("scroll",()=>{if(!sb)sb=requestAnimationFrame(()=>{sb=0;syncBubble()})},{passive:true});
 function goMsg(m,tab){
@@ -623,7 +728,7 @@ function txSec(m){
 function drawDrawer(){
   const m=C.msgs[S.sel],D=$("#drawer");
   const nbSrc=m.nb||m.m?m:m.ctx.nb;
-  const tabs=[["sum","Summary"],["nb",`Neighbours${nbSrc?" ("+(nbSrc.nb||[]).length+")":""}`],["tx","UE Tx power"],["raw","Decoded L3"]];
+  const tabs=[["sum","Summary"],["nb",`Neighbours${nbSrc?" ("+(nbSrc.nb||[]).length+")":""}`],["tx","UE Tx power"],["cd","Codec"],["raw","Decoded L3"]];
   let body="";
   if(S.dtab==="sum"){
     if(m.iss)body+=`<div class="sec"><h4>Issues</h4>${m.iss.map(x=>`<div class="warn">${esc(x)}</div>`).join("")}</div>`;
@@ -632,14 +737,25 @@ function drawDrawer(){
     else if(m.mid!=null)body+=`<div class="sec"><h4>Measurement event</h4><div class="note">measId ${m.mid} was configured before this log started, so its event settings are unknown.</div></div>`;
     if(m.f)body+=`<div class="sec"><h4>Key fields</h4>${kv(m.f.map(([k,v])=>[k,esc(v)]))}</div>`;
     if(m.cfg)body+=`<div class="sec"><h4>Configuration</h4><ul style="margin:0;padding-left:18px">${m.cfg.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`;
+    const cx=m.ctx;
+    if(m.cd||cx.cd||cx.offer){
+      const src=m.cd?m:cx.cd||cx.offer,top=src.cd.list[0];
+      body+=`<div class="sec"><h4>Voice codec</h4>${kv([
+        [m.cd?cdRole(m):cx.cd?(cx.cdEnd?"Last codec":"Current codec"):"Codec offered",`<b>${esc(src.cd.role==="offer"?cdList(src):top.n)}</b>${src.cd.prev?` <small>from ${esc(src.cd.prev)}</small>`:""}`],
+        ["Bit rates",src.cd.role==="offer"?"":esc(top.rate||"")],
+        ["SDP bandwidth",src.cd.bw?src.cd.bw+" kbps":""],
+        ["Start rate",src.cd.start?src.cd.start+" kbps":""],
+        ["Set by",src!==m?`<button class="link" data-go="${src.i}">${esc(src.n)} at ${clk(src.t)}</button>`:""]])}<button class="link" id="cdmore" style="margin-top:4px">More codec details</button></div>`;
+    }
     body+=servingSec(m);
     if(m.nb)body+=`<div class="sec"><h4>Neighbours in this report</h4>${nbTable(m)}</div>`;
     const ol=m.ctx.otherLast,o=m.ctx.other;
-    if(ol)body+=`<div class="sec"><h4>${ol.s} party at the same time</h4><div>${esc(segName(segOf(ol)))}</div>${o?`<div style="margin-top:4px">${measTxt(o)} <small>at ${clk(o.t)}</small></div><button class="link" data-go="${o.i}">Open that ${o.s} measurement</button>`:""}<div style="margin-top:4px">Latest ${ol.s} message: <button class="link" data-go="${ol.i}">${esc(ol.n)} at ${clk(ol.t)}</button></div></div>`;
+    if(ol)body+=`<div class="sec"><h4>${ol.s} party at the same time</h4><div>${esc(segName(segOf(ol)))}</div>${o?`<div style="margin-top:4px">${measTxt(o)} <small>at ${clk(o.t)}</small></div><button class="link" data-go="${o.i}">Open that ${o.s} measurement</button>`:""}${m.ctx.ocd?`<div style="margin-top:4px">Codec: <b>${esc(cdName(m.ctx.ocd))}</b>${m.ctx.ocdEnd?" (call released)":""}</div>`:""}<div style="margin-top:4px">Latest ${ol.s} message: <button class="link" data-go="${ol.i}">${esc(ol.n)} at ${clk(ol.t)}</button></div></div>`;
   }else if(S.dtab==="nb"){
     body=nbSrc?(nbSrc!==m?`<div class="note">Latest neighbour list before this message, from <button class="link" data-go="${nbSrc.i}">${esc(nbSrc.n)} at ${clk(nbSrc.t)}</button>.${nbSrc.seg!==m.seg?" It was reported on the previous serving cell.":""}</div>`:"")+`<div class="sec"><h4>Neighbour list</h4><div style="margin-bottom:6px">${nbSrc.m&&nbSrc.m.rlf?"Last serving cell before the failure":"Serving "+esc(segName(segOf(nbSrc)))}<br>${measTxt(nbSrc)}</div>${nbTable(nbSrc)}</div>`+servingSec(nbSrc):`<div class="note">No neighbour list has been reported on this side yet.</div>`;
     if(m.cfg)body+=`<div class="sec"><h4>Configured in this message</h4><ul style="margin:0;padding-left:18px">${m.cfg.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`;
   }else if(S.dtab==="tx"){body=txSec(m)}
+  else if(S.dtab==="cd"){body=codecSec(m)}
   else{body=`<div class="toolbar"><input type="search" id="rq" placeholder="Find in decoded message" value="${esc(S.rawq)}"><button class="btn" id="cp">Copy</button></div><pre class="raw" id="raw"></pre>`}
   D.innerHTML=`<div class="dgrip" id="dgrip" title="Drag to resize"></div><div class="dh"><div class="t"><h3>${esc(m.n)}</h3><button class="btn" id="dx" aria-label="Close">Close</button></div>
   <div class="m"><b style="color:${m.s==="A"?"var(--a)":"var(--b)"}">${m.s} party</b> · ${clk(m.t)} (${rel(m.t)} from ${C.status==="Dropped"?"drop":"failure"}) · ${m.d==="U"?"Uplink":"Downlink"} · ${esc(m.l)}</div>
@@ -650,6 +766,7 @@ function drawDrawer(){
   $("#dx").onclick=()=>{S.sel=null;closeDrawer();updateLive()};
   $("#dp").onclick=()=>step(-1);$("#dn").onclick=()=>step(1);
   D.querySelectorAll(".dtabs button").forEach(b=>b.onclick=()=>{S.dtab=b.dataset.k;drawDrawer()});
+  if($("#cdmore"))$("#cdmore").onclick=()=>{S.dtab="cd";drawDrawer()};
   D.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>goMsg(C.msgs[+b.dataset.go],S.dtab));
   if(S.dtab==="raw"){
     const paint=()=>{const q=S.rawq.trim();let t;if(q){const re=new RegExp("("+q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","gi");t=m.raw.split(re).map((x,i)=>i%2?`<mark>${esc(x)}</mark>`:esc(x)).join("")}else t=esc(m.raw);$("#raw").innerHTML=t};
@@ -670,7 +787,7 @@ function viewRCA(v){
   <div class="card"><h3>When</h3>${kv([["Call start",esc(C.start)],...C.marks.map(x=>[x.s+" party "+C.status.toLowerCase(),x.clock]),["Location",`<a href="https://www.google.com/maps?q=${C.lat},${C.lon}" target="_blank" rel="noopener">${C.lat}, ${C.lon}</a>`]])}
   <h3 style="margin-top:12px">Solution</h3><ol>${li(C.solution)}</ol>
   <h3 style="margin-top:12px">Call log status</h3>${kv([["A party",C.intA.map(esc).join("<br>")],["B party",C.intB.map(esc).join("<br>")]])}
-  <h3 style="margin-top:12px">Key L3 events</h3><table><tr><th>Time</th><th class="nw">Party</th><th>Event</th></tr>${key.map(m=>`<tr class="click" data-i="${m.i}" style="${m.mark?"background:#fdecec":""}"><td style="white-space:nowrap">${clk(m.t)}<br><small>${rel(m.t)}</small></td><td>${m.s}</td><td><b>${esc(m.n)}</b><br>${esc([m.cause,...(m.sum||[])].filter(Boolean).join(" · "))}</td></tr>`).join("")}</table></div>
+  <h3 style="margin-top:12px">Key L3 events</h3><table><tr><th>Time</th><th class="nw">Party</th><th>Event</th></tr>${key.map(m=>`<tr class="click" data-i="${m.i}" style="${m.mark?"background:#fdecec":""}"><td style="white-space:nowrap">${clk(m.t)}<br><small>${rel(m.t)}</small></td><td>${m.s}</td><td><b>${esc(m.n)}</b><br>${esc([m.cause,...(m.sum||[]),m.cd&&!m.cd.dup?"Codec "+(m.cd.prev?m.cd.prev+" → ":"")+cdName(m):""].filter(Boolean).join(" · "))}</td></tr>`).join("")}</table></div>
   <div class="card wide"><h3>Radio KPIs</h3><div class="kpis">${[["A start RSRP",f(k.start_rsrp_a,"dBm")],["B start RSRP",f(k.start_rsrp_b,"dBm")],["A min RSRP",f(k.min_rsrp_a,"dBm")],["B min RSRP",f(k.min_rsrp_b,"dBm")],["A min RSRQ",f(k.min_rsrq_a,"dB")],["B min RSRQ",f(k.min_rsrq_b,"dB")],["A start SINR",f(k.start_sinr_a,"dB")],["B start SINR",f(k.start_sinr_b,"dB")],["Average MOS",k.avg_mos==null?"n/a":k.avg_mos],["Minimum MOS",k.min_mos==null?"n/a":k.min_mos]].map(([a,b])=>`<div class="kpi"><small>${a}</small><b>${b}</b></div>`).join("")}</div></div>
   ${["A","B"].map(s=>`<div class="card"><h3>${s} party serving cell sequence</h3><ol>${C.segs[s].filter(g=>C.msgs.some(m=>m.s===s&&m.seg===g.id)).map(g=>{const first=C.msgs.find(m=>m.s===s&&m.seg===g.id);return `<li><button class="link" data-i="${first.i}">${clk(first.t)}</button> ${esc(segName(g))}</li>`}).join("")}</ol></div>`).join("")}
   </div>`;
