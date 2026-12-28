@@ -16,9 +16,9 @@ html,body{margin:0;min-height:100%}
 body{font:14px/1.4 "Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
 button,input,select{font:inherit}
 button{cursor:pointer}
-header.top{background:var(--navy);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-header.top h1{font-size:17px;margin:0;font-weight:600}
-header.top .sub{color:#b9c8d8;font-size:12px}
+header.top{background:var(--navy);color:#fff;padding:3px 12px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header.top h1{font-size:13px;margin:0;font-weight:600}
+header.top .sub{color:#b9c8d8;font-size:11px}
 .app{display:flex;align-items:flex-start;min-height:calc(100vh - 40px)}
 .side{flex:none;display:flex;align-self:flex-start;background:#fff;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
 nav.calls{width:var(--navw,160px);padding:6px;overflow:hidden}
@@ -41,49 +41,50 @@ nav.calls h2{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;colo
 .tag.Failed{background:var(--amberbg);color:var(--amber)}
 main{flex:1;min-width:0}
 .app.dopen main{margin-right:var(--dw,460px)}
-.head{background:#fff;border-bottom:1px solid var(--line);padding:10px 16px 0}
-.head h2{margin:0;font-size:16px}
-.meta{color:var(--muted);font-size:12px;margin-top:2px}
-.dropbar{margin-top:6px;border:1px solid #f0b4b4;background:var(--redbg);color:#8e1b1b;border-radius:6px;padding:5px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.head{background:#fff;border-bottom:1px solid var(--line);padding:3px 10px 0}
+.hline{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.head h2{margin:0;font-size:14px}
+.meta{color:var(--muted);font-size:11.5px}
+.dropbar{margin-top:2px;border:1px solid #f0b4b4;background:var(--redbg);color:#8e1b1b;border-radius:5px;padding:1px 4px 1px 8px;font-size:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .dropbar button{margin-left:auto}
-.tabs{display:flex;gap:2px;margin-top:8px;flex-wrap:wrap}
-.tabs button{border:0;background:none;padding:8px 12px;color:var(--muted);border-bottom:2px solid transparent;font-weight:600}
+.tabs{display:flex;gap:2px;margin-top:1px;flex-wrap:wrap}
+.tabs button{border:0;background:none;padding:3px 10px;font-size:13px;color:var(--muted);border-bottom:2px solid transparent;font-weight:600}
 .tabs button.on{color:var(--navy);border-bottom-color:var(--navy)}
-.tabs .full{margin-left:auto;align-self:center;border:1px solid #c5d0db;border-radius:6px;padding:3px 10px;color:var(--navy);font-size:12px;background:#fff}
+.tabs .full{margin-left:auto;align-self:center;border:1px solid #c5d0db;border-radius:6px;padding:1px 8px;color:var(--navy);font-size:11.5px;background:#fff}
 .tabs .full:hover{background:#eef3f8}
 body.full header.top,body.full .head h2,body.full .meta,body.full .dropbar{display:none}
 body.full .head{padding-top:0}
 body.full .tabs{margin-top:0}
 .view{padding:10px 12px 24px}
-.view.tl{padding:8px 10px 24px}
-.btn{border:1px solid #c5d0db;background:#fff;border-radius:6px;padding:4px 9px;color:var(--ink);font-size:12px}
+.view.tl{padding:4px 8px 24px}
+.btn{border:1px solid #c5d0db;background:#fff;border-radius:5px;padding:1px 7px;color:var(--ink);font-size:12px}
 .btn:hover{background:#eef3f8}
 .btn.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
-.toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
-.toolbar input[type=search]{border:1px solid #c5d0db;border-radius:6px;padding:4px 8px;width:220px}
+.toolbar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:4px}
+.toolbar input[type=search]{border:1px solid #c5d0db;border-radius:5px;padding:1px 7px;width:190px;font-size:12px}
 .toolbar select{border:1px solid #c5d0db;border-radius:6px;padding:3px 6px;background:#fff}
 .group{display:flex;gap:0}
 .group .btn{border-radius:0;margin-left:-1px}
 .group .btn:first-child{border-radius:6px 0 0 6px;margin-left:0}
 .group .btn:last-child{border-radius:0 6px 6px 0}
-.chip{border:1px solid #c5d0db;background:#fff;border-radius:12px;padding:2px 9px;font-size:11.5px;color:var(--ink)}
+.chip{border:1px solid #c5d0db;background:#fff;border-radius:10px;padding:0 7px;font-size:11px;color:var(--ink)}
 .chip.on{background:#e3ecf6;border-color:#7f9bb8;font-weight:600}
-.count{color:var(--muted);font-size:12px;margin-left:auto}
+.count{color:var(--muted);font-size:11.5px;margin-left:auto;white-space:nowrap}
 .chartbox{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr);background:#fff;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0}
-.chartbox .cp{padding:6px 6px 2px;min-width:0}
+.chartbox .cp{padding:3px 6px 0;min-width:0}
 .chartbox .cp.A{border-right:1px solid var(--line)}
 .chartbox .cp.B{border-left:1px solid var(--line)}
 .chartbox .ct{display:flex;gap:10px;align-items:center;font-size:11.5px;color:var(--muted);flex-wrap:wrap;padding:0 4px}
 .chartbox .cm{background:#f8fafc;font-size:10.5px;color:var(--muted);padding:6px 5px;display:flex;flex-direction:column;justify-content:center;gap:4px;text-align:center}
-.chartbox svg{display:block;width:100%;height:140px;cursor:crosshair}
+.chartbox svg{display:block;width:100%;height:110px;cursor:crosshair}
 .chartbox:not([hidden])+.state .st{border-radius:0}
 .legend i{display:inline-block;width:10px;height:3px;vertical-align:middle;margin-right:4px}
 .state{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr);gap:0;flex:none}
-.state .st{background:#fff;border:1px solid var(--line);padding:5px 10px;font-size:12px;min-width:0}
+.state .st{background:#fff;border:1px solid var(--line);padding:1px 10px;font-size:12px;min-width:0}
 .state .st.A{border-top:3px solid var(--a);border-radius:8px 0 0 0}
 .state .st.B{border-top:3px solid var(--b);border-radius:0 8px 0 0}
-.state .mid{background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;text-align:center;padding:4px}
+.state .mid{background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;text-align:center;padding:1px 4px}
 .st .who{font-weight:700}
 .st.A .who{color:var(--a)}.st.B .who{color:var(--b)}
 .st .live{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
@@ -171,6 +172,17 @@ tr.click{cursor:pointer}tr.click:hover td{background:#f2f7fd}
 .card img{cursor:zoom-in}
 th.nw,td.nw{white-space:nowrap;overflow-wrap:normal}
 .hint{color:var(--muted);font-size:11.5px}
+#cats{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+#bubble{position:fixed;right:14px;bottom:14px;z-index:15;width:300px;background:#fff;border:1px solid #b9c8d8;border-radius:12px;box-shadow:0 6px 20px rgba(15,41,66,.22);padding:4px 6px 2px;animation:pop .18s ease-out}
+.app.dopen #bubble{right:calc(var(--dw,460px) + 14px)}
+@keyframes pop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+#bubble .bh{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:move;user-select:none;touch-action:none}
+#bubble .bh b{color:var(--ink)}
+#bubble .bh button{margin-left:auto;border:1px solid #c5d0db;background:#fff;border-radius:50%;width:18px;height:18px;line-height:14px;padding:0;font-size:12px;color:var(--navy)}
+#bubble svg{display:block;width:100%;height:96px;cursor:crosshair}
+#bubble .bl{font-size:10.5px;color:#33414f;padding:0 2px 2px;overflow-wrap:anywhere}
+#bubble.min{width:46px;height:46px;border-radius:50%;padding:0;background:var(--navy);border-color:var(--navy);display:flex;align-items:center;justify-content:center;cursor:pointer}
+#bubble.min span{color:#fff;font-size:10.5px;font-weight:700}
 .st .live{min-height:17px}
 </style>
 </head>
@@ -190,6 +202,7 @@ th.nw,td.nw{white-space:nowrap;overflow-wrap:normal}
     <div class="view" id="view"></div>
   </main>
   <aside class="drawer" id="drawer" aria-label="Message details"></aside>
+  <div id="bubble" hidden aria-label="Mini radio chart"></div>
 </div>
 <textarea id="payload" hidden>__DATA__</textarea>
 <script>
@@ -301,8 +314,8 @@ function openCall(c){
 }
 function renderHead(){
   const tabs=[["tl","L3 timeline"],["rca","Root cause"],["iss","Issues"],["nb","Neighbours"],["tx","UE Tx power"]];
-  $("#head").innerHTML=`<h2>Call ${C.id} <span class="tag ${C.status}">${C.status}</span> ${esc(C.cat)}</h2>
-  <div class="meta">${esc(C.start)} · A session ${C.sidA} (${esc(C.modeA)}) · B session ${C.sidB} (${esc(C.modeB)}) · ${C.msgs.length} L3 messages</div>
+  $("#head").innerHTML=`<div class="hline"><h2>Call ${C.id} <span class="tag ${C.status}">${C.status}</span> ${esc(C.cat)}</h2>
+  <div class="meta">${esc(C.start)} · A session ${C.sidA} (${esc(C.modeA)}) · B session ${C.sidB} (${esc(C.modeB)}) · ${C.msgs.length} L3 messages</div></div>
   <div class="dropbar"><b>${esc(C.label)}</b><span>${esc((C.side.split("\n").find(l=>l.startsWith("RCA focus"))||""))}</span><button class="btn" id="jump">Jump to ${C.status==="Dropped"?"drop":"failure"}</button></div>
   <div class="tabs"><button id="navopen" title="Show call list" aria-label="Show call list">&gt;&gt;</button>${tabs.map(([k,v])=>`<button data-t="${k}" class="${S.tab===k?"on":""}">${v}</button>`).join("")}<button class="full" id="full">${document.body.classList.contains("full")?"Exit full screen":"Full screen"}</button></div>`;
   $("#head").querySelectorAll(".tabs [data-t]").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;renderHead();renderView()});
@@ -313,6 +326,7 @@ function renderHead(){
 function renderView(){
   const v=$("#view");v.className="view"+(S.tab==="tl"?" tl":"");window.scrollTo(0,0);
   ({tl:viewTL,rca:viewRCA,iss:viewIss,nb:viewNB,tx:viewTX})[S.tab](v);
+  syncBubble();
 }
 
 /* ---------- timeline ---------- */
@@ -334,8 +348,9 @@ function viewTL(v){
     <div class="group" id="win">${[["all","Whole call"],["near","15 s before to 5 s after"]].map(([k,t])=>`<button class="btn ${S.win===k?"on":""}" data-k="${k}">${t}</button>`).join("")}</div>
     <input type="search" id="q" placeholder="Search messages, PCI, cause" value="${esc(S.q)}">
     <button class="btn ${S.chart?"on":""}" id="ch">Radio chart</button>
-    <span class="count" id="cnt"></span></div>
-  <div class="toolbar" id="cats">${CATS.filter(([k])=>C.msgs.some(m=>m.c===k)).map(([k,t])=>`<button class="chip ${S.cats.has(k)?"on":""}" data-k="${k}">${t}</button>`).join("")}<button class="chip" data-k="">Clear filters</button><span class="hint" style="margin-left:auto">Click a message or its buttons to open details</span></div>
+    <button class="btn ${S.cats.size||S.filters?"on":""}" id="flt" aria-expanded="${!!S.filters}">Filters${S.cats.size?" ("+S.cats.size+")":""}</button>
+    <span id="cats" ${S.filters||S.cats.size?"":"hidden"}>${CATS.filter(([k])=>C.msgs.some(m=>m.c===k)).map(([k,t])=>`<button class="chip ${S.cats.has(k)?"on":""}" data-k="${k}">${t}</button>`).join("")}<button class="chip" data-k="">Clear filters</button></span>
+    <span class="count" id="cnt" title="Click a message or its buttons to open details"></span></div>
   <div class="chartbox" id="cb" ${S.chart?"":"hidden"}></div>
   <div class="state"><div class="st A"><span class="who">A party (calling)</span></div><div class="mid">Shared time</div><div class="st B"><span class="who">B party (called)</span></div></div>
   <div class="timeline" id="tlist"></div>`;
@@ -344,9 +359,11 @@ function viewTL(v){
   v.querySelectorAll("#win button").forEach(b=>b.onclick=()=>{S.win=b.dataset.k;redo()});
   v.querySelectorAll("#cats button").forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(!k){S.cats.clear();S.q=""}else S.cats.has(k)?S.cats.delete(k):S.cats.add(k);redo()});
   $("#ch").onclick=()=>{S.chart=!S.chart;redo()};
+  $("#flt").onclick=()=>{if(S.cats.size){S.cats.clear();S.filters=false}else S.filters=!S.filters;redo()};
   let tm;$("#q").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value;drawList()},200)};
   if(S.chart)drawChart($("#cb"));
   drawList();
+  buildBubble();
 }
 function msgHtml(m,seg){
   const g=segOf(m);
@@ -404,7 +421,7 @@ function jumpTo(t){
 let chartX=()=>0;
 function series(side,fn){return C.msgs.filter(m=>m.s===side).map(m=>{const v=fn(m);return v==null?null:[m.t,v,m]}).filter(Boolean)}
 function lineChart(el,lines,opt){
-  const W=Math.max(200,el.clientWidth||1000),H=opt.h||140,P={l:42,r:22,t:8,b:18};
+  const W=Math.max(200,el.clientWidth||1000),H=opt.h||140,P=opt.mini?{l:30,r:12,t:6,b:15}:{l:42,r:22,t:8,b:18};
   const x=t=>P.l+(t-C.t0)/(C.t1-C.t0||1)*(W-P.l-P.r);
   const y=v=>P.t+(opt.max-Math.max(opt.min,Math.min(opt.max,v)))/(opt.max-opt.min)*(H-P.t-P.b);
   let g="";
@@ -420,12 +437,13 @@ function lineChart(el,lines,opt){
   }
   for(const m of C.msgs.filter(m=>m.ho&&(!opt.side||m.s===opt.side)))g+=`<path d="M${x(m.t)-4} ${P.t} l4 6 l4 -6z" fill="${m.s==="A"?"#1f6feb":"#0f8a6a"}" data-i="${m.i}"><title>${m.s} ${esc(m.n)} ${clk(m.t)}</title></path>`;
   if(opt.cursor)g+=`<line class="cursor" x1="0" x2="0" y1="${P.t}" y2="${H-P.b}" stroke="#0f2942" stroke-width="1"/>`;
+  if(opt.mini)g+=`<line class="mcursor" x1="0" x2="0" y1="${P.t}" y2="${H-P.b}" stroke="#0f2942" stroke-width="1.5"/>`;
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="${opt.cls||""}">${g}</svg>`;
   const svg=el.querySelector("svg");
   svg.onclick=e=>{
     const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W;
     const t=C.t0+(px-P.l)/(W-P.l-P.r)*(C.t1-C.t0);
-    if(e.target.dataset.i){const m=C.msgs[+e.target.dataset.i];goMsg(m,opt.dtab||"sum");return}
+    if(e.target.dataset.i&&!opt.mini){const m=C.msgs[+e.target.dataset.i];goMsg(m,opt.dtab||"sum");return}
     if(opt.onpick)opt.onpick(t);
   };
   return x;
@@ -434,8 +452,52 @@ function drawChart(box){
   const pane=s=>`<div class="cp ${s}"><div class="ct"><b style="color:var(--${s.toLowerCase()})">${s} party serving level (dBm)</b><span class="legend"><i style="background:var(--${s.toLowerCase()})"></i>LTE RSRP</span><span class="legend"><i style="background:#e0a800"></i>GSM RxLev</span></div><div></div></div>`;
   box.innerHTML=pane("A")+`<div class="cm"><b>Radio chart</b><span>▼ handover</span><span style="color:#c62828">dashed red: ${C.status.toLowerCase()}</span><span>Click a chart to jump to that time</span></div>`+pane("B");
   for(const s of "AB")chartX=lineChart(box.querySelector(`.cp.${s}>div:last-child`),[{col:s==="A"?"#1f6feb":"#0f8a6a",pts:series(s,m=>live(m)?m.m.lvl:null)}],
-    {h:140,side:s,min:-130,max:-60,ticks:[-70,-90,-110,-120],unit:"dBm",cursor:1,onpick:t=>{S.sel=null;closeDrawer();jumpTo(t)}});
+    {h:110,side:s,min:-130,max:-60,ticks:[-70,-90,-110,-120],unit:"dBm",cursor:1,onpick:t=>{S.sel=null;closeDrawer();jumpTo(t)}});
 }
+/* ---------- floating mini chart ---------- */
+let bubbleX=()=>0;
+function buildBubble(){
+  const B=$("#bubble");
+  B.classList.toggle("min",!!S.bmin);
+  if(S.bmin){B.innerHTML=`<span>Radio</span>`;B.title="Show the mini radio chart";B.onclick=()=>{S.bmin=false;buildBubble()};syncBubble();return}
+  B.onclick=null;B.title="";
+  B.innerHTML=`<div class="bh" title="Drag to move"><b>Radio</b><span class="legend"><i style="background:#1f6feb"></i>A</span><span class="legend"><i style="background:#0f8a6a"></i>B</span><span class="legend"><i style="background:#e0a800"></i>GSM</span><button id="bmin" title="Minimize" aria-label="Minimize mini chart">&minus;</button></div><div id="bc"></div><div class="bl" id="bl"></div>`;
+  const was=B.hidden;B.hidden=false;
+  if(B.style.left){B.style.left=Math.max(0,Math.min(innerWidth-B.offsetWidth,parseFloat(B.style.left)))+"px";B.style.top=Math.max(0,Math.min(innerHeight-170,parseFloat(B.style.top)))+"px"}
+  bubbleX=lineChart($("#bc"),[{col:"#1f6feb",pts:series("A",m=>live(m)?m.m.lvl:null)},{col:"#0f8a6a",pts:series("B",m=>live(m)?m.m.lvl:null)}],
+    {h:96,min:-130,max:-60,ticks:[-70,-90,-110],unit:"dBm",mini:1,onpick:t=>{S.sel=null;closeDrawer();jumpTo(t)}});
+  B.hidden=was;
+  $("#bmin").onclick=e=>{e.stopPropagation();S.bmin=true;buildBubble()};
+  const h=B.querySelector(".bh");
+  h.onpointerdown=e=>{
+    if(e.target.closest("button"))return;
+    e.preventDefault();if(h.setPointerCapture)h.setPointerCapture(e.pointerId);
+    const r=B.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
+    h.onpointermove=ev=>{B.style.left=Math.max(0,Math.min(innerWidth-r.width,ev.clientX-dx))+"px";B.style.top=Math.max(0,Math.min(innerHeight-r.height,ev.clientY-dy))+"px";B.style.right="auto";B.style.bottom="auto"};
+    h.onpointerup=h.onpointercancel=()=>{h.onpointermove=null};
+  };
+  syncBubble();
+}
+function viewTime(){
+  const L=$("#tlist");if(!L)return null;
+  const y=innerHeight/3;
+  for(const r of L.children){if(r.dataset.t&&r.getBoundingClientRect().bottom>=y)return +r.dataset.t}
+  return null;
+}
+function syncBubble(){
+  const B=$("#bubble"),cb=$("#cb");
+  const show=S.tab==="tl"&&S.chart&&!!cb&&cb.getBoundingClientRect().bottom<0;
+  B.hidden=!show;
+  if(!show||S.bmin)return;
+  const t=S.sel!=null?C.msgs[S.sel].t:viewTime();
+  const c=B.querySelector(".mcursor");
+  if(c&&t!=null){const x=bubbleX(t);c.setAttribute("x1",x);c.setAttribute("x2",x)}
+  if(t==null)return;
+  const last={};
+  for(const m of C.msgs){if(m.t>t)break;last[m.s]=m}
+  $("#bl").innerHTML=`<b>${clk(t)}</b> (${rel(t)})<br>`+["A","B"].map(s=>{const q=last[s]&&last[s].ctx.meas;return `<span style="color:var(--${s.toLowerCase()});font-weight:700">${s}</span> ${q?(q.m.rat==="GSM"?"RxLev ":"RSRP ")+q.m.lvl+" dBm":"no reading"}`}).join(" · ");
+}
+let sb=0;window.addEventListener("scroll",()=>{if(!sb)sb=requestAnimationFrame(()=>{sb=0;syncBubble()})},{passive:true});
 function goMsg(m,tab){
   if(S.tab!=="tl"){S.tab="tl";S.pin=m.i;renderHead();renderView()}
   if(!$("#r"+m.i)){S.pin=m.i;drawList()}
@@ -460,6 +522,7 @@ function layout(open){
 function redrawChart(){
   if(!C)return;
   if(S.tab==="tl"&&S.chart&&$("#cb")){drawChart($("#cb"));updateLive()}
+  syncBubble();
   if(S.tab==="tx"&&$("#txc"))drawTx();
 }
 function setNav(on){if(layout.open)S.navBeforeDrawer=on;keepPlace(()=>{$("#app").classList.toggle("navoff",!on);redrawChart()})}
@@ -492,7 +555,7 @@ function openMsg(i,tab){
   document.querySelectorAll(".row.sel").forEach(r=>r.classList.remove("sel"));
   const r=$("#r"+i);if(r)r.classList.add("sel");
   keepPlace(()=>{drawDrawer();layout(true)});
-  updateLive();
+  updateLive();syncBubble();
 }
 function step(d){
   const list=S.tab==="tl"?filtered():C.msgs;
