@@ -38,6 +38,10 @@ nav.calls h2{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;colo
 .tag.Failed{background:var(--amberbg);color:var(--amber)}
 main{flex:1;min-width:0}
 .app.dopen main{margin-right:var(--dw,460px)}
+.freeze{position:sticky;top:0;z-index:10;background:var(--bg)}
+#tbar{padding:4px 8px;border-bottom:1px solid var(--line)}
+#tbar .toolbar{margin:0}
+.row{scroll-margin-top:var(--fh,90px)}
 .head{background:#fff;border-bottom:1px solid var(--line)}
 .hline{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;background:var(--navy);color:#fff;padding:3px 10px}
 .head h2{margin:0;font-size:14px}
@@ -191,7 +195,7 @@ th.nw,td.nw{white-space:nowrap;overflow-wrap:normal}
     <div class="grip" id="navgrip" title="Drag to resize the call list"></div>
   </div>
   <main>
-    <div class="head" id="head"></div>
+    <div class="freeze" id="freeze"><div class="head" id="head"></div><div id="tbar" hidden></div></div>
     <div class="view" id="view"></div>
   </main>
   <aside class="drawer" id="drawer" aria-label="Message details"></aside>
@@ -323,6 +327,7 @@ function renderHead(){
 }
 function renderView(){
   const v=$("#view");v.className="view"+(S.tab==="tl"?" tl":"");window.scrollTo(0,0);
+  $("#tbar").hidden=S.tab!=="tl";if(S.tab!=="tl")$("#tbar").innerHTML="";
   ({tl:viewTL,rca:viewRCA,iss:viewIss,nb:viewNB,tx:viewTX})[S.tab](v);
   syncBubble();
 }
@@ -341,27 +346,29 @@ function filtered(){
   });
 }
 function viewTL(v){
-  v.innerHTML=`<div class="toolbar">
+  const T=$("#tbar");
+  T.innerHTML=`<div class="toolbar">
     <div class="group" id="mode">${[["focus","Focus"],["rel","All relevant"],["all","Every message"]].map(([k,t])=>`<button class="btn ${S.mode===k?"on":""}" data-k="${k}">${t}</button>`).join("")}</div>
     <div class="group" id="win">${[["all","Whole call"],["near","15 s before to 5 s after"]].map(([k,t])=>`<button class="btn ${S.win===k?"on":""}" data-k="${k}">${t}</button>`).join("")}</div>
     <input type="search" id="q" placeholder="Search messages, PCI, cause" value="${esc(S.q)}">
     <button class="btn ${S.chart?"on":""}" id="ch">Radio chart</button>
     <button class="btn ${S.cats.size||S.filters?"on":""}" id="flt" aria-expanded="${!!S.filters}">Filters${S.cats.size?" ("+S.cats.size+")":""}</button>
     <span id="cats" ${S.filters||S.cats.size?"":"hidden"}>${CATS.filter(([k])=>C.msgs.some(m=>m.c===k)).map(([k,t])=>`<button class="chip ${S.cats.has(k)?"on":""}" data-k="${k}">${t}</button>`).join("")}<button class="chip" data-k="">Clear filters</button></span>
-    <span class="count" id="cnt" title="Click a message or its buttons to open details"></span></div>
-  <div class="chartbox" id="cb" ${S.chart?"":"hidden"}></div>
+    <span class="count" id="cnt" title="Click a message or its buttons to open details"></span></div>`;
+  v.innerHTML=`<div class="chartbox" id="cb" ${S.chart?"":"hidden"}></div>
   <div class="state"><div class="st A"><span class="who">A party (calling)</span></div><div class="mid">Shared time</div><div class="st B"><span class="who">B party (called)</span></div></div>
   <div class="timeline" id="tlist"></div>`;
-  const redo=()=>{S.pin=null;viewTL(v)};
-  v.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>{S.mode=b.dataset.k;redo()});
-  v.querySelectorAll("#win button").forEach(b=>b.onclick=()=>{S.win=b.dataset.k;redo()});
-  v.querySelectorAll("#cats button").forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(!k){S.cats.clear();S.q=""}else S.cats.has(k)?S.cats.delete(k):S.cats.add(k);redo()});
+  const redo=()=>{const t=window.scrollY>0&&$("#tlist").getBoundingClientRect().top<frozenH()?viewTime():null;S.pin=null;viewTL(v);if(t!=null)jumpTo(t)};
+  T.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>{S.mode=b.dataset.k;redo()});
+  T.querySelectorAll("#win button").forEach(b=>b.onclick=()=>{S.win=b.dataset.k;redo()});
+  T.querySelectorAll("#cats button").forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(!k){S.cats.clear();S.q=""}else S.cats.has(k)?S.cats.delete(k):S.cats.add(k);redo()});
   $("#ch").onclick=()=>{S.chart=!S.chart;redo()};
   $("#flt").onclick=()=>{if(S.cats.size){S.cats.clear();S.filters=false}else S.filters=!S.filters;redo()};
   let tm;$("#q").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value;drawList()},200)};
   if(S.chart)drawChart($("#cb"));
   drawList();
   buildBubble();
+  document.documentElement.style.setProperty("--fh",frozenH()+8+"px");
 }
 function msgHtml(m,seg){
   const g=segOf(m);
@@ -407,6 +414,7 @@ function updateLive(){
   const t=S.sel!=null?C.msgs[S.sel].t:S.cursor;
   document.querySelectorAll(".cursor").forEach(c=>{c.style.display=t==null?"none":"";if(t!=null){const x=chartX(t);c.setAttribute("x1",x);c.setAttribute("x2",x)}});
 }
+const frozenH=()=>$("#freeze").offsetHeight;
 function scrollRow(r){if(r)window.scrollTo(0,Math.max(0,r.getBoundingClientRect().top+window.scrollY-window.innerHeight/3))}
 function jumpTo(t){
   const L=$("#tlist");if(!L)return;
@@ -484,7 +492,7 @@ function viewTime(){
 }
 function syncBubble(){
   const B=$("#bubble"),cb=$("#cb");
-  const show=S.tab==="tl"&&S.chart&&!!cb&&cb.getBoundingClientRect().bottom<0;
+  const show=S.tab==="tl"&&S.chart&&!!cb&&cb.getBoundingClientRect().bottom<frozenH();
   B.hidden=!show;
   if(!show||S.bmin)return;
   const t=S.sel!=null?C.msgs[S.sel].t:viewTime();
@@ -505,7 +513,7 @@ function goMsg(m,tab){
 
 /* ---------- drawer ---------- */
 function keepPlace(fn){
-  const r=$(".row.sel")||[...document.querySelectorAll(".row")].find(x=>x.getBoundingClientRect().bottom>0);
+  const r=$(".row.sel")||[...document.querySelectorAll(".row")].find(x=>x.getBoundingClientRect().bottom>frozenH());
   const before=r?r.getBoundingClientRect().top:0;
   fn();
   if(r&&window.scrollY>0)window.scrollBy(0,r.getBoundingClientRect().top-before);
