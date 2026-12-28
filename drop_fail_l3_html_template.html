@@ -16,10 +16,7 @@ html,body{margin:0;min-height:100%}
 body{font:14px/1.4 "Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
 button,input,select{font:inherit}
 button{cursor:pointer}
-header.top{background:var(--navy);color:#fff;padding:3px 12px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-header.top h1{font-size:13px;margin:0;font-weight:600}
-header.top .sub{color:#b9c8d8;font-size:11px}
-.app{display:flex;align-items:flex-start;min-height:calc(100vh - 40px)}
+.app{display:flex;align-items:flex-start;min-height:100vh}
 .side{flex:none;display:flex;align-self:flex-start;background:#fff;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
 nav.calls{width:var(--navw,160px);padding:6px;overflow:hidden}
 nav.calls h2{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:8px 3px 4px}
@@ -41,18 +38,18 @@ nav.calls h2{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;colo
 .tag.Failed{background:var(--amberbg);color:var(--amber)}
 main{flex:1;min-width:0}
 .app.dopen main{margin-right:var(--dw,460px)}
-.head{background:#fff;border-bottom:1px solid var(--line);padding:3px 10px 0}
-.hline{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.head{background:#fff;border-bottom:1px solid var(--line)}
+.hline{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;background:var(--navy);color:#fff;padding:3px 10px}
 .head h2{margin:0;font-size:14px}
-.meta{color:var(--muted);font-size:11.5px}
-.dropbar{margin-top:2px;border:1px solid #f0b4b4;background:var(--redbg);color:#8e1b1b;border-radius:5px;padding:1px 4px 1px 8px;font-size:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.dropbar button{margin-left:auto}
-.tabs{display:flex;gap:2px;margin-top:1px;flex-wrap:wrap}
+.meta{color:#c9d6e3;font-size:11.5px}
+.dropbar{align-self:center;margin-left:8px;border:1px solid #f0b4b4;background:var(--redbg);color:#8e1b1b;border-radius:5px;padding:0 2px 0 7px;font-size:11.5px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tabs .dropbar button{border:1px solid #e3a0a0;background:#fff;border-radius:4px;padding:0 6px;margin:1px 0;color:#8e1b1b;font-size:11px}
+.tabs{display:flex;gap:2px;padding:0 8px;flex-wrap:wrap;align-items:center}
 .tabs button{border:0;background:none;padding:3px 10px;font-size:13px;color:var(--muted);border-bottom:2px solid transparent;font-weight:600}
 .tabs button.on{color:var(--navy);border-bottom-color:var(--navy)}
 .tabs .full{margin-left:auto;align-self:center;border:1px solid #c5d0db;border-radius:6px;padding:1px 8px;color:var(--navy);font-size:11.5px;background:#fff}
 .tabs .full:hover{background:#eef3f8}
-body.full header.top,body.full .head h2,body.full .meta,body.full .dropbar{display:none}
+body.full .hline{display:none}
 body.full .head{padding-top:0}
 body.full .tabs{margin-top:0}
 .view{padding:10px 12px 24px}
@@ -187,10 +184,6 @@ th.nw,td.nw{white-space:nowrap;overflow-wrap:normal}
 </style>
 </head>
 <body>
-<header class="top">
-  <h1>Bogura Call Drop and Fail L3 Explorer</h1>
-  <span class="sub" id="sub">Robi VoLTE drive test</span>
-</header>
 <div id="loading">Loading Layer 3 data<noscript><br>This report needs JavaScript. Download the file and open it in Chrome, Edge, or Firefox.</noscript></div>
 <div class="app" id="app" hidden>
   <div class="side">
@@ -220,8 +213,6 @@ function boot(){
   box.remove();
   DATA.calls.forEach(prep);
   $("#loading").remove();$("#app").hidden=false;
-  const d=DATA.calls.filter(c=>c.status==="Dropped").length;
-  $("#sub").textContent=`Robi VoLTE drive test · ${d} dropped and ${DATA.calls.length-d} failed calls · A party left, B party right`;
   const h=parseInt(location.hash.slice(1));
   openCall(DATA.calls.find(c=>c.id===h)||DATA.calls[0]);
 }
@@ -312,12 +303,19 @@ function openCall(c){
   nav.querySelectorAll(".call").forEach(b=>b.onclick=()=>openCall(DATA.calls.find(x=>x.id==b.dataset.id)));
   renderHead();renderView();
 }
+function dropShort(){
+  const [a,b]=C.marks;
+  return `${a.s} ${a.clock}`+(b?` → ${b.s} +${((b.t-a.t)/1000).toFixed(2)} s`:"");
+}
+function rcaShort(){
+  const l=(C.side.split("\n").find(x=>x.startsWith("RCA focus"))||"").replace(/^RCA focus:\s*/,"");
+  return l?"RCA: "+l.replace(/ \((called|calling)\)/,"").replace(" — ",", ").replace("Both sides","Both"):"";
+}
 function renderHead(){
   const tabs=[["tl","L3 timeline"],["rca","Root cause"],["iss","Issues"],["nb","Neighbours"],["tx","UE Tx power"]];
   $("#head").innerHTML=`<div class="hline"><h2>Call ${C.id} <span class="tag ${C.status}">${C.status}</span> ${esc(C.cat)}</h2>
   <div class="meta">${esc(C.start)} · A session ${C.sidA} (${esc(C.modeA)}) · B session ${C.sidB} (${esc(C.modeB)}) · ${C.msgs.length} L3 messages</div></div>
-  <div class="dropbar"><b>${esc(C.label)}</b><span>${esc((C.side.split("\n").find(l=>l.startsWith("RCA focus"))||""))}</span><button class="btn" id="jump">Jump to ${C.status==="Dropped"?"drop":"failure"}</button></div>
-  <div class="tabs"><button id="navopen" title="Show call list" aria-label="Show call list">&gt;&gt;</button>${tabs.map(([k,v])=>`<button data-t="${k}" class="${S.tab===k?"on":""}">${v}</button>`).join("")}<button class="full" id="full">${document.body.classList.contains("full")?"Exit full screen":"Full screen"}</button></div>`;
+  <div class="tabs"><button id="navopen" title="Show call list" aria-label="Show call list">&gt;&gt;</button>${tabs.map(([k,v])=>`<button data-t="${k}" class="${S.tab===k?"on":""}">${v}</button>`).join("")}<div class="dropbar" title="${esc(C.label)}"><b>${dropShort()}</b><span>${esc(rcaShort())}</span><button id="jump">Jump</button></div><button class="full" id="full">${document.body.classList.contains("full")?"Exit full screen":"Full screen"}</button></div>`;
   $("#head").querySelectorAll(".tabs [data-t]").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;renderHead();renderView()});
   $("#navopen").onclick=()=>setNav(true);
   $("#full").onclick=()=>setFull(!document.body.classList.contains("full"));
