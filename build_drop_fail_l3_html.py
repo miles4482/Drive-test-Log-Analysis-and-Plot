@@ -28,7 +28,7 @@ L3_DIRS = {
 }
 DUMP = ROOT / "System DUMP.xlsb"
 TEMPLATE = ROOT / "drop_fail_l3_html_template.html"
-VERSION = "2.61"
+VERSION = "2.62"
 OUT = ROOT / "output" / f"Bogura_Drop_Fail_L3_Interactive_v{VERSION}.html"
 APP = ROOT / "l3-explorer" / "index.html"
 
@@ -576,7 +576,9 @@ def category(msg: Msg) -> str:
         return "sip"
     if n in ("DCCH-MeasurementReport", "Measurement Report", "Packet Measurement Report message"):
         return "meas"
-    if "Reestablishment" in n or "Re-Establishment" in n or "UEInformationResponse" in n or n.endswith("Reject"):
+    if "Reestablishment" in n or "Re-Establishment" in n:
+        return "reest"
+    if "UEInformationResponse" in n or n.endswith("Reject"):
         return "fail"
     if any(k in n for k in ("Disconnect", "Release", "Deactivate", "SM Status")):
         return "release"
@@ -1438,8 +1440,9 @@ class Side:
                     self.seg["src"] = self.seg["src"] or "Immediate Assignment"
             if "re-establishment" in (t.get("Establishment cause") or ""):
                 rec["sum"].append("For call re-establishment")
-                rec["c"] = "fail"
+                rec["c"] = "reest"
                 rec["key"] = 1
+                rec.pop("noise", None)
         if n == "Immediate Assignment Reject":
             self.cause(rec, "Immediate assignment rejected", bad=False)
 
@@ -1509,6 +1512,7 @@ class Side:
         if n == "CM Re-Establishment Request":
             self.cause(rec, "UE attempts GSM call re-establishment")
             self.fact(rec, "Previous LAC", t.get("LAC"))
+            rec["c"] = "reest"
             rec["key"] = 1
         if n == "CM Service Reject":
             self.cause(rec, f"CM service reject: {enum(t.get('Cause value'))}")
@@ -1518,7 +1522,10 @@ class Side:
             self.fact(rec, "Previous LAC", t.get("LAC"))
             rec["sum"].append(enum(t.get("Location Update Type")))
         if n == "GPRS Suspension Request":
-            self.fact(rec, "Suspension cause", enum(t.get("Suspension cause value")))
+            cause = enum(t.get("Suspension cause value"))
+            self.fact(rec, "Suspension cause", cause)
+            if "re-establishment" in (cause or ""):
+                rec["sum"].append("GPRS suspended for call re-establishment")
             rec["noise"] = 1
         if m.layer == "SM" and t.get("SM cause"):
             self.cause(rec, f"SM cause {enum(t.get('SM cause'))}")
@@ -1755,6 +1762,7 @@ class Side:
             if seg["rat"] == "GSM" and seg.get("arfcn") is not None and seg.get("ncc") is not None and seg.get("ci") is not None:
                 gsm_known[(seg["arfcn"], f"{seg['ncc']}-{seg['bcc']}")] = seg["ci"]
         self.gsm_known = gsm_known
+        self.mark_reest()
         for rec in self.out:
             seg = self.segments[rec["seg"]]
             raw = rec.pop("_gsm", None)
@@ -1789,12 +1797,45 @@ class Side:
             m = rec.pop("_m")
             if m.name == "DCCH-RRCConnectionReconfigurationComplete" and rec.get("key"):
                 rec.pop("noise", None)
+            if rec.get("c") == "reest":
+                rec.pop("noise", None)
             meas = rec.get("m")
             if meas and meas["rat"] == "LTE" and not meas.get("rlf"):
                 for nb in rec.get("nb", []):
                     if nb["rat"] == "LTE" and nb.get("f") == seg.get("earfcn") and nb.get("lvl") is not None and nb["lvl"] - meas["lvl"] >= 3:
                         rec.setdefault("iss", []).append(f"Intra-frequency neighbour PCI {nb['pci']} is {nb['lvl'] - meas['lvl']} dB stronger than serving")
                         break
+
+    def mark_reest(self):
+        """Keep the messages that belong to one call re-establishment attempt."""
+        active = False
+        until = 0
+        for rec in self.out:
+            if rec.get("c") == "reest":
+                active = True
+                until = rec["t"] + 8000
+                rec["key"] = 1
+                rec.pop("noise", None)
+                continue
+            if not active:
+                continue
+            if rec["t"] > until or rec["n"] in ("Channel Release", "RRCConnectionRelease", "CM Service Reject",
+                                                 "RRCConnectionReestablishmentReject", "Disconnect", "Release"):
+                if rec["n"] == "CM Service Reject" and rec["t"] <= until:
+                    rec["c"] = "reest"
+                    rec["key"] = 1
+                    rec.pop("noise", None)
+                    rec.setdefault("sum", []).append("Call re-establishment rejected")
+                active = False
+                continue
+            if rec["n"] in ("Classmark Change", "GPRS Suspension Request", "Ciphering Mode Command", "Ciphering Mode Complete"):
+                rec["c"] = "reest"
+                rec["key"] = 1
+                rec.pop("noise", None)
+                if rec["n"] == "Classmark Change":
+                    rec.setdefault("sum", []).append("Sent during call re-establishment")
+                if rec["n"].startswith("Ciphering Mode"):
+                    rec.setdefault("sum", []).append("During call re-establishment")
 
 
 def estimate_tx(r: int, common: dict, ded: dict, cell: Cell | None, src: str) -> dict | None:
@@ -1919,7 +1960,7 @@ def build_call(f: dict, by_eci, by_pci, cell_power: dict) -> dict:
         marks.append({"s": side, "t": ms, "clock": clock})
         cands = [r for r in msgs if r["s"] == side and abs(r["t"] - ms) <= 1500]
         if cands:
-            pref = [r for r in cands if r["c"] in ("release", "fail") or r.get("cause")]
+            pref = [r for r in cands if r["c"] in ("release", "fail", "reest") or r.get("cause")]
             best = min(pref or cands, key=lambda r: abs(r["t"] - ms))
             best["mark"] = 1
             best.pop("noise", None)
