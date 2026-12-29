@@ -164,6 +164,16 @@ pre.raw mark{background:#f4d03f;color:#000}
 .card li{margin-bottom:4px;overflow-wrap:anywhere}
 .card img{width:100%;border-radius:6px;border:1px solid var(--line)}
 .wide{grid-column:1/-1}
+.ov.findings{min-width:1080px}
+.ov.findings th{white-space:normal}
+.ov td,.ov th{overflow-wrap:break-word}
+.ov td{vertical-align:top}
+.ov .find,.ov .sol{min-width:240px}
+.ov .cat{min-width:130px}
+.ov ul{margin:0;padding-left:16px}
+.ov li{margin-bottom:3px}
+.ov tr.on td{background:#eef3f8}
+.ovscroll{overflow-x:auto}
 .link{color:#1d4ed8;cursor:pointer;text-decoration:underline;background:none;border:0;padding:0;text-align:left}
 tr.click{cursor:pointer}tr.click:hover td{background:#f2f7fd}
 .bigchart{width:100%;height:220px;display:block}
@@ -216,7 +226,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clk=ms=>{const s=Math.floor(ms/1000),p=n=>String(n).padStart(2,"0");return `${p(Math.floor(s/3600))}:${p(Math.floor(s/60)%60)}:${p(s%60)}.${String(ms%1000).padStart(3,"0")}`};
 const rel=ms=>{const d=(ms-C.drop)/1000;return (d>0?"+":"")+d.toFixed(2)+" s"};
-let DATA,C,S={tab:"tl",mode:"focus",win:"all",issSide:"",cats:new Set(),q:"",sel:null,dtab:"sum",chart:true,rawq:"",nbSide:"A",txSide:"A"};
+let DATA,C,S={tab:"ov",mode:"focus",win:"all",issSide:"",cats:new Set(),q:"",sel:null,dtab:"sum",chart:true,rawq:"",nbSide:"A",txSide:"A"};
 const CATS=[["sip","SIP"],["meas","Measurements"],["mobility","Handover"],["release","Release"],["reest","Call re-est"],["fail","Failure"],["rrc","RRC"],["nas","NAS / CC"],["sysinfo","System info"],["gprs","GPRS"],["paging","Paging"]];
 
 function boot(){
@@ -419,20 +429,42 @@ function rcaShort(){
   return l?"RCA: "+l.replace(/ \((called|calling)\)/,"").replace(" — ",", ").replace("Both sides","Both"):"";
 }
 function renderHead(){
-  const tabs=[["tl","L3 timeline"],["rca","Root cause"],["iss","Issues"],["nb","Neighbours"],["tx","UE Tx power"],["cd","Codec"]];
-  $("#head").innerHTML=`<div class="hline"><h2>Call ${C.id} <span class="tag ${C.status}">${C.status}</span> ${esc(C.cat)}</h2>
-  <div class="meta">${esc(C.start)} · A session ${C.sidA} (${esc(C.modeA)}) · B session ${C.sidB} (${esc(C.modeB)}) · ${C.msgs.length} L3 messages</div></div>
-  <div class="tabs"><button id="navopen" title="Show call list" aria-label="Show call list">&gt;&gt;</button>${tabs.map(([k,v])=>`<button data-t="${k}" class="${S.tab===k?"on":""}">${v}</button>`).join("")}<div class="dropbar" title="${esc(C.label)}"><b>${dropShort()}</b><span>${esc(rcaShort())}</span><button id="jump">Jump</button></div><button class="full" id="full">${document.body.classList.contains("full")?"Exit full screen":"Full screen"}</button></div>`;
+  const tabs=[["ov","Summary"],["rca","Root cause"],["tl","L3 timeline"],["iss","Issues"],["nb","Neighbours"],["tx","UE Tx power"],["cd","Codec"]];
+  const dropped=DATA.calls.filter(c=>c.status==="Dropped").length,failed=DATA.calls.length-dropped;
+  const title=S.tab==="ov"?`<h2>All drop and failed calls</h2><div class="meta">${DATA.calls.length} calls · ${dropped} dropped · ${failed} failed</div>`
+    :`<h2>Call ${C.id} <span class="tag ${C.status}">${C.status}</span> ${esc(C.cat)}</h2><div class="meta">${esc(C.start)} · A session ${C.sidA} (${esc(C.modeA)}) · B session ${C.sidB} (${esc(C.modeB)}) · ${C.msgs.length} L3 messages</div>`;
+  const drop=S.tab==="ov"?"":`<div class="dropbar" title="${esc(C.label)}"><b>${dropShort()}</b><span>${esc(rcaShort())}</span><button id="jump">Jump</button></div>`;
+  $("#head").innerHTML=`<div class="hline">${title}</div>
+  <div class="tabs"><button id="navopen" title="Show call list" aria-label="Show call list">&gt;&gt;</button>${tabs.map(([k,v])=>`<button data-t="${k}" class="${S.tab===k?"on":""}">${v}</button>`).join("")}${drop}<button class="full" id="full">${document.body.classList.contains("full")?"Exit full screen":"Full screen"}</button></div>`;
   $("#head").querySelectorAll(".tabs [data-t]").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;renderHead();renderView()});
   $("#navopen").onclick=()=>setNav(true);
   $("#full").onclick=()=>setFull(!document.body.classList.contains("full"));
-  $("#jump").onclick=()=>{S.tab="tl";S.sel=null;closeDrawer();S.cats.clear();S.q="";renderHead();renderView();jumpTo(C.drop)};
+  if($("#jump"))$("#jump").onclick=()=>{S.tab="tl";S.sel=null;closeDrawer();S.cats.clear();S.q="";renderHead();renderView();jumpTo(C.drop)};
 }
 function renderView(){
   const v=$("#view");v.className="view"+(S.tab==="tl"?" tl":"");window.scrollTo(0,0);
   $("#tbar").hidden=S.tab!=="tl";if(S.tab!=="tl")$("#tbar").innerHTML="";
-  ({tl:viewTL,rca:viewRCA,iss:viewIss,nb:viewNB,tx:viewTX,cd:viewCD})[S.tab](v);
+  ({ov:viewOV,tl:viewTL,rca:viewRCA,iss:viewIss,nb:viewNB,tx:viewTX,cd:viewCD})[S.tab](v);
   syncBubble();
+}
+function bullets(items){return `<ul>${items.filter(x=>x&&x!=="•").map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`}
+function viewOV(v){
+  const calls=DATA.calls,drop=calls.filter(c=>c.status==="Dropped"),fail=calls.filter(c=>c.status==="Failed");
+  const cats=[];
+  for(const c of calls){let g=cats.find(x=>x.cat===c.cat);if(!g){g={cat:c.cat,drop:0,fail:0,ids:[]};cats.push(g)}g[c.status==="Dropped"?"drop":"fail"]++;g.ids.push(c.id)}
+  const reest=calls.filter(c=>c.msgs.some(m=>m.c==="reest")).map(c=>c.id);
+  const srvcc=calls.filter(c=>c.msgs.some(m=>m.n&&m.n.includes("MobilityFromEUTRA"))).map(c=>c.id);
+  v.innerHTML=`<div class="cards">
+  <div class="card wide"><h3>Drop and fail summary</h3>
+  <div class="kpis">${[["Calls",calls.length],["Dropped",drop.length],["Failed",fail.length],["Calls with SRVCC to GSM",srvcc.length],["Calls with call re-establishment",reest.length]].map(([k,n])=>`<div class="kpi"><small>${k}</small><b>${n}</b></div>`).join("")}</div>
+  <div class="note">Major findings and solutions are the full Layer 3 root cause and solution for each call. Click a row to open that call on Root cause. Use L3 timeline to inspect the messages.</div></div>
+  <div class="card wide"><h3>Findings by category</h3>
+  <table class="ov"><tr><th>Category</th><th>Dropped</th><th>Failed</th><th>Calls</th></tr>${cats.map(g=>`<tr><td>${esc(g.cat)}</td><td>${g.drop}</td><td>${g.fail}</td><td>${g.ids.map(id=>`<button class="link" data-id="${id}" data-go="rca">Call ${id}</button>`).join(", ")}</td></tr>`).join("")}</table></div>
+  <div class="card wide"><h3>Major findings</h3>
+  <div class="ovscroll"><table class="ov findings"><colgroup><col style="width:92px"><col style="width:78px"><col style="width:148px"><col style="width:112px"><col style="width:150px"><col><col><col style="width:72px"><col style="width:72px"></colgroup><tr><th>Call</th><th>Result</th><th>Start</th><th>First drop or fail</th><th>Category</th><th class="find">Major finding</th><th class="sol">Solution</th><th>A min RSRP</th><th>B min RSRP</th></tr>
+  ${calls.map(c=>{const k=c.marks[0];return `<tr class="click ${c===C?"on":""}" data-id="${c.id}" data-go="rca"><td>Call ${c.id}<br><button class="link" data-id="${c.id}" data-go="tl">L3 timeline</button></td><td class="nw"><span class="tag ${c.status}">${c.status}</span></td><td class="nw">${esc(c.start)}</td><td class="nw">${k.s} ${k.clock}</td><td class="cat">${esc(c.cat)}</td><td class="find">${bullets(c.root)}</td><td class="sol">${bullets(c.solution)}</td><td class="nw">${c.kpi.min_rsrp_a==null?"n/a":c.kpi.min_rsrp_a+" dBm"}</td><td class="nw">${c.kpi.min_rsrp_b==null?"n/a":c.kpi.min_rsrp_b+" dBm"}</td></tr>`}).join("")}</table></div></div>
+  </div>`;
+  v.querySelectorAll("[data-id]").forEach(e=>e.onclick=ev=>{ev.stopPropagation();const c=DATA.calls.find(x=>x.id==e.dataset.id);S.tab=e.dataset.go;openCall(c)});
 }
 
 /* ---------- timeline ---------- */
