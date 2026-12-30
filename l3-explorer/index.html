@@ -177,9 +177,10 @@ pre.raw mark{background:#f4d03f;color:#000}
 table.sheet{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff}
 table.sheet th{background:#1f4e79;color:#fff;font-weight:700;text-align:center;white-space:nowrap;border:1px solid #163a5c;padding:6px 7px}
 table.sheet td{border:1px solid #c5d0db;text-align:center;vertical-align:middle;padding:5px 6px;overflow-wrap:break-word}
-table.sheet td.sess,table.sheet td.why{text-align:left}
+table.sheet td.sess,table.sheet td.why,table.sheet td.codec{text-align:left}
 table.sheet td.sess,table.sheet td.typ,table.sheet td.qty{white-space:nowrap}
 table.sheet td.why{min-width:220px}
+table.sheet td.codec{min-width:150px}
 table.sheet tr.click:hover td{background:#f2f7fd}
 table.sheet .res{font-weight:700}
 table.sheet .res.Dropped{color:#c00000}
@@ -474,6 +475,48 @@ function rsrpFinding(c){
   const st=(s,v)=>v==null?`${s} start RSRP n/a`:`${s} start RSRP ${v} dBm`;
   return `${part("A",a)}. ${part("B",b)}. ${st("A",c.kpi.start_rsrp_a)}. ${st("B",c.kpi.start_rsrp_b)}. These are the lowest LTE serving levels during the call, and the start levels at call setup.`;
 }
+function codecUsed(c,s){
+  return c.msgs.filter(m=>m.s===s&&m.cd&&!m.cd.dup&&m.cd.role!=="offer");
+}
+function lastCodecAt(c,s,t){
+  const used=codecUsed(c,s).filter(m=>m.t<=t);
+  return used.length?used[used.length-1]:null;
+}
+function codecWhen(c,s){
+  const mk=c.marks.find(k=>k.s===s);
+  return mk?mk.t:c.marks[c.marks.length-1].t;
+}
+function codecShort(m){
+  if(!m)return "Not selected";
+  const d=m.cd,top=d.list[0];
+  const rate=d.rat==="GSM"&&d.start?`starts ${d.start} kbps`:(top.rate||"");
+  return `${top.n} on ${d.rat==="GSM"?"2G":"VoLTE"}${rate?" · "+rate:""}`;
+}
+function codecFinding(c){
+  const word=c.status==="Dropped"?"drop":"failure";
+  return ["A","B"].map(s=>{
+    const t=codecWhen(c,s),at=lastCodecAt(c,s,t),seq=codecUsed(c,s).filter(m=>m.t<=t),later=codecUsed(c,s).filter(m=>m.t>t);
+    let line;
+    if(at){
+      const d=at.cd,top=d.list[0];
+      line=`${s} party last codec at the ${word} was ${top.n} on ${d.rat==="GSM"?"2G":"VoLTE"}, set by ${at.n} at ${clk(at.t)}.`;
+      if(d.prev)line+=` It changed from ${d.prev}.`;
+      if(d.rat==="GSM"&&d.start)line+=` The GSM channel started at ${d.start} kbps.`;
+      if(top.rate)line+=` Allowed rates were ${top.rate}.`;
+      const path=seq.map(m=>m.cd.list[0].n).filter((n,i,a)=>i===0||n!==a[i-1]);
+      if(path.length>1)line+=` Codec path was ${path.join(" then ")}.`;
+    }else{
+      const off=c.msgs.filter(m=>m.s===s&&m.cd&&m.cd.role==="offer"&&m.t<=t).pop();
+      line=`${s} party had no selected codec at the ${word}.`;
+      if(off)line+=` The last offer was ${[...new Set(off.cd.list.map(x=>x.n))].join(", ")}.`;
+    }
+    if(later.length){
+      const m=later[later.length-1];
+      line+=` After the ${word}, ${m.cd.list[0].n} was selected at ${clk(m.t)}.`;
+    }
+    return line;
+  });
+}
 function startMs(c){
   const clock=c.start.split(" ")[1],p=clock.split(":");
   return Math.round((+p[0]*3600+ +p[1]*60+ +p[2])*1000);
@@ -565,7 +608,13 @@ function summaryRow(c){
   const party=c.marks.length>1?c.marks.map(k=>k.s).join(" then "):side;
   const start=c.kpi["start_rsrp_"+side.toLowerCase()];
   const lvlTxt=lvl==null?"":(rat==="GSM"?"RxLev ":"RSRP ")+lvl+" dBm"+(src==="LTE start"?" at start":"")+(rat==="LTE"&&src!=="LTE start"&&start!=null&&start<-120?" · start "+start+" dBm":"");
-  return {side,cell,dist,cov,qual,badQ,party,type:to2g?"VoLTE to 2G":"VoLTE",time:durTxt(mk.t-startMs(c)),clock:mk.clock,reason:summaryReason(c),lvlTxt,q};
+  const codec=["A","B"].map(s=>{
+    const at=lastCodecAt(c,s,codecWhen(c,s));
+    const later=codecUsed(c,s).filter(m=>m.t>codecWhen(c,s));
+    const extra=!at&&later.length?`Later ${later[later.length-1].cd.list[0].n}`:"";
+    return {s,text:codecShort(at),extra};
+  });
+  return {side,cell,dist,cov,qual,badQ,party,type:to2g?"VoLTE to 2G":"VoLTE",time:durTxt(mk.t-startMs(c)),clock:mk.clock,reason:summaryReason(c),lvlTxt,q,codec};
 }
 function viewOV(v){
   const calls=DATA.calls,drop=calls.filter(c=>c.status==="Dropped"),fail=calls.filter(c=>c.status==="Failed");
@@ -576,14 +625,14 @@ function viewOV(v){
   v.innerHTML=`<div class="cards">
   <div class="card wide"><h3>Drop and fail summary</h3>
   <div class="kpis">${[["Calls",calls.length],["Dropped",drop.length],["Failed",fail.length],["Calls with SRVCC to GSM",srvcc.length],["Calls with call re-establishment",reest.length]].map(([k,n])=>`<div class="kpi"><small>${k}</small><b>${n}</b></div>`).join("")}</div>
-  <div class="ovscroll"><table class="sheet"><colgroup><col style="width:132px"><col style="width:92px"><col style="width:72px"><col style="width:78px"><col style="width:88px"><col style="width:128px"><col style="width:78px"><col style="width:108px"><col style="width:72px"><col></colgroup><tr><th>Session</th><th>Type</th><th>Result</th><th>Party</th><th>Time</th><th>Serving cell</th><th>Distance</th><th>Coverage</th><th>Quality</th><th>Reason</th></tr>
-  ${calls.map(c=>{const r=summaryRow(c);return `<tr class="click ${c===C?"on":""}" data-id="${c.id}" data-go="rca"><td class="sess">Call ${c.id}<br>A ${esc(c.sidA)}<br>B ${esc(c.sidB)}</td><td class="typ">${esc(r.type)}</td><td><span class="res ${c.status}">${esc(c.status)}</span></td><td class="nw">${esc(r.party)}</td><td class="nw">${esc(r.time)}<small>${esc(r.clock)}</small></td><td>${esc(r.cell)}<small>${r.side} party</small></td><td class="nw">${esc(r.dist)}</td><td><span class="cov ${r.cov.k}">${esc(r.cov.t)}</span>${r.lvlTxt?`<small>${esc(r.lvlTxt)}</small>`:""}</td><td class="qty"><span class="qual ${r.badQ?"bad":""}">${esc(r.qual)}</span></td><td class="why">${esc(r.reason)}</td></tr>`}).join("")}</table></div>
-  <div class="note">Time is the duration from call start to the first drop or fail. Serving cell, coverage, and quality are for the party that dropped or failed first. LTE coverage is Weak below −120 dBm, Partly weak from −120 dBm up to below −110 dBm, and Above limit at −110 dBm or better. GSM coverage is Weak below −95 dBm, Partly weak from −95 dBm up to below −85 dBm, and Above limit at −85 dBm or better. GSM quality shows >= 5 when RxQual is 5 or worse. LTE quality is the serving RSRQ, and it is poor at −20 dB or worse. LTE distance is from the call location to the serving site. The system dump has no 2G sites, so a 2G distance is the timing-advance estimate when the log has one. Click a row to open that call on Root cause.</div></div>
+  <div class="ovscroll"><table class="sheet"><colgroup><col style="width:132px"><col style="width:92px"><col style="width:72px"><col style="width:78px"><col style="width:88px"><col style="width:128px"><col style="width:78px"><col style="width:108px"><col style="width:72px"><col style="width:168px"><col></colgroup><tr><th>Session</th><th>Type</th><th>Result</th><th>Party</th><th>Time</th><th>Serving cell</th><th>Distance</th><th>Coverage</th><th>Quality</th><th>Last codec</th><th>Reason</th></tr>
+  ${calls.map(c=>{const r=summaryRow(c);return `<tr class="click ${c===C?"on":""}" data-id="${c.id}" data-go="rca"><td class="sess">Call ${c.id}<br>A ${esc(c.sidA)}<br>B ${esc(c.sidB)}</td><td class="typ">${esc(r.type)}</td><td><span class="res ${c.status}">${esc(c.status)}</span></td><td class="nw">${esc(r.party)}</td><td class="nw">${esc(r.time)}<small>${esc(r.clock)}</small></td><td>${esc(r.cell)}<small>${r.side} party</small></td><td class="nw">${esc(r.dist)}</td><td><span class="cov ${r.cov.k}">${esc(r.cov.t)}</span>${r.lvlTxt?`<small>${esc(r.lvlTxt)}</small>`:""}</td><td class="qty"><span class="qual ${r.badQ?"bad":""}">${esc(r.qual)}</span></td><td class="codec">${r.codec.map(x=>`<div>${x.s} ${esc(x.text)}${x.extra?`<small>${esc(x.extra)}</small>`:""}</div>`).join("")}</td><td class="why">${esc(r.reason)}</td></tr>`}).join("")}</table></div>
+  <div class="note">Time is the duration from call start to the first drop or fail. Serving cell, coverage, and quality are for the party that dropped or failed first. Last codec is the last selected voice codec on each party at that party's drop or fail. A GSM codec also shows the start rate from the handover command. LTE coverage is Weak below −120 dBm, Partly weak from −120 dBm up to below −110 dBm, and Above limit at −110 dBm or better. GSM coverage is Weak below −95 dBm, Partly weak from −95 dBm up to below −85 dBm, and Above limit at −85 dBm or better. GSM quality shows >= 5 when RxQual is 5 or worse. LTE quality is the serving RSRQ, and it is poor at −20 dB or worse. LTE distance is from the call location to the serving site. The system dump has no 2G sites, so a 2G distance is the timing-advance estimate when the log has one. Click a row to open that call on Root cause.</div></div>
   <div class="card wide"><h3>Findings by category</h3>
   <table class="ov"><tr><th>Category</th><th>Dropped</th><th>Failed</th><th>Calls</th></tr>${cats.map(g=>`<tr><td>${esc(g.cat)}</td><td>${g.drop}</td><td>${g.fail}</td><td>${g.ids.map(id=>`<button class="link" data-id="${id}" data-go="rca">Call ${id}</button>`).join(", ")}</td></tr>`).join("")}</table></div>
   <div class="card wide"><h3>Major findings</h3>
   <div class="ovscroll"><table class="ov findings"><colgroup><col style="width:92px"><col style="width:78px"><col style="width:148px"><col style="width:112px"><col style="width:140px"><col><col><col></colgroup><tr><th>Call</th><th>Result</th><th>Start</th><th>First drop or fail</th><th>Category</th><th class="find">Major finding</th><th class="reest">Call re-establishment</th><th class="sol">Solution</th></tr>
-  ${calls.map(c=>{const k=c.marks[0];return `<tr class="click ${c===C?"on":""}" data-id="${c.id}" data-go="rca"><td>Call ${c.id}<br><button class="link" data-id="${c.id}" data-go="tl">L3 timeline</button></td><td class="nw"><span class="tag ${c.status}">${c.status}</span></td><td class="nw">${esc(c.start)}</td><td class="nw">${k.s} ${k.clock}</td><td class="cat">${esc(c.cat)}</td><td class="find">${bullets(c.root.concat([rsrpFinding(c)]))}</td><td class="reest">${bullets(c.reest)}</td><td class="sol">${bullets(c.solution)}</td></tr>`}).join("")}</table></div></div>
+  ${calls.map(c=>{const k=c.marks[0];return `<tr class="click ${c===C?"on":""}" data-id="${c.id}" data-go="rca"><td>Call ${c.id}<br><button class="link" data-id="${c.id}" data-go="tl">L3 timeline</button></td><td class="nw"><span class="tag ${c.status}">${c.status}</span></td><td class="nw">${esc(c.start)}</td><td class="nw">${k.s} ${k.clock}</td><td class="cat">${esc(c.cat)}</td><td class="find">${bullets(c.root.concat([rsrpFinding(c)],codecFinding(c)))}</td><td class="reest">${bullets(c.reest)}</td><td class="sol">${bullets(c.solution)}</td></tr>`}).join("")}</table></div></div>
   </div>`;
   v.querySelectorAll("[data-id]").forEach(e=>e.onclick=ev=>{ev.stopPropagation();const c=DATA.calls.find(x=>x.id==e.dataset.id);S.tab=e.dataset.go;openCall(c)});
 }
@@ -938,7 +987,8 @@ function viewRCA(v){
   const key=C.msgs.filter(m=>m.mark||m.ho||m.key||m.c==="fail"||m.c==="reest"||m.c==="release"&&m.cause).filter(m=>!m.noise&&m.c!=="meas");
   v.innerHTML=`<div class="cards">
   <div class="card wide"><h3>Drop / fail side</h3>${C.side.split("\n").map(esc).join("<br>")}</div>
-  <div class="card">${C.img?`<h3>Coverage around the call</h3><a href="${C.img}" target="_blank" rel="noopener" id="zoom"><img src="${C.img}" alt="RSRP around the call"></a>`:""}<h3 style="margin-top:12px">Root cause</h3><ul>${li(C.root)}</ul>
+  <div class="card">${C.img?`<h3>Coverage around the call</h3><a href="${C.img}" target="_blank" rel="noopener" id="zoom"><img src="${C.img}" alt="RSRP around the call"></a>`:""}  <h3 style="margin-top:12px">Root cause</h3><ul>${li(C.root)}</ul>
+  <h3 style="margin-top:12px">Last codec</h3><ul>${li(codecFinding(C))}</ul>
   <h3 style="margin-top:12px">Call re-establishment</h3><ul>${li(C.reest)}</ul>
   <h3 style="margin-top:12px">Contributing factors</h3><ul>${li(C.contrib)}</ul></div>
   <div class="card"><h3>When</h3>${kv([["Call start",esc(C.start)],...C.marks.map(x=>[x.s+" party "+C.status.toLowerCase(),x.clock]),["Location",`<a href="https://www.google.com/maps?q=${C.lat},${C.lon}" target="_blank" rel="noopener">${C.lat}, ${C.lon}</a>`]])}
