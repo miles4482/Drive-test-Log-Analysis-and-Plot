@@ -21,7 +21,7 @@ import build_drop_fail_l3_html as l3
 
 ROOT = Path(__file__).resolve().parent
 FINDINGS = ROOT / "output" / "volte_rca_findings.json"
-VERSION = "2.67"
+VERSION = "2.68"
 DEST = ROOT / "output" / f"Bogura_Call_Drop_and_Fail_v{VERSION}.pptx"
 
 NAVY = RGBColor(0x0F, 0x29, 0x42)
@@ -38,11 +38,12 @@ GREEN = RGBColor(0x1B, 0x7F, 0x3B)
 
 L3_FONT = 6
 L3_LINE_H = 0.148
-L3_TOP = 1.28
+L3_TOP = 1.34
 L3_BOTTOM = 7.02
-L3_LEFT = 0.16
-L3_COL_W = 6.45
-L3_TEXT_W = L3_COL_W - 0.10
+L3_LEFT = 0.11
+L3_COL_W = 6.54
+L3_GAP = 0.05
+L3_TEXT_W = L3_COL_W - 0.08
 
 FONT_REG = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
 FONT_BOLD = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
@@ -299,15 +300,20 @@ def summary_row(call: dict) -> dict:
     distance = "–"
     if segment and segment.get("rat") == "LTE":
         info = call["cells"].get(segment.get("eci")) or call["cells"].get(str(segment.get("eci")))
-        cell = info["name"] if info else (f"Cell Id {segment['eci']}" if segment.get("eci") is not None else "unknown cell")
+        if info and segment.get("eci") is not None:
+            cell = f"{info['name']}\nCI {segment['eci']}"
+        elif segment.get("eci") is not None:
+            cell = f"CI {segment['eci']}"
+        else:
+            cell = "unknown cell"
         if info and info.get("km") is not None:
             distance = f"{info['km']:.2f} km"
     elif segment and segment.get("rat") == "GSM":
         cell = "2G"
         if segment.get("ci") is not None:
-            cell = f"2G CI {segment['ci']}"
+            cell = f"2G\nCI {segment['ci']}"
             if segment.get("arfcn") is not None:
-                cell += f" ARFCN {segment['arfcn']}"
+                cell += f"\nARFCN {segment['arfcn']}"
         km = timing_km(call, side, mark["t"])
         if km is not None:
             distance = f"{km:.2f} km TA"
@@ -512,12 +518,14 @@ def shown_msgs(call: dict) -> list[dict]:
     return [msg for msg in call["msgs"] if not msg.get("noise") or msg.get("mark")]
 
 
-def cell_name(call: dict, msg: dict) -> str:
+def cell_label(call: dict, msg: dict) -> str:
+    """Cell name and CI together. The system dump has LTE names and no 2G names."""
     segment = call["segs"][msg["s"]][msg["seg"]]
     if segment.get("rat") == "LTE" and segment.get("eci") is not None:
         info = call["cells"].get(segment["eci"]) or call["cells"].get(str(segment["eci"]))
-        if info:
-            return info["name"]
+        if info and info.get("name"):
+            return f"{info['name']} CI {segment['eci']}"
+        return f"CI {segment['eci']}"
     if segment.get("rat") == "GSM" and segment.get("ci") is not None:
         return f"CI {segment['ci']}"
     return ""
@@ -541,18 +549,16 @@ def l3_line(call: dict, msg: dict, *, with_cell: bool = True) -> str:
     if msg.get("cd") and not msg["cd"].get("dup") and msg["cd"].get("role") != "offer":
         bits.append("Codec " + msg["cd"]["list"][0]["n"])
     if with_cell:
-        name = cell_name(call, msg)
-        if name:
-            bits.append(name)
+        label = cell_label(call, msg)
+        if label:
+            bits.append(label)
     return " ".join(str(bit) for bit in bits if bit)
 
 
 def fitted_l3_line(call: dict, msg: dict) -> str:
     line = l3_line(call, msg, with_cell=True)
-    if text_width_in(line, L3_FONT) <= L3_TEXT_W:
-        return line
-    line = l3_line(call, msg, with_cell=False)
-    if text_width_in(line, L3_FONT) <= L3_TEXT_W:
+    bold = bool(msg.get("mark"))
+    if text_width_in(line, L3_FONT, bold) <= L3_TEXT_W:
         return line
     raise SystemExit(f"L3 line does not fit on one row for call {call['id']}: {line}")
 
@@ -819,7 +825,7 @@ def draw_table(slide, item, page, pages):
     note = (
         "Time is the duration from call start to the first drop or fail. Serving cell, coverage, and quality are for the party that failed first. "
         "Last codec is the last selected voice codec on each party at that party's drop or fail. "
-        "LTE distance is from the call location to the serving site. A 2G distance is the timing-advance estimate, because the system dump has no 2G sites."
+        "LTE distance is from the call location to the serving site. An LTE serving cell shows the cell name and CI. A 2G serving cell shows CI, because the system dump has no 2G cell names. A 2G distance is the timing-advance estimate."
     )
     text(slide, 0.18, min(y + 0.08, 6.50), 12.9, 0.62, note, 10, MUTED)
     footer(slide, page, pages)
@@ -931,22 +937,22 @@ def draw_l3(slide, item, page, pages):
         f"Layer 3    ·    Call {call['id']} of 9    ·    {call['status']}    ·    A left, B right    ·    L3 {item['idx']}/{item['n']}    ·    {item['part']}/{item['parts']}",
         14, WHITE, True,
     )
-    box(slide, 0.16, 0.54, 13.02, 0.42, YELLOW, LINE)
+    box(slide, 0.11, 0.52, 13.10, 0.50, YELLOW, LINE)
     text(
-        slide, 0.24, 0.58, 12.84, 0.34,
-        "A party is on the left and B party is on the right, in one time order. A red row is the drop or fail. Paging and repeated system information are left out.",
+        slide, 0.20, 0.54, 12.92, 0.46,
+        "A party is on the left and B party is on the right, in one time order. Each row shows the cell name and CI. A 2G row shows CI, because the system dump has no 2G cell name. A red row is the drop or fail.",
         11, INK,
     )
-    box(slide, L3_LEFT, 1.02, L3_COL_W, 0.22, NAVY, LINE)
-    box(slide, L3_LEFT + L3_COL_W + 0.10, 1.02, L3_COL_W, 0.22, NAVY, LINE)
-    text(slide, L3_LEFT + 0.08, 1.03, L3_COL_W - 0.12, 0.18, "A party", 11, WHITE, True)
-    text(slide, L3_LEFT + L3_COL_W + 0.18, 1.03, L3_COL_W - 0.12, 0.18, "B party", 11, WHITE, True)
+    box(slide, L3_LEFT, 1.06, L3_COL_W, 0.22, NAVY, LINE)
+    box(slide, L3_LEFT + L3_COL_W + L3_GAP, 1.06, L3_COL_W, 0.22, NAVY, LINE)
+    text(slide, L3_LEFT + 0.08, 1.07, L3_COL_W - 0.12, 0.18, "A party", 11, WHITE, True)
+    text(slide, L3_LEFT + L3_COL_W + L3_GAP + 0.08, 1.07, L3_COL_W - 0.12, 0.18, "B party", 11, WHITE, True)
     y = L3_TOP
     for msg in item["rows"]:
         if y + L3_LINE_H > L3_BOTTOM + 0.01:
             raise SystemExit(f"L3 overflow on call {call['id']} page {item['idx']}")
         line = fitted_l3_line(call, msg)
-        x = L3_LEFT if msg["s"] == "A" else L3_LEFT + L3_COL_W + 0.10
+        x = L3_LEFT if msg["s"] == "A" else L3_LEFT + L3_COL_W + L3_GAP
         marked = bool(msg.get("mark"))
         if marked:
             box(slide, x, y, L3_COL_W, L3_LINE_H - 0.01, RGBColor(0xFD, 0xED, 0xEC), RED)
