@@ -174,6 +174,21 @@ pre.raw mark{background:#f4d03f;color:#000}
 .ov li{margin-bottom:3px}
 .ov tr.on td{background:#eef3f8}
 .ovscroll{overflow-x:auto}
+table.sheet{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff}
+table.sheet th{background:#1f4e79;color:#fff;font-weight:700;text-align:center;white-space:nowrap;border:1px solid #163a5c;padding:6px 7px}
+table.sheet td{border:1px solid #c5d0db;text-align:center;vertical-align:middle;padding:5px 6px;overflow-wrap:break-word}
+table.sheet td.sess,table.sheet td.why{text-align:left}
+table.sheet td.sess,table.sheet td.typ,table.sheet td.qty{white-space:nowrap}
+table.sheet td.why{min-width:220px}
+table.sheet tr.click:hover td{background:#f2f7fd}
+table.sheet .res{font-weight:700}
+table.sheet .res.Dropped{color:#c00000}
+table.sheet .res.Failed{color:#c65911}
+table.sheet .cov,table.sheet .qual{font-weight:700}
+table.sheet .cov.Above{color:#548235}
+table.sheet .cov.Partly{color:#c65911}
+table.sheet .cov.Weak,table.sheet .qual.bad{color:#c00000}
+table.sheet small{display:block;color:var(--muted);font-weight:500;margin-top:1px}
 .link{color:#1d4ed8;cursor:pointer;text-decoration:underline;background:none;border:0;padding:0;text-align:left}
 tr.click{cursor:pointer}tr.click:hover td{background:#f2f7fd}
 .bigchart{width:100%;height:220px;display:block}
@@ -459,6 +474,99 @@ function rsrpFinding(c){
   const st=(s,v)=>v==null?`${s} start RSRP n/a`:`${s} start RSRP ${v} dBm`;
   return `${part("A",a)}. ${part("B",b)}. ${st("A",c.kpi.start_rsrp_a)}. ${st("B",c.kpi.start_rsrp_b)}. These are the lowest LTE serving levels during the call, and the start levels at call setup.`;
 }
+function startMs(c){
+  const clock=c.start.split(" ")[1],p=clock.split(":");
+  return Math.round((+p[0]*3600+ +p[1]*60+ +p[2])*1000);
+}
+function durTxt(ms){
+  const t=Math.max(0,ms),m=Math.floor(t/60000),s=(t%60000)/1000;
+  return `${String(m).padStart(2,"0")}:${s.toFixed(1).padStart(4,"0")}`;
+}
+function sideSeg(c,side,t){
+  let g=null;
+  for(const m of c.msgs){if(m.s===side&&m.t<=t)g=c.segs[side][m.seg]}
+  return g;
+}
+function sideMeas(c,side,t,rat){
+  let last=null,next=null;
+  for(const m of c.msgs){
+    if(m.s!==side||!live(m))continue;
+    if(rat&&m.m.rat!==rat)continue;
+    if(m.t<=t)last=m;
+    else if(!next&&m.t<=t+1500)next=m;
+  }
+  return last||next;
+}
+function taKm(c,side,t){
+  let v=null;
+  for(const m of c.msgs){
+    if(m.s!==side||m.t>t+300)continue;
+    for(const f of m.f||[])if(f[0]==="Timing advance"){
+      const hit=String(f[1]).match(/about ([0-9.]+) km/);
+      if(hit)v=+hit[1];
+    }
+  }
+  return v;
+}
+function covLabel(rat,lvl){
+  if(lvl==null)return {t:"–",k:""};
+  if(rat==="GSM"){
+    if(lvl<-95)return {t:"Weak",k:"Weak"};
+    if(lvl<-85)return {t:"Partly weak",k:"Partly"};
+    return {t:"Above limit",k:"Above"};
+  }
+  if(lvl<-120)return {t:"Weak",k:"Weak"};
+  if(lvl<-110)return {t:"Partly weak",k:"Partly"};
+  return {t:"Above limit",k:"Above"};
+}
+function summaryReason(c){
+  const side=c.marks[0].s,t=c.marks[0].t;
+  const mine=c.msgs.filter(m=>m.s===side&&m.t<=t+200);
+  const srvcc=mine.some(m=>m.n.includes("MobilityFromEUTRA"));
+  const ho=mine.some(m=>m.n==="Handover Complete");
+  const bye=mine.find(m=>m.n==="SIP BYE"&&m.cause);
+  const reestB=c.msgs.some(m=>m.s==="B"&&m.n==="RRCConnectionReestablishmentComplete");
+  const reestA=c.msgs.find(m=>m.s==="A"&&m.n==="RRCConnectionReestablishmentReject");
+  const interwork=c.msgs.some(m=>m.cause&&m.cause.includes("Channel type not implemented"));
+  if(srvcc&&!ho)return "SRVCC to 2G failed. Handover Complete was not seen before the call cleared.";
+  if(srvcc&&ho&&interwork)return "Call lost on 2G after SRVCC handover completed. IMS then cleared with Channel type not implemented.";
+  if(srvcc&&ho)return "Call lost on 2G after SRVCC handover completed.";
+  if(interwork)return "SIP BYE with Channel type not implemented after the other party moved to 2G.";
+  if(c.msgs.some(m=>m.n==="RRCConnectionReestablishmentRequest"))return "Radio link failure. Handover did not protect the call. B party re-establishment succeeded. A party re-establishment was rejected.";
+  if(bye&&bye.cause.includes("Media Bearer Lost"))return "VoLTE setup failed. SIP BYE reported Media Bearer Lost.";
+  if(mine.some(m=>m.n==="SIP CANCEL"))return "Call failed due to weak coverage. Calling party sent SIP CANCEL before stable VoLTE setup.";
+  if(reestB||reestA)return "Radio link failure. Handover did not protect the call.";
+  return c.cat;
+}
+function summaryRow(c){
+  const mk=c.marks[0],side=mk.s,g=sideSeg(c,side,mk.t);
+  const rat=g&&g.rat;
+  const meas=sideMeas(c,side,mk.t,rat);
+  let lvl=meas?meas.m.lvl:null,q=meas?meas.m.q:null,src=meas?rat:"";
+  if(lvl==null&&rat==="LTE"){
+    lvl=c.kpi["start_rsrp_"+side.toLowerCase()];
+    q=c.kpi["start_rsrq_"+side.toLowerCase()];
+    src="LTE start";
+  }
+  const cov=covLabel(rat==="GSM"?"GSM":"LTE",lvl);
+  const badQ=rat==="GSM"?q!=null&&q>=5:q!=null&&q<=-20;
+  const qual=q==null?"–":rat==="GSM"?(q>=5?">= 5":String(q)):(Number(q).toFixed(1)+" dB");
+  let cell="unknown cell",dist="–";
+  if(g&&g.rat==="LTE"){
+    const x=cellOf(g.eci,c);
+    cell=x?x.name:(g.eci!=null?"Cell Id "+g.eci:"unknown cell");
+    if(x&&x.km!=null)dist=x.km.toFixed(2)+" km";
+  }else if(g&&g.rat==="GSM"){
+    cell=g.ci!=null?"2G CI "+g.ci+(g.arfcn!=null?" ARFCN "+g.arfcn:""):"2G";
+    const kmv=taKm(c,side,mk.t);
+    if(kmv!=null)dist=kmv.toFixed(2)+" km TA";
+  }
+  const to2g=rat==="GSM"||c.msgs.some(m=>m.n.includes("MobilityFromEUTRA"));
+  const party=c.marks.length>1?c.marks.map(k=>k.s).join(" then "):side;
+  const start=c.kpi["start_rsrp_"+side.toLowerCase()];
+  const lvlTxt=lvl==null?"":(rat==="GSM"?"RxLev ":"RSRP ")+lvl+" dBm"+(src==="LTE start"?" at start":"")+(rat==="LTE"&&src!=="LTE start"&&start!=null&&start<-120?" · start "+start+" dBm":"");
+  return {side,cell,dist,cov,qual,badQ,party,type:to2g?"VoLTE to 2G":"VoLTE",time:durTxt(mk.t-startMs(c)),clock:mk.clock,reason:summaryReason(c),lvlTxt,q};
+}
 function viewOV(v){
   const calls=DATA.calls,drop=calls.filter(c=>c.status==="Dropped"),fail=calls.filter(c=>c.status==="Failed");
   const cats=[];
@@ -468,7 +576,9 @@ function viewOV(v){
   v.innerHTML=`<div class="cards">
   <div class="card wide"><h3>Drop and fail summary</h3>
   <div class="kpis">${[["Calls",calls.length],["Dropped",drop.length],["Failed",fail.length],["Calls with SRVCC to GSM",srvcc.length],["Calls with call re-establishment",reest.length]].map(([k,n])=>`<div class="kpi"><small>${k}</small><b>${n}</b></div>`).join("")}</div>
-  <div class="note">Major findings include the full Layer 3 root cause and the LTE RSRP at call start and at the lowest point during the call. The Call re-establishment column says whether re-establishment started, succeeded, or failed on A party and B party, and why. Click a row to open that call on Root cause. Use L3 timeline to inspect the messages.</div></div>
+  <div class="ovscroll"><table class="sheet"><colgroup><col style="width:132px"><col style="width:92px"><col style="width:72px"><col style="width:78px"><col style="width:88px"><col style="width:128px"><col style="width:78px"><col style="width:108px"><col style="width:72px"><col></colgroup><tr><th>Session</th><th>Type</th><th>Result</th><th>Party</th><th>Time</th><th>Serving cell</th><th>Distance</th><th>Coverage</th><th>Quality</th><th>Reason</th></tr>
+  ${calls.map(c=>{const r=summaryRow(c);return `<tr class="click ${c===C?"on":""}" data-id="${c.id}" data-go="rca"><td class="sess">Call ${c.id}<br>A ${esc(c.sidA)}<br>B ${esc(c.sidB)}</td><td class="typ">${esc(r.type)}</td><td><span class="res ${c.status}">${esc(c.status)}</span></td><td class="nw">${esc(r.party)}</td><td class="nw">${esc(r.time)}<small>${esc(r.clock)}</small></td><td>${esc(r.cell)}<small>${r.side} party</small></td><td class="nw">${esc(r.dist)}</td><td><span class="cov ${r.cov.k}">${esc(r.cov.t)}</span>${r.lvlTxt?`<small>${esc(r.lvlTxt)}</small>`:""}</td><td class="qty"><span class="qual ${r.badQ?"bad":""}">${esc(r.qual)}</span></td><td class="why">${esc(r.reason)}</td></tr>`}).join("")}</table></div>
+  <div class="note">Time is the duration from call start to the first drop or fail. Serving cell, coverage, and quality are for the party that dropped or failed first. LTE coverage is Weak below −120 dBm, Partly weak from −120 dBm up to below −110 dBm, and Above limit at −110 dBm or better. GSM coverage is Weak below −95 dBm, Partly weak from −95 dBm up to below −85 dBm, and Above limit at −85 dBm or better. GSM quality shows >= 5 when RxQual is 5 or worse. LTE quality is the serving RSRQ, and it is poor at −20 dB or worse. LTE distance is from the call location to the serving site. The system dump has no 2G sites, so a 2G distance is the timing-advance estimate when the log has one. Click a row to open that call on Root cause.</div></div>
   <div class="card wide"><h3>Findings by category</h3>
   <table class="ov"><tr><th>Category</th><th>Dropped</th><th>Failed</th><th>Calls</th></tr>${cats.map(g=>`<tr><td>${esc(g.cat)}</td><td>${g.drop}</td><td>${g.fail}</td><td>${g.ids.map(id=>`<button class="link" data-id="${id}" data-go="rca">Call ${id}</button>`).join(", ")}</td></tr>`).join("")}</table></div>
   <div class="card wide"><h3>Major findings</h3>
