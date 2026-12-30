@@ -28,7 +28,7 @@ L3_DIRS = {
 }
 DUMP = ROOT / "System DUMP.xlsb"
 TEMPLATE = ROOT / "drop_fail_l3_html_template.html"
-VERSION = "2.63"
+VERSION = "2.64"
 OUT = ROOT / "output" / f"Bogura_Drop_Fail_L3_Interactive_v{VERSION}.html"
 APP = ROOT / "l3-explorer" / "index.html"
 
@@ -40,6 +40,131 @@ NEIGHBOUR_RADIUS_KM = 25.0
 def clock_ms(clock: str) -> int:
     hh, mm, rest = clock.split(":")
     return int(round((int(hh) * 3600 + int(mm) * 60 + float(rest)) * 1000))
+
+
+def ms_clock(ms: int) -> str:
+    sec, milli = divmod(int(ms), 1000)
+    return f"{sec // 3600:02d}:{(sec // 60) % 60:02d}:{sec % 60:02d}.{milli:03d}"
+
+
+def _fact(msg: dict, name: str):
+    for key, val in msg.get("f") or []:
+        if key == name:
+            return val
+    return None
+
+
+def reest_rca(msgs: list[dict]) -> list[str]:
+    """One call re-establishment RCA, built only from Layer 3 messages."""
+    lines = []
+    outcome = {}
+    for side in "AB":
+        sm = [m for m in msgs if m["s"] == side]
+        gsm = next((m for m in sm if m["n"] == "CM Re-Establishment Request"), None)
+        lte = next((m for m in sm if m["n"] == "RRCConnectionReestablishmentRequest"), None)
+        who = f"{side} party"
+        if gsm:
+            after = [m for m in sm if m["t"] >= gsm["t"]]
+            assign = next((m for m in after if m["n"] == "Immediate Assignment" and "re-establishment" in " ".join(m.get("sum") or [])), None)
+            reject = next((m for m in after if m["n"] == "CM Service Reject"), None)
+            accept = next((m for m in after if m["n"] == "CM Service Accept"), None)
+            release = next((m for m in after if m["n"] == "Channel Release"), None)
+            lac = _fact(gsm, "Previous LAC")
+            text = f"{who}: GSM call re-establishment started at {ms_clock(gsm['t'])} with CM Re-Establishment Request."
+            if lac:
+                text += f" The request carried previous LAC {lac}."
+            if assign:
+                text += f" The network sent Immediate Assignment for call re-establishment at {ms_clock(assign['t'])}."
+            else:
+                text += " No Immediate Assignment for call re-establishment followed."
+            if reject:
+                reject_cause = (reject.get("cause") or "").replace("CM service reject: ", "")
+                text += f" The network then sent CM Service Reject at {ms_clock(reject['t'])}"
+                text += f", cause {reject_cause}." if reject_cause else "."
+                text += " Call re-establishment failed, and the call was not restored."
+                outcome[side] = "failed"
+            elif accept:
+                text += f" CM Service Accept followed at {ms_clock(accept['t'])}, so call re-establishment succeeded."
+                outcome[side] = "success"
+            elif release:
+                text += (
+                    f" No CM Service Accept is present. The network sent Channel Release at {ms_clock(release['t'])}"
+                    f"{', ' + release['cause'] if release.get('cause') else ''}."
+                    " Call re-establishment did not restore the call."
+                )
+                outcome[side] = "failed"
+            else:
+                text += " The log does not show the call being restored after the re-establishment request."
+                outcome[side] = "failed"
+            lines.append(text)
+            continue
+        if lte:
+            after = [m for m in sm if m["t"] >= lte["t"]]
+            reject = next((m for m in after if m["n"] == "RRCConnectionReestablishmentReject"), None)
+            complete = next((m for m in after if m["n"] == "RRCConnectionReestablishmentComplete"), None)
+            accept = next((m for m in after if m["n"] == "RRCConnectionReestablishment"), None)
+            cause = (lte.get("cause") or "cause not decoded").replace("RRC re-establishment request, ", "")
+            text = f"{who}: LTE re-establishment started at {ms_clock(lte['t'])} with RRCConnectionReestablishmentRequest, {cause}."
+            if reject:
+                text += f" The network sent RRCConnectionReestablishmentReject at {ms_clock(reject['t'])}. LTE re-establishment failed."
+                bye = next((m for m in after if m["n"] == "SIP BYE"), None)
+                if bye:
+                    text += f" {side} party then sent SIP BYE at {ms_clock(bye['t'])}."
+                outcome[side] = "failed"
+            elif complete:
+                text += (
+                    f" The network accepted re-establishment at {ms_clock(accept['t'])}."
+                    if accept else ""
+                )
+                text += f" {side} party sent RRCConnectionReestablishmentComplete at {ms_clock(complete['t'])}. LTE re-establishment restored the radio link."
+                rlf = next((m for m in after if m["n"] == "UEInformationResponse (RLF report)"), None)
+                if rlf and rlf.get("cause"):
+                    text += f" The RLF report says {rlf['cause'].replace('Radio link failure report: ', '')}."
+                outcome[side] = "success"
+            else:
+                text += " The network did not complete LTE re-establishment."
+                outcome[side] = "failed"
+            lines.append(text)
+            continue
+        # Not started: explain how the call ended, from the call-clear message.
+        end = None
+        for name in ("Disconnect", "SIP BYE", "SIP CANCEL", "Channel Release", "RRCConnectionRelease"):
+            end = next((m for m in sm if m["n"] == name), None)
+            if end:
+                break
+        established = any(m["n"] in ("SIP 200 OK (INVITE)", "Connect", "Alerting", "Handover Complete") for m in sm)
+        text = f"{who}: call re-establishment did not start. No CM Re-Establishment Request and no RRCConnectionReestablishmentRequest are present."
+        if not established:
+            text += " This leg never reached an established call, so there was no active call for re-establishment to restore."
+        if end:
+            text += f" The leg ended with {end['n']} at {ms_clock(end['t'])}"
+            text += f", {end['cause']}." if end.get("cause") else "."
+            if end["n"] in ("Disconnect", "SIP BYE", "SIP CANCEL", "Channel Release"):
+                text += " The call was cleared by call control or session signalling, and the phone did not start radio-link re-establishment."
+        lines.append(text)
+        outcome[side] = "not started"
+    # If one party had already cleared the call, say so before the other party asked to re-establish.
+    for side, other in (("A", "B"), ("B", "A")):
+        req = next((m for m in msgs if m["s"] == side and m["n"] in ("CM Re-Establishment Request", "RRCConnectionReestablishmentRequest")), None)
+        if not req:
+            continue
+        cleared = next((m for m in msgs if m["s"] == other and m["n"] in ("SIP BYE", "Disconnect") and m["t"] < req["t"]), None)
+        if cleared:
+            lines.append(
+                f"{other} party had already cleared the call with {cleared['n']} at {ms_clock(cleared['t'])}, "
+                f"before {side} party sent the re-establishment request at {ms_clock(req['t'])}."
+            )
+    if outcome.get("A") == "success" and outcome.get("B") == "failed":
+        lines.append("A party re-establishment succeeded and B party re-establishment did not succeed.")
+    elif outcome.get("B") == "success" and outcome.get("A") == "failed":
+        lines.append("B party re-establishment succeeded and A party re-establishment did not succeed. The call still failed because the A party radio link was not restored.")
+    elif outcome.get("A") == "not started" and outcome.get("B") == "not started":
+        lines.append("Neither party started call re-establishment before the drop or call failure.")
+    elif outcome.get("A") == "failed" and outcome.get("B") == "not started":
+        lines.append("A party re-establishment did not succeed, and B party did not start call re-establishment.")
+    elif outcome.get("B") == "failed" and outcome.get("A") == "not started":
+        lines.append("B party started call re-establishment and it did not succeed. A party did not start call re-establishment.")
+    return lines
 
 
 def rsrp(raw) -> int:
@@ -1994,6 +2119,7 @@ def build_call(f: dict, by_eci, by_pci, cell_power: dict) -> dict:
         "sidA": str(f["session_id_a"]), "sidB": str(f["session_id_b"]),
         "cat": f["primary_category"], "side": f["drop_fail_side"], "label": f["drop_fail_label"],
         "marks": marks, "root": bullets(f["root_cause"]), "contrib": bullets(f["contributing"]),
+        "reest": reest_rca(msgs),
         "solution": solutions(f["solution"]), "intA": bullets(f.get("internal_a")), "intB": bullets(f.get("internal_b")),
         "modeA": f.get("call_mode_a"), "modeB": f.get("call_mode_b"),
         "kpi": {k: (round(f[k], 1) if isinstance(f.get(k), float) else f.get(k)) for k in (
@@ -2045,8 +2171,9 @@ def main():
     cell_power = collect_cell_power(findings, by_eci)
     calls = [build_call(f, by_eci, by_pci, cell_power) for f in findings]
     for c in calls:
-        for txt in c["root"] + c["solution"]:
+        for txt in c["root"] + c["solution"] + c["reest"]:
             assert "…" not in txt and "..." not in txt, txt
+        assert c["reest"], c["id"]
     payload = json.dumps({"calls": calls}, separators=(",", ":"), ensure_ascii=False)
     for leak in ("8801847146053", "8801847146055", "470021800543053", "35494961-"):
         assert leak not in payload, leak

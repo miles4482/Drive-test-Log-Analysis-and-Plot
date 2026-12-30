@@ -168,7 +168,7 @@ pre.raw mark{background:#f4d03f;color:#000}
 .ov.findings th{white-space:normal}
 .ov td,.ov th{overflow-wrap:break-word}
 .ov td{vertical-align:top}
-.ov .find,.ov .sol{min-width:240px}
+.ov .find,.ov .sol,.ov .reest{min-width:240px}
 .ov .cat{min-width:130px}
 .ov ul{margin:0;padding-left:16px}
 .ov li{margin-bottom:3px}
@@ -448,6 +448,17 @@ function renderView(){
   syncBubble();
 }
 function bullets(items){return `<ul>${items.filter(x=>x&&x!=="•").map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`}
+function lteLow(c,s){
+  const pts=c.msgs.filter(m=>m.s===s&&m.m&&m.m.rat==="LTE"&&m.m.lvl!=null&&!m.m.rlf&&!m.m.invalid);
+  if(!pts.length)return null;
+  return pts.reduce((a,b)=>b.m.lvl<a.m.lvl?b:a);
+}
+function rsrpFinding(c){
+  const a=lteLow(c,"A"), b=lteLow(c,"B");
+  const part=(s,p,start)=>p?`${s} lowest LTE RSRP ${p.m.lvl} dBm at ${clk(p.t)}`:`${s} lowest LTE RSRP n/a`;
+  const st=(s,v)=>v==null?`${s} start RSRP n/a`:`${s} start RSRP ${v} dBm`;
+  return `${part("A",a)}. ${part("B",b)}. ${st("A",c.kpi.start_rsrp_a)}. ${st("B",c.kpi.start_rsrp_b)}. These are the lowest LTE serving levels during the call, and the start levels at call setup.`;
+}
 function viewOV(v){
   const calls=DATA.calls,drop=calls.filter(c=>c.status==="Dropped"),fail=calls.filter(c=>c.status==="Failed");
   const cats=[];
@@ -457,12 +468,12 @@ function viewOV(v){
   v.innerHTML=`<div class="cards">
   <div class="card wide"><h3>Drop and fail summary</h3>
   <div class="kpis">${[["Calls",calls.length],["Dropped",drop.length],["Failed",fail.length],["Calls with SRVCC to GSM",srvcc.length],["Calls with call re-establishment",reest.length]].map(([k,n])=>`<div class="kpi"><small>${k}</small><b>${n}</b></div>`).join("")}</div>
-  <div class="note">Major findings and solutions are the full Layer 3 root cause and solution for each call. Click a row to open that call on Root cause. Use L3 timeline to inspect the messages.</div></div>
+  <div class="note">Major findings include the full Layer 3 root cause and the LTE RSRP at call start and at the lowest point during the call. The Call re-establishment column says whether re-establishment started, succeeded, or failed on A party and B party, and why. Click a row to open that call on Root cause. Use L3 timeline to inspect the messages.</div></div>
   <div class="card wide"><h3>Findings by category</h3>
   <table class="ov"><tr><th>Category</th><th>Dropped</th><th>Failed</th><th>Calls</th></tr>${cats.map(g=>`<tr><td>${esc(g.cat)}</td><td>${g.drop}</td><td>${g.fail}</td><td>${g.ids.map(id=>`<button class="link" data-id="${id}" data-go="rca">Call ${id}</button>`).join(", ")}</td></tr>`).join("")}</table></div>
   <div class="card wide"><h3>Major findings</h3>
-  <div class="ovscroll"><table class="ov findings"><colgroup><col style="width:92px"><col style="width:78px"><col style="width:148px"><col style="width:112px"><col style="width:150px"><col><col><col style="width:72px"><col style="width:72px"></colgroup><tr><th>Call</th><th>Result</th><th>Start</th><th>First drop or fail</th><th>Category</th><th class="find">Major finding</th><th class="sol">Solution</th><th>A min RSRP</th><th>B min RSRP</th></tr>
-  ${calls.map(c=>{const k=c.marks[0];return `<tr class="click ${c===C?"on":""}" data-id="${c.id}" data-go="rca"><td>Call ${c.id}<br><button class="link" data-id="${c.id}" data-go="tl">L3 timeline</button></td><td class="nw"><span class="tag ${c.status}">${c.status}</span></td><td class="nw">${esc(c.start)}</td><td class="nw">${k.s} ${k.clock}</td><td class="cat">${esc(c.cat)}</td><td class="find">${bullets(c.root)}</td><td class="sol">${bullets(c.solution)}</td><td class="nw">${c.kpi.min_rsrp_a==null?"n/a":c.kpi.min_rsrp_a+" dBm"}</td><td class="nw">${c.kpi.min_rsrp_b==null?"n/a":c.kpi.min_rsrp_b+" dBm"}</td></tr>`}).join("")}</table></div></div>
+  <div class="ovscroll"><table class="ov findings"><colgroup><col style="width:92px"><col style="width:78px"><col style="width:148px"><col style="width:112px"><col style="width:140px"><col><col><col></colgroup><tr><th>Call</th><th>Result</th><th>Start</th><th>First drop or fail</th><th>Category</th><th class="find">Major finding</th><th class="reest">Call re-establishment</th><th class="sol">Solution</th></tr>
+  ${calls.map(c=>{const k=c.marks[0];return `<tr class="click ${c===C?"on":""}" data-id="${c.id}" data-go="rca"><td>Call ${c.id}<br><button class="link" data-id="${c.id}" data-go="tl">L3 timeline</button></td><td class="nw"><span class="tag ${c.status}">${c.status}</span></td><td class="nw">${esc(c.start)}</td><td class="nw">${k.s} ${k.clock}</td><td class="cat">${esc(c.cat)}</td><td class="find">${bullets(c.root.concat([rsrpFinding(c)]))}</td><td class="reest">${bullets(c.reest)}</td><td class="sol">${bullets(c.solution)}</td></tr>`}).join("")}</table></div></div>
   </div>`;
   v.querySelectorAll("[data-id]").forEach(e=>e.onclick=ev=>{ev.stopPropagation();const c=DATA.calls.find(x=>x.id==e.dataset.id);S.tab=e.dataset.go;openCall(c)});
 }
@@ -818,6 +829,7 @@ function viewRCA(v){
   v.innerHTML=`<div class="cards">
   <div class="card wide"><h3>Drop / fail side</h3>${C.side.split("\n").map(esc).join("<br>")}</div>
   <div class="card">${C.img?`<h3>Coverage around the call</h3><a href="${C.img}" target="_blank" rel="noopener" id="zoom"><img src="${C.img}" alt="RSRP around the call"></a>`:""}<h3 style="margin-top:12px">Root cause</h3><ul>${li(C.root)}</ul>
+  <h3 style="margin-top:12px">Call re-establishment</h3><ul>${li(C.reest)}</ul>
   <h3 style="margin-top:12px">Contributing factors</h3><ul>${li(C.contrib)}</ul></div>
   <div class="card"><h3>When</h3>${kv([["Call start",esc(C.start)],...C.marks.map(x=>[x.s+" party "+C.status.toLowerCase(),x.clock]),["Location",`<a href="https://www.google.com/maps?q=${C.lat},${C.lon}" target="_blank" rel="noopener">${C.lat}, ${C.lon}</a>`]])}
   <h3 style="margin-top:12px">Solution</h3><ol>${li(C.solution)}</ol>
